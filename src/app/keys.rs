@@ -32,6 +32,8 @@ enum Action {
     Oldest,
     /// Back to the live signal.
     Live,
+    /// Close the panel opened last.
+    Close,
     /// The next or previous match of the search.
     Match(isize),
     /// The trigger level up or down by tenths of a division.
@@ -89,13 +91,13 @@ const KEYS: [(Key, Modifiers, Action); 47] = [
     (Key::PageDown, Modifiers::NONE, Action::Capture(1)),
     (Key::End, Modifiers::NONE, Action::Oldest),
     (Key::Home, Modifiers::NONE, Action::Live),
-    (Key::Escape, Modifiers::NONE, Action::Live),
+    (Key::Escape, Modifiers::NONE, Action::Close),
 ];
 
 /// Tapped, a channel's number switches it on or off; held, the arrows change its volts/div.
 const NUMBERS: [Key; 4] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4];
 
-pub(super) const HELP: [(&str, &str); 26] = [
+pub(super) const HELP: [(&str, &str); 27] = [
     ("Space", "Run / Stop"),
     ("S", "Single capture"),
     ("F", "Force trigger (Normal and Single)"),
@@ -116,7 +118,8 @@ pub(super) const HELP: [(&str, &str); 26] = [
     ("PgUp PgDn", "Scrollback: one capture back / forth"),
     ("Shift PgUp PgDn", "Scrollback: a screen's width back / forth"),
     ("End", "Scrollback: to the oldest kept"),
-    ("Home  Esc", "Back to live"),
+    ("Home", "Back to live"),
+    ("Esc", "Close the panel opened last"),
     ("N / Shift N", "Search: next / previous match"),
     ("Wheel", "Over the screen: time/div"),
     ("Shift wheel", "Over the screen: volts/div of the trace nearest the pointer"),
@@ -126,13 +129,13 @@ pub(super) const HELP: [(&str, &str); 26] = [
 
 impl OscApp {
     pub(super) fn handle_keys(&mut self, ctx: &egui::Context) {
+        self.note_panels();
         // A focused control (a number being typed, a button) keeps its keys.
         if ctx.memory(|m| m.focused().is_some()) {
             return;
         }
-        // Esc belongs to an open menu or dialog, and only goes back to live otherwise.
-        let escape_free =
-            self.past.scroll.is_some() && !ctx.any_popup_open() && ctx.memory(|m| m.top_modal_layer().is_none());
+        // Esc belongs to an open menu or dialog, and only closes a panel otherwise.
+        let escape_free = !ctx.any_popup_open() && ctx.memory(|m| m.top_modal_layer().is_none());
         let mut held = self.number_held;
         let pressed: Vec<Action> = ctx.input_mut(|i| {
             // Before the table: the arrows are another channel's while a number is held.
@@ -222,6 +225,7 @@ impl OscApp {
             Action::Screen(by) => self.step_screens(by as f64),
             Action::Oldest => self.go_to_oldest(),
             Action::Live => self.back_to_live(),
+            Action::Close => self.close_last_panel(),
             Action::Match(by) => self.step_match(by),
             Action::Level(by) => {
                 // The level of the channel the trigger's settings show.
@@ -406,8 +410,39 @@ mod tests {
         assert!(app.past.scroll.is_none());
         press(&mut app, Key::End, Modifiers::NONE);
         assert!(app.past.scroll.is_some());
+        // Esc leaves the scrollback as it is.
         press(&mut app, Key::Escape, Modifiers::NONE);
-        assert!(app.past.scroll.is_none());
+        assert!(app.past.scroll.is_some());
+        app.close();
+    }
+
+    #[test]
+    fn escape_closes_the_panel_opened_last() {
+        let ctx = egui::Context::default();
+        let mut s = Saved::default();
+        s.settings.source = SourcePref::Demo;
+        // Shown from the start, as a saved window has it.
+        s.fft = true;
+        let mut app = OscApp::build(&ctx, s, None);
+        let none = Modifiers::NONE;
+        press(&mut app, Key::Escape, none);
+        assert!(app.s.fft && app.s.parts.strip && app.s.parts.measurements);
+        app.s.zoom = true;
+        press(&mut app, Key::C, none);
+        app.open.math = true;
+        press(&mut app, Key::C, none);
+        press(&mut app, Key::Escape, none);
+        assert!(!app.open.math && app.s.zoom);
+        press(&mut app, Key::Escape, none);
+        assert!(!app.s.zoom && app.s.fft);
+        press(&mut app, Key::Escape, none);
+        assert!(app.s.fft && app.s.parts.strip && app.s.parts.inspector);
+        // Closed and opened again, it counts as opened.
+        app.s.parts.measurements = false;
+        press(&mut app, Key::C, none);
+        app.s.parts.measurements = true;
+        press(&mut app, Key::Escape, none);
+        assert!(!app.s.parts.measurements);
         app.close();
     }
 

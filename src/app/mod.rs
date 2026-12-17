@@ -45,6 +45,7 @@ mod demo_scene;
 mod digital;
 mod display;
 mod editing;
+mod escape;
 mod eye_window;
 mod files;
 mod firmware_dialog;
@@ -697,6 +698,7 @@ pub struct OscApp {
     scenes: demo_scene::Scenes,
     /// The channel number key held down, and whether an arrow was used with it.
     number_held: Option<(usize, bool)>,
+    escape: escape::State,
     identified: identify_window::Identified,
     /// A popup of settings to open at the next frame, for pictures.
     open_popup: Option<corner::Corner>,
@@ -1000,6 +1002,7 @@ impl OscApp {
             meas_stats: Default::default(),
             math_stats: Default::default(),
             number_held: None,
+            escape: Default::default(),
             identified: Default::default(),
             open_popup: None,
             drag: None,

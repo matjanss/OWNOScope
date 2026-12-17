@@ -428,7 +428,7 @@ impl OscApp {
                 if self.opened.is_none() {
                     live = ui
                         .add_enabled(looking, egui::Button::new(tr("Back to live")))
-                        .on_hover_text(tr("Home or Esc"))
+                        .on_hover_text(tr("Home"))
                         .clicked();
                 }
             });

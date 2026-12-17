@@ -708,7 +708,8 @@ fn settings_from_before_the_version_number_are_not_read() {
 
 #[test]
 fn settings_with_the_old_colours_get_the_new_ones() {
-    let own: display::Colours = serde_json::from_str(r#"{"channels": [[1, 2, 3], [4, 5, 6]], "math": [7, 8, 9]}"#).unwrap();
+    let own: display::Colours =
+        serde_json::from_str(r#"{"channels": [[1, 2, 3], [4, 5, 6]], "math": [7, 8, 9]}"#).unwrap();
     let old = Saved { version: 1, colours: own, light_colours: own, ..Saved::default() };
     let new = old.migrate().unwrap();
     assert_eq!((new.colours, new.light_colours), (display::Colours::default(), display::Colours::light()));

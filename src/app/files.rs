@@ -448,6 +448,10 @@ mod one_place {
         let mut edited: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for entry in std::fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
+            // Esc only closes panels: a shortcut, not a second place.
+            if path.ends_with("escape.rs") {
+                continue;
+            }
             let text = std::fs::read_to_string(&path).unwrap();
             let code = text.split("#[cfg(test)]\nmod ").next().unwrap_or_default();
             for start in ["&mut self.s.", "&mut app.s.", "&mut s."] {

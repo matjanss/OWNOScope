@@ -2900,11 +2900,14 @@ Ende
 Scrollback: to the oldest kept
 Rücklauf: zum Ältesten, das behalten ist
 
-Home  Esc
-Pos1  Esc
+Home
+Pos1
 
-Home or Esc
-Pos1 oder Esc
+Esc
+Esc
+
+Close the panel opened last
+Das zuletzt geöffnete Feld schließen
 
 Always on top: keep this window above the others
 Immer im Vordergrund: dieses Fenster über den anderen halten

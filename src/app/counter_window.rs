@@ -128,9 +128,8 @@ impl OscApp {
                     ui.horizontal(|ui| {
                         let switch = ui_kit::toggle(ui, pal, &mut v.shown[c]);
                         let label = name.text().to_string();
-                        switch.widget_info(|| {
-                            egui::WidgetInfo::selected(egui::Role::CheckBox, true, v.shown[c], &label)
-                        });
+                        switch
+                            .widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, v.shown[c], &label));
                         ui.label(name);
                     });
                     if v.shown[c] {

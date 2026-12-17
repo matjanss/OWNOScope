@@ -248,7 +248,8 @@ F1, or **Help** → **Keyboard shortcuts**, shows this list.
 | PgUp PgDn | Scrollback: one capture back / forth |
 | Shift PgUp PgDn | Scrollback: a screen's width back / forth |
 | End | Scrollback: to the oldest kept |
-| Home, Esc | Back to the live signal ([moving about the scrollback](features/history-testing.md#moving-about)) |
+| Home | Back to the live signal ([moving about the scrollback](features/history-testing.md#moving-about)) |
+| Esc | Closes what was opened last in the main window: the zoom window, the spectrum, the XY plot, the settings panel, the measurements, the scrollback strip, the settings of cursors and math or of decoding. What was there from the start stays, and so do separate windows. With a menu or dialog open, Esc closes that |
 | N / Shift N | Search: next / previous match |
 | F1 | The list of keys, and what the mouse wheel does |
 

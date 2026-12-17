@@ -2900,11 +2900,14 @@ Fin
 Scrollback: to the oldest kept
 Retour en arrière : au plus ancien gardé
 
-Home  Esc
-Origine  Échap
+Home
+Origine
 
-Home or Esc
-Origine ou Échap
+Esc
+Échap
+
+Close the panel opened last
+Fermer le panneau ouvert en dernier
 
 Always on top: keep this window above the others
 Toujours au premier plan : garder cette fenêtre au-dessus des autres
