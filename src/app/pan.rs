@@ -121,6 +121,9 @@ impl OscApp {
 }
 
 #[cfg(test)]
+mod table;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
