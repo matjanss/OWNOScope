@@ -43,9 +43,6 @@
 A byte, address or identifier read by the decoder of the side panel
 Ein Byte, eine Adresse oder Kennung, gelesen vom Dekoder der Seitenleiste
 
-A cable from the headphone or line output to the input, both sides alike. On Linux an ALSA device name may be given. Turn the system's volume to a level the circuit can take
-Ein Kabel vom Kopfhörer- oder Line-Ausgang zum Eingang, beide Seiten gleich. Unter Linux kann ein ALSA-Gerätename angegeben werden. Die Lautstärke des Systems so einstellen, dass die Schaltung den Pegel verträgt
-
 A channel is overloaded: choose a wider range.
 Ein Kanal ist übersteuert: größeren Bereich wählen.
 
@@ -90,9 +87,6 @@ Eine Webseite mit Bild des Fensters, Einstellungen, Messwerten und Maskenzähler
 
 About
 Ungefähr
-
-About: the DAC's sine can only be halved, in three steps
-Ungefähr: der Sinus des DAC lässt sich nur halbieren, in drei Stufen
 
 Above
 Über
@@ -1008,9 +1002,6 @@ Aus
 
 Off: the scope stops sampling this channel and nothing of it is shown or measured
 Aus: das Oszilloskop tastet diesen Kanal nicht mehr ab, nichts davon wird gezeigt oder gemessen
-
-On the test generator: its DAC's sine, 130 Hz to 100 kHz in coarse steps
-Beim Testgenerator: Sinus seines DAC, 130 Hz bis 100 kHz in groben Stufen
 
 One line
 Eine Leitung
@@ -3632,8 +3623,92 @@ Ausgeschaltet: Die Quelle wurde geändert.
 Switched off: {}
 Ausgeschaltet: {}
 
-The test generator puts the same on its second output
-Der Testgenerator gibt dasselbe an seinem zweiten Ausgang aus
+A cable from the headphone or line output to the input, left to CH1 and right to CH2. Pick the output from the list, or type its name. Turn the system's volume to a level the circuit can take
+Ein Kabel vom Kopfhörer- oder Line-Ausgang zum Eingang, links auf CH1 und rechts auf CH2. Den Ausgang aus der Liste wählen oder seinen Namen eingeben. Die Lautstärke des Systems auf einen Pegel stellen, den die Schaltung verträgt
 
-The test generator's square wave has one level
-Das Rechteck des Testgenerators hat nur einen Pegel
+Added
+Zugabe
+
+Duty
+Tastgrad
+
+Every
+Alle
+
+Glide
+Gleiten
+
+How far the second output is ahead
+Wie weit der zweite Ausgang vorausläuft
+
+Hum
+Brumm
+
+Hum frequency
+Brummfrequenz
+
+Noise
+Rauschen
+
+Noise, mains hum and spikes on top of the shape
+Rauschen, Netzbrumm und Spitzen zusätzlich zur Kurvenform
+
+Offset
+Offset
+
+On the test generator: from its DAC up to 50 kHz, above that its coarse sine generator up to 100 kHz
+Beim Testgenerator: bis 50 kHz aus seinem DAC, darüber aus seinem groben Sinusgenerator bis 100 kHz
+
+Peak to peak. A 3.3 V square about 1.65 V comes from the pin itself: fast, with sharp edges
+Spitze-Spitze. Ein 3,3-V-Rechteck um 1,65 V kommt direkt vom Pin: schnell, mit steilen Flanken
+
+Peak to peak; above 50 kHz the generator can only halve it, in three steps
+Spitze-Spitze; über 50 kHz kann der Generator es nur halbieren, in drei Stufen
+
+Sample rate
+Abtastrate
+
+Samples a second, of those the device says it takes
+Abtastwerte je Sekunde, aus denen, die das Gerät nach eigenen Angaben annimmt
+
+Shape
+Kurvenform
+
+Spikes
+Spitzen
+
+The generator puts the same on its second output
+Der Generator gibt dasselbe auf seinem zweiten Ausgang aus
+
+The hardware runs at {}: the system resamples
+Die Hardware läuft mit {}: das System rechnet um
+
+The part of a period it is high
+Der Teil einer Periode, in dem es hoch ist
+
+The time a change of level takes
+Die Dauer einer Pegeländerung
+
+The voltage in the middle of the signal
+Die Spannung in der Mitte des Signals
+
+Voltage
+Spannung
+
+Triangle
+Dreieck
+
+Ramp up
+Sägezahn steigend
+
+Ramp down
+Sägezahn fallend
+
+White noise
+Weißes Rauschen
+
+Pink noise
+Rosa Rauschen
+
+Floating
+Schwebend

@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use super::Source;
+use super::{Shape, Signal, Source};
 use crate::clock;
 use crate::link::MessageLink;
 use crate::transport;
@@ -12,22 +12,26 @@ const BAUD: u32 = 115_200;
 /// How long the generator may take to answer.
 const ANSWER: Duration = Duration::from_secs(3);
 
-pub struct Jds6600<L = Box<dyn MessageLink>>(L);
+pub struct Jds6600<L = Box<dyn MessageLink>> {
+    link: L,
+    /// The same goes to the second output.
+    both: bool,
+}
 
 impl Jds6600 {
-    pub fn open(port: &str) -> Result<Self, String> {
+    pub fn open(port: &str, both: bool) -> Result<Self, String> {
         if port.trim().is_empty() {
             return Err("give the generator's serial port".into());
         }
         let link = transport::open_serial(port.trim(), BAUD, false, clock::system())?.with_end(b"\r\n");
-        Jds6600::new(Box::new(link) as Box<dyn MessageLink>)
+        Jds6600::new(Box::new(link) as Box<dyn MessageLink>, both)
     }
 }
 
 impl<L: MessageLink> Jds6600<L> {
     /// `link` must end its messages with CR LF.
-    pub fn new(link: L) -> Result<Self, String> {
-        let mut me = Jds6600(link);
+    pub fn new(link: L, both: bool) -> Result<Self, String> {
+        let mut me = Jds6600 { link, both };
         // Register 0 holds the model.
         let answer = me.exchange(":r00=0.")?;
         if !answer.starts_with(":r00=") {
@@ -37,8 +41,8 @@ impl<L: MessageLink> Jds6600<L> {
     }
 
     fn exchange(&mut self, command: &str) -> Result<String, String> {
-        self.0.send(command.as_bytes(), ANSWER)?;
-        let answer = self.0.receive(ANSWER).map_err(|e| format!("generator: {e}"))?;
+        self.link.send(command.as_bytes(), ANSWER)?;
+        let answer = self.link.receive(ANSWER).map_err(|e| format!("generator: {e}"))?;
         Ok(String::from_utf8_lossy(&answer).trim().to_string())
     }
 
@@ -50,18 +54,43 @@ impl<L: MessageLink> Jds6600<L> {
     }
 }
 
+/// Its number for a shape. It has no ramps and one noise.
+fn waveform(shape: Shape) -> u32 {
+    match shape {
+        Shape::Square => 1,
+        Shape::Pulse => 2,
+        Shape::Triangle => 3,
+        Shape::Dc => 6,
+        Shape::Noise | Shape::PinkNoise => 11,
+        _ => 0,
+    }
+}
+
 impl<L: MessageLink> Source for Jds6600<L> {
-    fn set(&mut self, hz: f64, sine: bool, level: f64) -> Result<f64, String> {
-        // Channel 1: waveform (0 sine, 1 square), amplitude in millivolts, offset
-        // (1000 is none), frequency in hundredths of a hertz.
-        self.write(&format!(":w21={}.", if sine { 0 } else { 1 }))?;
-        self.write(&format!(":w25={:.0}.", level * 1000.0))?;
-        self.write(":w27=1000.")?;
-        let hundredths = (hz * 100.0).round();
-        self.write(&format!(":w23={hundredths:.0},0."))?;
-        // Which outputs are on: CH1, and not CH2.
-        self.write(":w20=1,0.")?;
-        Ok(hundredths / 100.0)
+    fn set(&mut self, s: &Signal) -> Result<f64, String> {
+        // Registers in pairs, the first for channel 1: waveform, frequency in hundredths
+        // of a hertz, amplitude in millivolts, offset (1000 is none, a volt is 100),
+        // duty in thousandths; 31 is the second channel's phase in tenths of a degree.
+        // From makers' and users' descriptions; not tried on one.
+        let hundredths = (s.hz * 100.0).round();
+        let duty = s.high_percent();
+        let shaped = matches!(s.shape, Shape::Square | Shape::Pulse) && (duty - 50.0).abs() > 1e-9;
+        let channels: &[u32] = if self.both { &[0, 1] } else { &[0] };
+        for &c in channels {
+            self.write(&format!(":w{}={}.", 21 + c, waveform(s.shape)))?;
+            self.write(&format!(":w{}={:.0}.", 25 + c, s.level * 1000.0))?;
+            self.write(&format!(":w{}={:.0}.", 27 + c, 1000.0 + s.offset * 100.0))?;
+            if shaped {
+                self.write(&format!(":w{}={:.0}.", 29 + c, duty * 10.0))?;
+            }
+            self.write(&format!(":w{}={hundredths:.0},0.", 23 + c))?;
+        }
+        if self.both {
+            self.write(&format!(":w31={:.0}.", s.phase.rem_euclid(360.0) * 10.0))?;
+        }
+        // Which outputs are on.
+        self.write(&format!(":w20=1,{}.", u8::from(self.both)))?;
+        Ok(if s.shape.periodic() { hundredths / 100.0 } else { s.hz })
     }
 
     fn off(&mut self) -> Result<(), String> {
@@ -83,8 +112,9 @@ mod tests {
             false,
             Stepping::new(0.0),
         );
-        let mut g = Jds6600::new(link.with_end(b"\r\n")).unwrap();
-        assert_eq!(g.set(257.864, false, 1.5).unwrap(), 257.86);
+        let mut g = Jds6600::new(link.with_end(b"\r\n"), false).unwrap();
+        let square = Signal { hz: 257.864, level: 1.5, ..Signal::default() };
+        assert_eq!(g.set(&square).unwrap(), 257.86);
         g.off().unwrap();
         let sent = sent.locked().clone();
         assert_eq!(
@@ -93,6 +123,6 @@ mod tests {
                 .map(|c| format!("{c}\r\n"))
         );
         let (silent, _) = fake::link(&["hello\r\n"], false, Stepping::new(0.0));
-        assert!(Jds6600::new(silent).is_err());
+        assert!(Jds6600::new(silent, false).is_err());
     }
 }

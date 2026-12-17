@@ -43,9 +43,6 @@ Limite des 8 bits
 A byte, address or identifier read by the decoder of the side panel
 Un octet, une adresse ou un identifiant lu par le décodeur du panneau latéral
 
-A cable from the headphone or line output to the input, both sides alike. On Linux an ALSA device name may be given. Turn the system's volume to a level the circuit can take
-Un câble de la sortie casque ou ligne vers l'entrée, les deux voies identiques. Sous Linux on peut donner un nom de périphérique ALSA. Réglez le volume du système à un niveau que le circuit supporte
-
 A channel is overloaded: choose a wider range.
 Une voie sature : choisissez un calibre plus grand.
 
@@ -90,9 +87,6 @@ Une page web avec une image de la fenêtre, les réglages, les mesures et les co
 
 About
 Environ
-
-About: the DAC's sine can only be halved, in three steps
-Environ : le sinus du DAC ne peut qu'être divisé par deux, en trois pas
 
 Above
 Au-dessus
@@ -1008,9 +1002,6 @@ Arrêt
 
 Off: the scope stops sampling this channel and nothing of it is shown or measured
 Coupée : l'oscilloscope n'échantillonne plus cette voie, rien n'en est montré ni mesuré
-
-On the test generator: its DAC's sine, 130 Hz to 100 kHz in coarse steps
-Sur le générateur de test : le sinus de son DAC, 130 Hz à 100 kHz par pas grossiers
 
 One line
 Une ligne
@@ -3632,8 +3623,92 @@ Coupé : la source a été changée.
 Switched off: {}
 Coupé : {}
 
-The test generator puts the same on its second output
-Le générateur de test met le même signal sur sa seconde sortie
+A cable from the headphone or line output to the input, left to CH1 and right to CH2. Pick the output from the list, or type its name. Turn the system's volume to a level the circuit can take
+Un câble de la sortie casque ou ligne à l'entrée, la gauche sur CH1 et la droite sur CH2. Choisissez la sortie dans la liste, ou saisissez son nom. Réglez le volume du système à un niveau que le circuit supporte
 
-The test generator's square wave has one level
-Le signal carré du générateur de test n'a qu'un niveau
+Added
+Ajouts
+
+Duty
+Rapport cycl.
+
+Every
+Toutes les
+
+Glide
+Glissement
+
+How far the second output is ahead
+De combien la seconde sortie est en avance
+
+Hum
+Ronflement
+
+Hum frequency
+Fréquence du ronflement
+
+Noise
+Bruit
+
+Noise, mains hum and spikes on top of the shape
+Bruit, ronflement du secteur et pics ajoutés à la forme d'onde
+
+Offset
+Décalage
+
+On the test generator: from its DAC up to 50 kHz, above that its coarse sine generator up to 100 kHz
+Avec le générateur de test : par son DAC jusqu'à 50 kHz, au-delà par son générateur de sinus grossier jusqu'à 100 kHz
+
+Peak to peak. A 3.3 V square about 1.65 V comes from the pin itself: fast, with sharp edges
+Crête à crête. Un carré de 3,3 V autour de 1,65 V sort directement de la broche : rapide, à fronts raides
+
+Peak to peak; above 50 kHz the generator can only halve it, in three steps
+Crête à crête ; au-delà de 50 kHz le générateur ne peut que le diviser par deux, en trois pas
+
+Sample rate
+Fréquence d'échantillonnage
+
+Samples a second, of those the device says it takes
+Échantillons par seconde, parmi ceux que l'appareil dit accepter
+
+Shape
+Forme
+
+Spikes
+Pics
+
+The generator puts the same on its second output
+Le générateur met le même signal sur sa seconde sortie
+
+The hardware runs at {}: the system resamples
+Le matériel fonctionne à {} : le système rééchantillonne
+
+The part of a period it is high
+La part d'une période où le signal est haut
+
+The time a change of level takes
+La durée d'un changement de niveau
+
+The voltage in the middle of the signal
+La tension au milieu du signal
+
+Voltage
+Tension
+
+Triangle
+Triangle
+
+Ramp up
+Rampe montante
+
+Ramp down
+Rampe descendante
+
+White noise
+Bruit blanc
+
+Pink noise
+Bruit rose
+
+Floating
+Flottant

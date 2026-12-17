@@ -5,15 +5,132 @@
 //! Only the test generator has been tried on hardware. The commands of the two bench
 //! generators are from their makers' and users' descriptions of the protocols.
 
+use serde::{Deserialize, Serialize};
+
 pub mod jds6600;
 pub mod siggen;
 pub mod siglent;
 
-/// A generator's first output, as a sweep sets it.
+/// The shape of a signal. Not every source has every one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Shape {
+    Sine,
+    #[default]
+    Square,
+    /// A square whose high time is given in seconds.
+    Pulse,
+    Triangle,
+    RampUp,
+    RampDown,
+    /// A steady voltage: the offset.
+    Dc,
+    Noise,
+    /// Noise with most of it low.
+    PinkNoise,
+    /// Neither driven nor pulled, as a probe pulled off.
+    Floating,
+}
+
+impl Shape {
+    pub fn label(self) -> &'static str {
+        match self {
+            Shape::Sine => "Sine",
+            Shape::Square => "Square",
+            Shape::Pulse => "Pulse",
+            Shape::Triangle => "Triangle",
+            Shape::RampUp => "Ramp up",
+            Shape::RampDown => "Ramp down",
+            Shape::Dc => "DC",
+            Shape::Noise => "White noise",
+            Shape::PinkNoise => "Pink noise",
+            Shape::Floating => "Floating",
+        }
+    }
+
+    /// It repeats at a frequency.
+    pub fn periodic(self) -> bool {
+        matches!(self, Shape::Sine | Shape::Square | Shape::Pulse | Shape::Triangle | Shape::RampUp | Shape::RampDown)
+    }
+
+    /// It has a size.
+    pub fn sized(self) -> bool {
+        !matches!(self, Shape::Dc | Shape::Floating)
+    }
+}
+
+/// What a source is to put out. Voltages are in the unit of the source (volts peak to
+/// peak; for the sound output, parts of full scale in percent); what a shape or a
+/// source has not got is left alone.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Signal {
+    pub shape: Shape,
+    pub hz: f64,
+    pub level: f64,
+    /// The middle of the signal, and the voltage of `Dc`.
+    pub offset: f64,
+    /// A square's high part, in percent.
+    pub duty: f64,
+    /// A pulse's high time, in seconds.
+    pub width: f64,
+    /// A pulse's rise and fall times, in seconds.
+    pub rise: f64,
+    pub fall: f64,
+    /// Degrees the second output is ahead of the first.
+    pub phase: f64,
+    /// Noise added, and a sine added with its frequency.
+    pub noise: f64,
+    pub hum: f64,
+    pub hum_hz: f64,
+    /// A short spike added, this high, every so many seconds.
+    pub spike: f64,
+    pub every: f64,
+    /// Seconds over which a change of level is made; 0 at once.
+    pub glide: f64,
+}
+
+impl Default for Signal {
+    fn default() -> Self {
+        Signal {
+            shape: Shape::default(),
+            hz: 1000.0,
+            level: 1.0,
+            offset: 0.0,
+            duty: 50.0,
+            width: 100e-6,
+            rise: 16.8e-9,
+            fall: 16.8e-9,
+            phase: 0.0,
+            noise: 0.0,
+            hum: 0.0,
+            hum_hz: 50.0,
+            spike: 0.0,
+            every: 1.0,
+            glide: 0.0,
+        }
+    }
+}
+
+impl Signal {
+    /// A square's or a pulse's high part, in percent.
+    pub fn high_percent(&self) -> f64 {
+        match self.shape {
+            Shape::Pulse => (self.width * self.hz * 100.0).clamp(0.1, 99.9),
+            _ => self.duty.clamp(0.1, 99.9),
+        }
+    }
+
+    /// Something is added to the shape.
+    pub fn disturbed(&self) -> bool {
+        self.noise > 0.0 || self.hum > 0.0 || self.spike != 0.0
+    }
+}
+
+/// A generator, as a sweep or the window sets it.
 pub trait Source {
-    /// Put out `hz` at `level` (volts; for the test generator, the DAC's full 3.3 V
-    /// attenuated to the nearest step). Returns the frequency set.
-    fn set(&mut self, hz: f64, sine: bool, level: f64) -> Result<f64, String>;
+    /// Put out `signal`. Returns the frequency set, or the one asked for where the
+    /// shape has none.
+    fn set(&mut self, signal: &Signal) -> Result<f64, String>;
     fn off(&mut self) -> Result<(), String>;
 }
 

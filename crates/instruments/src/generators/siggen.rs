@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::Source;
+use super::{Shape, Signal, Source};
 use crate::clock::{self, Clock};
 use crate::link::{Fault, MessageLink};
 use crate::transport;
@@ -105,46 +105,130 @@ pub fn field(answer: &str, key: &str) -> Result<f64, String> {
         .ok_or_else(|| format!("no {key} in the generator's answer \"{answer}\""))
 }
 
-/// The test generator as a sweep's source: a sine (its level the DAC's 3.3 V
-/// attenuated to the nearest step) or a square on output 1. With `both` it puts the
-/// same on output 2, to try the sweep without anything to test.
+/// The test generator as a source on output 1. With `both` it puts the same on
+/// output 2, `Signal::phase` ahead.
 pub struct Swept<L = Box<dyn MessageLink>> {
-    pub generator: Generator<L>,
-    pub both: bool,
+    generator: Generator<L>,
+    both: bool,
+    /// What it was last given, so that a level can glide to the next.
+    last: Option<Signal>,
 }
 
-/// The attenuation of the DAC's sine nearest a level: it halves in four steps.
+impl<L> Swept<L> {
+    pub fn new(generator: Generator<L>, both: bool) -> Self {
+        Swept { generator, both, last: None }
+    }
+}
+
+/// The fastest wave it makes sample by sample through its DAC.
+pub const FASTEST_WAVE: f64 = 50e3;
+
+/// The attenuation of the DAC's cosine nearest a level: it halves in four steps.
 pub fn attenuation(level: f64) -> u32 {
     let down = 20.0 * (3.3 / level.max(0.01)).log10();
     ((down / 6.0).round().clamp(0.0, 3.0) as u32) * 6
 }
 
-/// The lines that put out a sine or square on output 1, and on output 2 with `both`.
-/// The answer to the last says the frequency.
-pub fn lines(hz: f64, sine: bool, level: f64, both: bool) -> Vec<String> {
-    // A square wave has one level only.
-    if sine {
-        let atten = attenuation(level);
-        let one = format!("sine 1 {hz:.0} atten={atten}");
-        if both { vec![format!("sine 2 {hz:.0} atten={atten}"), one] } else { vec![one] }
-    } else if both {
+/// Whether the pins themselves can make it: full size, about the middle, fast and sharp.
+pub fn on_pins(s: &Signal) -> bool {
+    matches!(s.shape, Shape::Square | Shape::Pulse)
+        && s.level >= 3.25
+        && (s.offset - 1.65).abs() < 0.05
+        && !s.disturbed()
+}
+
+/// A wave through the DAC on a channel.
+fn wave_line(ch: u32, s: &Signal) -> String {
+    // Thousandths are more than it has.
+    let n = |v: f64| format!("{}", (v * 1000.0).round() / 1000.0);
+    let (name, hz, vpp) = match s.shape {
+        Shape::Sine => ("sine", s.hz, s.level),
+        Shape::Square | Shape::Pulse => ("square", s.hz, s.level),
+        Shape::Triangle => ("triangle", s.hz, s.level),
+        Shape::RampUp => ("up", s.hz, s.level),
+        Shape::RampDown => ("down", s.hz, s.level),
+        _ => ("flat", 1.0, 0.0),
+    };
+    let mut line = format!("wave {ch} {name} {} {} offset={}", n(hz), n(vpp), n(s.offset));
+    if name == "square" && (s.high_percent() - 50.0).abs() > 1e-9 {
+        line += &format!(" duty={}", n(s.high_percent()));
+    }
+    if ch == 2 && s.shape.periodic() && s.phase != 0.0 {
+        line += &format!(" phase={}", n(s.phase.rem_euclid(360.0)));
+    }
+    let noise = if s.shape == Shape::Noise { s.level / 2.0 } else { s.noise };
+    if noise > 0.0 {
+        line += &format!(" noise={}", n(noise));
+    }
+    if s.shape == Shape::PinkNoise {
+        line += &format!(" pink={}", n(s.level / 2.0));
+    }
+    if s.hum > 0.0 {
+        line += &format!(" hum={} humhz={}", n(s.hum), n(s.hum_hz));
+    }
+    if s.spike != 0.0 {
+        line += &format!(" spike={} every={}ms", n(s.spike), n((s.every * 1000.0).max(1.0)));
+    }
+    line
+}
+
+/// The lines that put out a signal on output 1, and on output 2 with `both`. The answer
+/// to the last says the frequency.
+pub fn lines(s: &Signal, both: bool) -> Vec<String> {
+    // Output 2 first.
+    let channels: &[u32] = if both { &[2, 1] } else { &[1] };
+    let each = |f: &dyn Fn(u32) -> String| channels.iter().map(|&c| f(c)).collect::<Vec<_>>();
+    if on_pins(s) {
+        let duty = s.high_percent();
+        let duty = if (duty - 50.0).abs() > 1e-9 { format!(" duty={duty:.3}") } else { String::new() };
         // `pair` starts both together; two squares would sit anyhow.
-        vec![format!("pair {hz:.0}")]
-    } else {
-        vec![format!("square 1 {hz:.0}")]
+        return if both {
+            // It delays output 2: a lead is a delay of the rest of the period.
+            let late = (-s.phase).rem_euclid(360.0);
+            let delay = if late > 0.0 { format!(" delay={:.0}ns", late / 360.0 * 1e9 / s.hz) } else { String::new() };
+            vec![format!("pair {:.0}{duty}{delay}", s.hz)]
+        } else {
+            vec![format!("square 1 {:.0}{duty}", s.hz)]
+        };
+    }
+    match s.shape {
+        Shape::Dc => each(&|c| format!("dc {c} {:.3}", s.offset)),
+        Shape::Floating => each(&|c| format!("float {c}")),
+        // Too fast for the DAC's waves: its cosine generator, whose size halves only.
+        Shape::Sine if s.hz > FASTEST_WAVE => each(&|c| {
+            let turned = if c == 2 && (s.phase.rem_euclid(360.0) - 180.0).abs() < 90.0 { " phase=180" } else { "" };
+            format!("sine {c} {:.0} atten={}{turned}", s.hz, attenuation(s.level))
+        }),
+        _ => each(&|c| wave_line(c, s)),
     }
 }
 
 impl<L: MessageLink> Source for Swept<L> {
-    fn set(&mut self, hz: f64, sine: bool, level: f64) -> Result<f64, String> {
+    fn set(&mut self, s: &Signal) -> Result<f64, String> {
+        let wave = |s: &Signal| s.shape.periodic() && !on_pins(s) && s.hz <= FASTEST_WAVE;
+        // Only the level differs, and it is to glide there.
+        let glides = s.glide > 0.0
+            && wave(s)
+            && self.last.is_some_and(|l| wave(&l) && Signal { level: s.level, glide: s.glide, ..l } == *s);
+        let lines = if glides {
+            let ms = (s.glide * 1000.0).round();
+            let channels: &[u32] = if self.both { &[2, 1] } else { &[1] };
+            channels.iter().map(|c| format!("ramp {c} {:.3} time={ms}ms", s.level)).collect()
+        } else {
+            lines(s, self.both)
+        };
+        self.last = None;
         let mut answer = String::new();
-        for line in lines(hz, sine, level, self.both) {
+        for line in lines {
             answer = self.generator.command(&line)?;
         }
-        field(&answer, "hz")
+        self.last = Some(*s);
+        // The cosine says about what it gives, a wave and the pins exactly.
+        Ok(if glides || !s.shape.periodic() { s.hz } else { field(&answer, "hz")? })
     }
 
     fn off(&mut self) -> Result<(), String> {
+        self.last = None;
         self.generator.command("off").map(drop)
     }
 }
@@ -195,13 +279,63 @@ mod tests {
         assert_eq!([3.3, 2.0, 1.6, 0.9, 0.4, 0.01].map(attenuation), [0, 6, 6, 12, 18, 18]);
     }
 
+    fn signal(shape: Shape, hz: f64, level: f64) -> Signal {
+        Signal { shape, hz, level, offset: 1.65, ..Signal::default() }
+    }
+
     #[test]
-    fn a_sweep_sets_one_output_or_both() {
-        let (generator, sent) = fake(&["OK CH1 sine hz~200 atten=6\r\n", "OK CH2 sine\r\n", "OK CH1 sine hz~500\r\n"]);
-        let mut s = Swept { generator, both: false };
-        assert_eq!(s.set(200.0, true, 1.6).unwrap(), 200.0);
+    fn a_source_sets_one_output_or_both() {
+        let (generator, sent) =
+            fake(&["OK CH1 wave hz=200.00\r\n", "OK CH2 wave\r\n", "OK CH1 wave hz=500.00\r\n", "OK off\r\n"]);
+        let mut s = Swept::new(generator, false);
+        assert_eq!(s.set(&signal(Shape::Sine, 200.0, 1.6)).unwrap(), 200.0);
         s.both = true;
-        assert_eq!(s.set(500.0, true, 3.3).unwrap(), 500.0);
-        assert_eq!(*sent.locked(), ["sine 1 200 atten=6\n", "sine 2 500 atten=0\n", "sine 1 500 atten=0\n"]);
+        assert_eq!(s.set(&signal(Shape::Sine, 500.0, 3.3)).unwrap(), 500.0);
+        s.off().unwrap();
+        assert_eq!(
+            *sent.locked(),
+            [
+                "wave 1 sine 200 1.6 offset=1.65\n",
+                "wave 2 sine 500 3.3 offset=1.65\n",
+                "wave 1 sine 500 3.3 offset=1.65\n",
+                "off\n"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_signal_goes_to_the_pins_or_the_dac() {
+        let one = |s: &Signal| lines(s, false).join("; ");
+        let both = |s: &Signal| lines(s, true).join("; ");
+        let square = signal(Shape::Square, 1000.0, 3.3);
+        assert_eq!(one(&square), "square 1 1000");
+        assert_eq!(both(&square), "pair 1000");
+        assert_eq!(both(&Signal { phase: 90.0, duty: 20.0, ..square }), "pair 1000 duty=20.000 delay=750000ns");
+        assert_eq!(one(&Signal { shape: Shape::Pulse, width: 100e-6, ..square }), "square 1 1000 duty=10.000");
+        assert_eq!(one(&Signal { level: 1.0, duty: 20.0, ..square }), "wave 1 square 1000 1 offset=1.65 duty=20");
+        assert_eq!(one(&signal(Shape::Sine, 60e3, 1.6)), "sine 1 60000 atten=6");
+        assert_eq!(
+            both(&Signal { phase: 90.0, ..signal(Shape::Triangle, 100.0, 2.0) }),
+            "wave 2 triangle 100 2 offset=1.65 phase=90; wave 1 triangle 100 2 offset=1.65"
+        );
+        assert_eq!(one(&signal(Shape::RampDown, 100.0, 2.0)), "wave 1 down 100 2 offset=1.65");
+        assert_eq!(one(&signal(Shape::Dc, 100.0, 2.0)), "dc 1 1.650");
+        assert_eq!(one(&signal(Shape::Noise, 100.0, 1.0)), "wave 1 flat 1 0 offset=1.65 noise=0.5");
+        assert_eq!(one(&signal(Shape::PinkNoise, 100.0, 1.0)), "wave 1 flat 1 0 offset=1.65 pink=0.5");
+        assert_eq!(both(&signal(Shape::Floating, 100.0, 1.0)), "float 2; float 1");
+        let added = Signal { noise: 0.1, hum: 0.2, spike: 0.5, every: 0.01, ..signal(Shape::Sine, 100.0, 1.0) };
+        assert_eq!(one(&added), "wave 1 sine 100 1 offset=1.65 noise=0.1 hum=0.2 humhz=50 spike=0.5 every=10ms");
+    }
+
+    #[test]
+    fn a_level_glides_when_nothing_else_changes() {
+        let (generator, sent) = fake(&["OK wave hz=100.00\r\n", "OK CH1 ramp\r\n", "OK wave hz=200.00\r\n"]);
+        let mut s = Swept::new(generator, false);
+        let first = Signal { glide: 0.5, ..signal(Shape::Sine, 100.0, 1.0) };
+        s.set(&first).unwrap();
+        assert_eq!(s.set(&Signal { level: 2.0, ..first }).unwrap(), 100.0);
+        s.set(&Signal { level: 2.0, hz: 200.0, ..first }).unwrap();
+        assert_eq!(sent.locked()[1], "ramp 1 2.000 time=500ms\n");
+        assert!(sent.locked()[2].starts_with("wave 1 sine 200"));
     }
 }

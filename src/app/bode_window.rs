@@ -49,6 +49,8 @@ pub(super) struct BodeSetup {
     pub min_coherence: f64,
     /// The generator's serial port, address or sound device; empty to look for it.
     pub port: String,
+    /// The sound output's samples a second.
+    pub rate: u32,
 }
 
 impl Default for BodeSetup {
@@ -67,6 +69,7 @@ impl Default for BodeSetup {
             both: false,
             min_coherence: 0.9,
             port: String::new(),
+            rate: stimulus::SOUND_RATE,
         }
     }
 }
@@ -210,20 +213,21 @@ impl OscApp {
         self.cancel_auto_set();
         self.close_capture();
         let b = &self.s.bode;
-        let sine = b.sine || b.generator.sine_only();
+        let sine = b.sine;
         // What the source can do.
-        let (lowest, highest) = b.generator.range(sine);
+        let point = b.generator.sweep_signal(b.from, sine, b.level);
+        let (lowest, highest) = b.generator.range(&point, b.rate);
         let frequencies = bode::frequencies(b.from.max(lowest), b.to.min(highest), b.per_decade);
         let (mut sweep, step) = Sweep::start(self.s.settings, b.pair, frequencies, self.started.elapsed());
-        // Only the DAC does not know its frequency well.
-        sweep.coarse = sine && b.generator == Kind::TestGenerator;
+        // Only the DAC's cosine generator, above its waves, knows its frequency badly.
+        sweep.coarse = sine && b.generator == Kind::TestGenerator && b.to > crate::generator::FASTEST_WAVE;
         sweep.settle = b.generator.settle();
         if b.sync {
             sweep.use_sync();
         }
         self.s.settings = sweep.wanted;
         self.bode.running = Some(sweep);
-        let device = Device { kind: b.generator, port: b.port.clone() };
+        let device = Device { kind: b.generator, port: b.port.clone(), rate: b.rate };
         let both = b.both;
         if self.outputs.other(User::Bode, &device) == Some(User::Card) {
             self.generator_off(tr("Switched off: the Bode sweep uses this generator.").into());
@@ -248,9 +252,8 @@ impl OscApp {
             Step::Wait => {}
             Step::Generate(hz) => {
                 let b = &self.s.bode;
-                let sine = b.sine || b.generator.sine_only();
                 let level = stimulus::level_at(b.level, &b.bands, hz);
-                self.outputs.send(User::Bode, Command::Set { hz, sine, level });
+                self.outputs.send(User::Bode, Command::Set(b.generator.sweep_signal(hz, b.sine, level)));
             }
             Step::Apply(s) => self.s.settings = s,
             Step::Done(text) => self.stop_sweep(text),
@@ -339,14 +342,13 @@ impl OscApp {
                     ui_kit::line(ui, pal, column, tr("To"), |ui| {
                         ui_kit::value_box(ui, 80.0, frequency_field(&mut setup.to));
                     });
-                    if !setup.generator.sine_only() {
-                        let kinds = [(false, RichText::new(tr("Square"))), (true, RichText::new(tr("Sine")))];
-                        let hints = [
-                            tr("Its fundamental is measured: any frequency, exactly"),
-                            tr("On the test generator: its DAC's sine, 130 Hz to 100 kHz in coarse steps"),
-                        ];
-                        ui_kit::segmented_hints(ui, pal, &mut setup.sine, &kinds, &hints);
-                    }
+                    let kinds = [(false, RichText::new(tr("Square"))), (true, RichText::new(tr("Sine")))];
+                    let hints = [
+                        tr("Its fundamental is measured: any frequency, exactly"),
+                        tr("On the test generator: from its DAC up to 50 kHz, above that its coarse sine generator \
+                            up to 100 kHz"),
+                    ];
+                    ui_kit::segmented_hints(ui, pal, &mut setup.sine, &kinds, &hints);
                     level_rows(ui, pal, column, setup);
                 }
                 Source::Manual => {}
@@ -614,7 +616,7 @@ fn popup_words() -> [&'static str; 10] {
 
 /// Which generator the sweep sets, and where it is.
 fn generator_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, setup: &mut BodeSetup, external: bool) {
-    if outputs::source_rows(ui, pal, column, &mut setup.generator, &mut setup.port) {
+    if outputs::source_rows(ui, pal, column, &mut setup.generator, &mut setup.port, &mut setup.rate) {
         // Another unit.
         setup.level = setup.generator.default_level();
         setup.bands.clear();
@@ -644,7 +646,7 @@ fn level_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, setup: &mut BodeSe
         return;
     }
     let hint = match kind {
-        Kind::TestGenerator => tr("About: the DAC's sine can only be halved, in three steps"),
+        Kind::TestGenerator => tr("Peak to peak; above 50 kHz the generator can only halve it, in three steps"),
         Kind::Sound => tr("Of the loudest the program can play; the system's volume comes on top"),
         _ => tr("Peak to peak, as the generator sets it into its load"),
     };
