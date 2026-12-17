@@ -37,9 +37,9 @@ struct Wave {
 struct WaveState {
     uint64_t phase = 0;
     uint64_t humPhase = 0;
-    float sinceSpike = 0;
-    // Seconds of the spike still to come.
-    float spikeLeft = 0;
+    // Samples since the last spike, and of the spike still to come.
+    uint32_t sinceSpike = 0;
+    uint32_t spikeLeft = 0;
     // The size now, where it is going and how fast (volts a second).
     float vpp = 0;
     float target = 0;

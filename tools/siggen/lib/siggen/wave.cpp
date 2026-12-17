@@ -2,6 +2,14 @@
 
 #include <cmath>
 
+// The sample loop has to keep up with the DMA.
+#pragma GCC optimize("O2")
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"
+#else
+#define IRAM_ATTR
+#endif
+
 namespace siggen {
 namespace {
 
@@ -131,7 +139,7 @@ void rampWave(WaveState& state, float vpp, float seconds) {
     }
 }
 
-void fill(const Wave& wave, WaveState& state, float dt, uint8_t* out, size_t count, size_t stride) {
+void IRAM_ATTR fill(const Wave& wave, WaveState& state, float dt, uint8_t* out, size_t count, size_t stride) {
     const float block = dt * count;
     if (state.vpp < state.target) state.vpp = std::fmin(state.vpp + state.rate * block, state.target);
     if (state.vpp > state.target) state.vpp = std::fmax(state.vpp - state.rate * block, state.target);
@@ -147,10 +155,15 @@ void fill(const Wave& wave, WaveState& state, float dt, uint8_t* out, size_t cou
     const int32_t noise = codes(wave.noise);
     const int32_t pink = codes(wave.pink);
     const int32_t spike = codes(wave.spike);
+    const uint32_t every = static_cast<uint32_t>(wave.spikeEvery / dt + 0.5f);
+    const uint32_t lasts = static_cast<uint32_t>(SPIKE_SECONDS / dt + 0.5f);
 
+    // A copy the compiler can keep in registers: `out` could be anything, the state
+    // included, as far as it knows.
+    WaveState L = state;
     for (size_t i = 0; i < count; i++) {
-        state.phase += step;
-        const uint32_t at = static_cast<uint32_t>(state.phase >> 32) + ahead;
+        L.phase += step;
+        const uint32_t at = static_cast<uint32_t>(L.phase >> 32) + ahead;
         // -32768 to 32767 across the size.
         int32_t level = 0;
         switch (wave.shape) {
@@ -168,38 +181,40 @@ void fill(const Wave& wave, WaveState& state, float dt, uint8_t* out, size_t cou
         }
         int32_t v = offset + static_cast<int32_t>((static_cast<int64_t>(half) * level) >> 15);
         if (hum > 0) {
-            state.humPhase += humStep;
-            v += static_cast<int32_t>((static_cast<int64_t>(hum) * sine[state.humPhase >> (64 - SINE_BITS)]) >> 15);
+            L.humPhase += humStep;
+            v += static_cast<int32_t>((static_cast<int64_t>(hum) * sine[L.humPhase >> (64 - SINE_BITS)]) >> 15);
         }
-        if (noise > 0) v += static_cast<int32_t>((static_cast<int64_t>(noise) * chance(state.random)) >> 15);
+        if (noise > 0) v += static_cast<int32_t>((static_cast<int64_t>(noise) * chance(L.random)) >> 15);
         if (pink > 0) {
             // One row changes each sample: the first every other one, the next every
             // fourth, and so on.
-            const uint32_t n = ++state.count;
+            const uint32_t n = ++L.count;
             int r = 0;
             while (r < WaveState::ROWS - 1 && !((n >> r) & 1)) r++;
-            const int32_t fresh = chance(state.random);
-            state.rows += fresh - state.row[r];
-            state.row[r] = fresh;
-            const int32_t sum = (state.rows + chance(state.random)) / (WaveState::ROWS + 1);
+            // One random number: its upper half for the row, its lower for the rest.
+            const int32_t fresh = chance(L.random);
+            const int32_t top = static_cast<int16_t>(L.random);
+            L.rows += fresh - L.row[r];
+            L.row[r] = fresh;
+            const int32_t sum = (L.rows + top) / (WaveState::ROWS + 1);
             // Three times the average of the rows fills the range asked for.
             const int32_t loud = sum * 3 > 32767 ? 32767 : sum * 3 < -32768 ? -32768 : sum * 3;
             v += static_cast<int32_t>((static_cast<int64_t>(pink) * loud) >> 15);
         }
         if (spike != 0) {
-            state.sinceSpike += dt;
-            if (state.sinceSpike >= wave.spikeEvery) {
-                state.sinceSpike = 0;
-                state.spikeLeft = SPIKE_SECONDS;
+            if (++L.sinceSpike >= every) {
+                L.sinceSpike = 0;
+                L.spikeLeft = lasts < 1 ? 1 : lasts;
             }
-            if (state.spikeLeft > dt / 2) {
-                state.spikeLeft -= dt;
+            if (L.spikeLeft > 0) {
+                L.spikeLeft--;
                 v += spike;
             }
         }
         const int32_t code = (v + 32768) >> 16;
         out[i * stride] = static_cast<uint8_t>(code < 0 ? 0 : code > 255 ? 255 : code);
     }
+    state = L;
 }
 
 uint8_t nextSample(const Wave& wave, WaveState& state, float dt) {

@@ -51,7 +51,8 @@ esp_err_t rebuild() {
     c.chan_mask = static_cast<dac_channel_mask_t>(mask);
     c.desc_num = 4;
     c.buf_size = 2048;
-    c.freq_hz = mask == 3 ? 2 * RATE : RATE;
+    // The chip converts twice as fast as the driver is told (measured on the scope).
+    c.freq_hz = mask == 3 ? RATE : RATE / 2;
     c.clk_src = DAC_DIGI_CLK_SRC_DEFAULT;
     // With two channels the samples take turns.
     c.chan_mode = DAC_CHANNEL_MODE_ALTER;
@@ -121,6 +122,8 @@ esp_err_t start(int ch, const siggen::Wave& w) {
     xTaskNotifyGive(task);
     return e;
 }
+
+bool driving(int ch) { return active[ch]; }
 
 bool ramp(int ch, float vpp, float seconds) {
     Change change;
