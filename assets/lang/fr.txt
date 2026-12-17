@@ -3712,3 +3712,105 @@ Bruit rose
 
 Floating
 Flottant
+
+No serial ports found
+Aucun port série trouvé
+
+Search the network
+Chercher sur le réseau
+
+Searching the network…
+Recherche sur le réseau…
+
+No generator answered
+Aucun générateur n'a répondu
+
+Found {}: see the list
+{} trouvé(s) : voir la liste
+
+Mode
+Mode
+
+Steady
+Continu
+
+Burst
+Salve
+
+Cycles
+Périodes
+
+Single edge
+Front unique
+
+Periods of the signal in one burst
+Périodes du signal dans une salve
+
+Only when fired
+Seulement au déclenchement
+
+Rising edge
+Front montant
+
+Falling edge
+Front descendant
+
+Modulated
+Modulé
+
+Rate
+Cadence
+
+Depth
+Profondeur
+
+Deviation
+Excursion
+
+Other
+Autre
+
+Shift
+Décalage
+
+Times a second the modulation goes round
+Nombre de tours de la modulation par seconde
+
+The frequency it switches to
+La fréquence vers laquelle on bascule
+
+Sequence
+Séquence
+
+Steps
+Pas
+
+Timed by
+Cadencé par
+
+Step {} of {}
+Pas {} sur {}
+
+The card's Mode is not Sequence: these steps are not put out.
+Le mode de la carte n'est pas Séquence : ces pas ne sont pas émis.
+
+Dwell
+Durée
+
+Add step
+Ajouter un pas
+
+{} steps · Edit…
+{} pas · Modifier…
+
+The frequency, level and time of each step
+La fréquence, le niveau et la durée de chaque pas
+
+This program
+Ce programme
+
+The generator keeps exact time, down to 1 ms; this program takes 0.1 s at least
+Le générateur tient le temps exactement, dès 1 ms ; ce programme demande au moins 0,1 s
+
+Repeat
+Répéter

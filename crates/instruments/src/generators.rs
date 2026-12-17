@@ -58,6 +58,129 @@ impl Shape {
     }
 }
 
+/// What a burst is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum BurstKind {
+    /// So many periods of the signal.
+    #[default]
+    Cycles,
+    /// The signal for so long.
+    Gate,
+    /// No signal: one edge each time it is fired, up and down in turn.
+    Edge,
+}
+
+impl BurstKind {
+    pub const ALL: [BurstKind; 3] = [BurstKind::Cycles, BurstKind::Gate, BurstKind::Edge];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            BurstKind::Cycles => "Cycles",
+            BurstKind::Gate => "Gate",
+            BurstKind::Edge => "Single edge",
+        }
+    }
+}
+
+/// The signal in pieces, with its middle held between them.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Burst {
+    pub kind: BurstKind,
+    pub cycles: u32,
+    /// Seconds a gate is open.
+    pub width: f64,
+    /// Seconds from one burst to the next.
+    pub period: f64,
+    /// One burst each time it is fired, not every period.
+    pub once: bool,
+}
+
+impl Default for Burst {
+    fn default() -> Self {
+        Burst { kind: BurstKind::Cycles, cycles: 5, width: 2e-3, period: 10e-3, once: false }
+    }
+}
+
+impl Burst {
+    /// It waits to be fired.
+    pub fn waits(&self) -> bool {
+        self.once || self.kind == BurstKind::Edge
+    }
+}
+
+/// How a signal is changed by a second, slower one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum ModKind {
+    /// The size follows a sine.
+    #[default]
+    Am,
+    /// The frequency follows a sine.
+    Fm,
+    /// Keyed between two frequencies.
+    Fsk,
+    /// Keyed between two phases.
+    Psk,
+    /// Keyed on and off.
+    Ask,
+}
+
+impl ModKind {
+    pub const ALL: [ModKind; 5] = [ModKind::Am, ModKind::Fm, ModKind::Fsk, ModKind::Psk, ModKind::Ask];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ModKind::Am => "AM",
+            ModKind::Fm => "FM",
+            ModKind::Fsk => "FSK",
+            ModKind::Psk => "PSK",
+            ModKind::Ask => "ASK",
+        }
+    }
+}
+
+/// Modulation of a periodic signal. Each kind uses its own value.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Modulation {
+    pub kind: ModKind,
+    /// Times a second the sine goes round, or the key goes down and up again.
+    pub rate: f64,
+    /// AM's depth in percent; the level is the peak.
+    pub depth: f64,
+    /// FM's deviation either way, in hertz.
+    pub deviation: f64,
+    /// FSK's other frequency.
+    pub other: f64,
+    /// PSK's shift in degrees.
+    pub shift: f64,
+}
+
+impl Default for Modulation {
+    fn default() -> Self {
+        Modulation { kind: ModKind::Am, rate: 100.0, depth: 50.0, deviation: 200.0, other: 2000.0, shift: 180.0 }
+    }
+}
+
+/// One step of a sequence; shape and offset are the signal's.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Step {
+    pub hz: f64,
+    pub level: f64,
+    /// Seconds it lasts.
+    pub dwell: f64,
+}
+
+impl Default for Step {
+    fn default() -> Self {
+        Step { hz: 1000.0, level: 1.0, dwell: 1.0 }
+    }
+}
+
+/// Most steps a generator takes.
+pub const MOST_STEPS: usize = 64;
+
 /// What a source is to put out. Voltages are in the unit of the source (volts peak to
 /// peak; for the sound output, parts of full scale in percent); what a shape or a
 /// source has not got is left alone.
@@ -87,6 +210,8 @@ pub struct Signal {
     pub every: f64,
     /// Seconds over which a change of level is made; 0 at once.
     pub glide: f64,
+    pub burst: Option<Burst>,
+    pub modulation: Option<Modulation>,
 }
 
 impl Default for Signal {
@@ -107,6 +232,8 @@ impl Default for Signal {
             spike: 0.0,
             every: 1.0,
             glide: 0.0,
+            burst: None,
+            modulation: None,
         }
     }
 }
@@ -132,6 +259,15 @@ pub trait Source {
     /// shape has none.
     fn set(&mut self, signal: &Signal) -> Result<f64, String>;
     fn off(&mut self) -> Result<(), String>;
+    /// Go through the steps by its own clock, over and over with `repeat`, else holding
+    /// the last. `signal` gives the shape and the rest.
+    fn sequence(&mut self, _signal: &Signal, _steps: &[Step], _repeat: bool) -> Result<(), String> {
+        Err("this generator cannot time steps itself".into())
+    }
+    /// Start the burst that waits, or make the edge.
+    fn fire(&mut self) -> Result<(), String> {
+        Err("this generator cannot be fired".into())
+    }
 }
 
 #[cfg(test)]

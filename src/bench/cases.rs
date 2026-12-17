@@ -39,13 +39,13 @@ use crate::settings::{
 use crate::softtrig::{self, Condition, Decoding, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrogram::{self, Waterfall};
 use crate::spectrum::{self, ChannelSetup, Hold, TraceMode, Window};
-use crate::stimulus::{Shape, Signal as Generated};
+use crate::stimulus::{Burst, BurstKind, ModKind, Modulation, Shape, Signal as Generated, Step};
 use crate::sweep;
 use crate::timeline_search;
 use serde_json::{Value, json};
 
 use super::Rig;
-use crate::generator::{field, lines};
+use crate::generator::{field, lines, sequence_lines};
 
 /// High level of the generator.
 const HIGH: f64 = 3.3;
@@ -157,6 +157,191 @@ fn generator_card(rig: &mut Rig) -> Check {
             seen.push(format!("{what} {vpp:.2} V"));
         }
     }
+    Ok(seen.join(", "))
+}
+
+/// The part of the screen where channel `c` is away from the middle of its wave.
+fn sounding(f: &Frame, c: usize) -> Result<f64, String> {
+    let (_, d) = f.on_screen(c).ok_or("no samples")?;
+    Ok(d.iter().filter(|&&v| (v - 1.65).abs() > 0.5).count() as f64 / d.len().max(1) as f64)
+}
+
+/// Fire the generator once and take the capture it sets off.
+fn fired(rig: &mut Rig, s: Settings) -> Result<Arc<Frame>, String> {
+    rig.scope.push(s);
+    std::thread::sleep(Duration::from_secs(1));
+    let seen = rig.scope.seq();
+    rig.signal(&["fire"])?;
+    let f = rig.scope.next(&s, seen, Duration::from_secs(5))?.ok_or("firing set off no capture")?;
+    rig.last = Some(f.clone());
+    Ok(f)
+}
+
+/// Bursts of cycles and gates, one burst when fired, and single edges, as the
+/// generator card asks for them, on both channels.
+fn bursts(rig: &mut Rig) -> Check {
+    let mut seen = Vec::new();
+    let square = Generated { shape: Shape::Square, hz: 1000.0, level: 2.0, offset: 1.65, ..Generated::default() };
+    let cycles = Burst { cycles: 5, ..Burst::default() };
+    let gate = Burst { kind: BurstKind::Gate, ..Burst::default() };
+    // 20 ms on the screen: two periods of 10 ms.
+    let mut s = base(2e-3);
+    s.trigger.mode = TrigMode::Auto;
+    for (what, burst, part) in [("5 cycles", cycles, 0.5), ("2 ms gate", gate, 0.2)] {
+        rig.signal(&["off"])?;
+        let lines = lines(&Generated { burst: Some(burst), ..square }, true);
+        rig.signal(&lines.iter().map(String::as_str).collect::<Vec<_>>())?;
+        for f in rig.capture(s, CAPTURES)? {
+            for c in 0..2 {
+                near(&format!("CH{} {what}", c + 1), sounding(&f, c)?, part, 0.02)?;
+            }
+        }
+        seen.push(what.to_string());
+    }
+    // Once: the screen is quiet but for one burst from the trigger on.
+    s.trigger.mode = TrigMode::Normal;
+    s.trigger.level = 2.2;
+    rig.signal(&["off"])?;
+    let once = lines(&Generated { burst: Some(Burst { once: true, ..cycles }), ..square }, true);
+    rig.signal(&once.iter().map(String::as_str).collect::<Vec<_>>())?;
+    for _ in 0..3 {
+        let f = fired(rig, s)?;
+        for c in 0..2 {
+            near(&format!("CH{} burst once", c + 1), sounding(&f, c)?, 0.25, 0.02)?;
+        }
+    }
+    seen.push("once".to_string());
+    rig.signal(&["off"])?;
+    let edge = Burst { kind: BurstKind::Edge, ..Burst::default() };
+    let edge = lines(&Generated { burst: Some(edge), ..square }, true);
+    rig.signal(&edge.iter().map(String::as_str).collect::<Vec<_>>())?;
+    for (slope, before, after) in [(Slope::Rising, 0.65, 2.65), (Slope::Falling, 2.65, 0.65)] {
+        s.trigger.slope = slope;
+        s.trigger.level = 1.65;
+        let f = fired(rig, s)?;
+        for c in 0..2 {
+            let (_, d) = f.on_screen(c).ok_or("no samples")?;
+            let mean = |part: &[f32]| part.iter().map(|&v| v as f64).sum::<f64>() / part.len().max(1) as f64;
+            near(&format!("CH{} before the {slope:?} edge", c + 1), mean(&d[..d.len() / 10]), before, 0.25)?;
+            near(&format!("CH{} after the {slope:?} edge", c + 1), mean(&d[2 * d.len() / 3..]), after, 0.25)?;
+        }
+        seen.push(format!("{slope:?} edge"));
+    }
+    Ok(seen.join(", "))
+}
+
+/// The frequency channel `c` shows between two times after the trigger, from its
+/// upward crossings of the middle.
+fn crossing_rate(f: &Frame, c: usize, from: f64, to: f64) -> Result<f64, String> {
+    let d = f.ch[c].as_ref().ok_or("no samples")?;
+    let r = f.range(from, to, d.len());
+    // Counted once it is well above after having been well below: noise on a slow
+    // slope crosses the middle more than once.
+    let mut below = false;
+    let mut ups = Vec::new();
+    for i in r {
+        if d[i] < 1.55 {
+            below = true;
+        } else if d[i] > 1.75 && below {
+            below = false;
+            ups.push(i);
+        }
+    }
+    match ups.as_slice() {
+        [first, .., last] => Ok((ups.len() - 1) as f64 / ((last - first) as f64 * f.dt)),
+        _ => Ok(0.0),
+    }
+}
+
+/// The largest distance from the middle between two times.
+fn reach(f: &Frame, c: usize, from: f64, to: f64) -> Result<f64, String> {
+    let d = f.ch[c].as_ref().ok_or("no samples")?;
+    Ok(d[f.range(from, to, d.len())].iter().fold(0.0, |top, &v| f64::max(top, (v as f64 - 1.65).abs())))
+}
+
+/// The five modulations as the generator card asks for them, on both channels. A
+/// square on CH2 of a second signal is not needed: the trigger is on the modulated
+/// signal, and each look is over more than a period of the modulation.
+fn modulations(rig: &mut Rig) -> Check {
+    let mut seen = Vec::new();
+    let sine = Generated { shape: Shape::Sine, hz: 10e3, level: 2.0, offset: 1.65, ..Generated::default() };
+    let with = |kind| Modulation { kind, rate: 100.0, depth: 100.0, deviation: 5e3, other: 20e3, shift: 180.0 };
+    // 20 ms on the screen: two periods of the modulation.
+    let mut s = base(2e-3);
+    s.trigger.mode = TrigMode::Auto;
+    for kind in ModKind::ALL {
+        rig.signal(&["off"])?;
+        let lines = lines(&Generated { modulation: Some(with(kind)), ..sine }, true);
+        rig.signal(&lines.iter().map(String::as_str).collect::<Vec<_>>())?;
+        for f in rig.capture(s, CAPTURES)? {
+            let (left, right) = (f.settings.t_left(), f.settings.t_right());
+            for c in 0..2 {
+                // Looks of 1 ms (10 periods of the carrier) all over the screen.
+                let looks: Vec<f64> = (0..19).map(|i| left + (right - left) * i as f64 / 19.0).collect();
+                let each = |get: &dyn Fn(f64) -> Result<f64, String>| {
+                    let all = looks.iter().map(|&t| get(t)).collect::<Result<Vec<_>, _>>()?;
+                    let low = all.iter().copied().fold(f64::INFINITY, f64::min);
+                    let high = all.iter().copied().fold(0.0, f64::max);
+                    Ok::<_, String>((low, high))
+                };
+                let (small, large) = each(&|t| reach(&f, c, t, t + 0.5e-3))?;
+                let (slow, fast) = each(&|t| crossing_rate(&f, c, t, t + 1e-3))?;
+                let what = |part: &str| format!("CH{} {} {part}", c + 1, kind.label());
+                near(&what("largest"), large, 1.0, 0.2)?;
+                match kind {
+                    ModKind::Am => near(&what("smallest"), small, 0.0, 0.25)?,
+                    ModKind::Ask => near(&what("smallest"), small, 0.0, 0.1)?,
+                    ModKind::Fm => {
+                        near(&what("slowest"), slow, 5.4e3, 800.0)?;
+                        near(&what("fastest"), fast, 14.6e3, 800.0)?;
+                    }
+                    ModKind::Fsk => {
+                        near(&what("slowest"), slow, 10e3, 300.0)?;
+                        near(&what("fastest"), fast, 20e3, 600.0)?;
+                    }
+                    // A turn of half a period is one crossing more or less.
+                    ModKind::Psk => near(&what("size throughout"), small, 1.0, 0.2)?,
+                }
+            }
+        }
+        seen.push(kind.label().to_string());
+    }
+    Ok(seen.join(", "))
+}
+
+/// A sequence the generator times, on both channels: three steps of 4 ms, over and over.
+fn sequences(rig: &mut Rig) -> Check {
+    let step = |hz, level| Step { hz, level, dwell: 4e-3 };
+    let steps = [step(2e3, 2.0), step(5e3, 1.0), step(10e3, 2.0)];
+    let sine = Generated { shape: Shape::Sine, level: 2.0, offset: 1.65, ..Generated::default() };
+    let lines = sequence_lines(&sine, &steps, true, true);
+    rig.signal(&lines.iter().map(String::as_str).collect::<Vec<_>>())?;
+    // Triggered on the start of nothing in particular: each step is looked for in 20 ms.
+    let mut s = base(2e-3);
+    s.trigger.mode = TrigMode::Auto;
+    let mut seen = Vec::new();
+    for f in rig.capture(s, CAPTURES)? {
+        let (left, right) = (f.settings.t_left(), f.settings.t_right());
+        for c in 0..2 {
+            // Looks of 1.5 ms every 0.5 ms; those within one step read it.
+            let mut count = [0; 3];
+            let mut t = left;
+            while t + 1.5e-3 < right {
+                let (hz, size) = (crossing_rate(&f, c, t, t + 1.5e-3)?, reach(&f, c, t, t + 1.5e-3)?);
+                for (i, p) in steps.iter().enumerate() {
+                    if (hz - p.hz).abs() < p.hz * 0.05 && (size - p.level / 2.0).abs() < 0.2 {
+                        count[i] += 1;
+                    }
+                }
+                t += 0.5e-3;
+            }
+            // A step of 4 ms has about five whole looks in it.
+            if count.iter().any(|&n| n < 3) {
+                return Err(format!("CH{}: the steps were seen {count:?} times", c + 1));
+            }
+        }
+    }
+    seen.push("three steps on both channels".to_string());
     Ok(seen.join(", "))
 }
 
@@ -3905,6 +4090,9 @@ pub(super) fn all() -> Vec<Case> {
         cases.push(case(format!("auto ranging: {name}"), run));
     }
     cases.push(case("generator card", generator_card));
+    cases.push(case("bursts", bursts));
+    cases.push(case("modulations", modulations));
+    cases.push(case("sequences", sequences));
     cases.push(case("scpi over tcp", scpi_over_tcp));
     cases.push(case("scpi pass fail", scpi_pass_fail));
     cases.push(case("mcp tools", mcp_tools));

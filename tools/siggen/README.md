@@ -61,6 +61,21 @@ each channel. They act at once and stop a running pattern.
 | `wave <ch> <square\|sine\|flat\|triangle\|up\|down> <hz> <vpp> [offset=1.65]` | 0.05 Hz to 50 kHz, `vpp` volts from lowest to highest around `offset`. Options `duty=50` (square), `phase=0` (degrees ahead of the other channel at the same frequency), `noise=<volts either way>`, `pink=<the same, most of it low>`, `hum=<vpp>` with `humhz=50`, `spike=<volts>` (50 µs long) with `every=1s` |
 | `ramp <ch> <vpp> [time=0ms]` | change a running wave's size, at once or evenly over `time` |
 | `float <ch>` | the pin neither driven nor pulled: the nearest to a probe pulled off |
+| `fire` | on both channels at once: start a `once` burst, or make a `step`'s next edge |
+
+**Bursts and edges** (options of `wave`): `burst=<n>` puts out n periods, `gate=<time>`
+the wave for that long, each every `period=<time>` (10 µs to 60 s), or once after each
+`fire` with `once=1`; between bursts the output holds the middle. The shape `step` (any
+frequency) holds the low end of `vpp` and goes to the other at each `fire`.
+
+**Sequences**: `seq clear`, then `seq add <hz> <vpp> <time>` for each step (64 at most,
+1 ms to 600 s), then `wave … seq=loop` or `seq=once` (the last step is then held). The
+generator keeps the time and the phase runs on from step to step.
+
+**Modulation** (options of `wave`): `mod=am|fm|fsk|psk|ask` with `rate=<hz>` (10), and
+`depth=<percent>` (AM, 50; `vpp` is the peak), `dev=<hz>` (FM, 100), `to=<hz>` (FSK,
+2k) or `shift=<degrees>` (PSK, 180). AM and FM follow a sine; FSK, PSK and ASK switch in
+the second half of each period of `rate`. A burst or modulation, not both.
 
 The DAC steps in 13 mV and its output stays within 0 to 3.3 V, so a wave cannot swing
 around 0 V: give it an offset of at least half its size.
@@ -70,6 +85,9 @@ the other channel has a wave (or a wave beside a running `sine`) is made the sam
 up to 50 kHz. Starting or ending a wave sets the stream up anew, so the other channel
 pauses for a moment. The chip converts twice as fast as the driver is told, which
 `src/waves.cpp` allows for.
+
+A block of samples lasts 640 µs; with everything on for both channels it takes about
+570 µs to make, so keep the passes in `lib/siggen/wave.cpp` lean.
 
 Measured on the scope: frequencies of 1 to 50 kHz exact, sizes within a few percent, the
 middle up to 0.1 V out, and the lowest the DAC goes is about 0.08 V. Both channels with

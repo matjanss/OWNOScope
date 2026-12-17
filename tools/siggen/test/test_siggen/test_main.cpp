@@ -290,6 +290,149 @@ static std::vector<float> period(const char* command) {
     return v;
 }
 
+// The volts of `count` samples of a running wave, 10 µs apart.
+static std::vector<float> run(const Wave& w, WaveState& s, int count) {
+    std::vector<float> v;
+    for (int i = 0; i < count; i++) v.push_back(volts(nextSample(w, s, 10e-6f)));
+    return v;
+}
+
+// Samples away from the middle.
+static int away(const std::vector<float>& v) {
+    int n = 0;
+    for (float x : v) n += std::fabs(x - 1.65f) > 0.5f;
+    return n;
+}
+
+static void bursts_gates_and_steps() {
+    Wave w;
+    int ch = 0;
+    // Three periods of 1 kHz every 10 ms: 300 samples of 1000.
+    TEST_ASSERT_EQUAL_STRING("", parseWave(parseCommand("wave 1 square 1k 2 burst=3 period=10ms"), ch, w).c_str());
+    WaveState s = startWave(w);
+    TEST_ASSERT_INT_WITHIN(1, 300, away(run(w, s, 1000)));
+    TEST_ASSERT_INT_WITHIN(1, 300, away(run(w, s, 1000)));
+
+    TEST_ASSERT_EQUAL_STRING("", parseWave(parseCommand("wave 1 square 1k 2 gate=2ms period=10ms"), ch, w).c_str());
+    s = startWave(w);
+    TEST_ASSERT_INT_WITHIN(1, 200, away(run(w, s, 1000)));
+
+    // Once: nothing until it is fired, then one burst only.
+    TEST_ASSERT_EQUAL_STRING("", parseWave(parseCommand("wave 1 square 1k 2 burst=2 period=10ms once=1"), ch, w).c_str());
+    s = startWave(w);
+    TEST_ASSERT_EQUAL_INT(0, away(run(w, s, 1000)));
+    fire(w, s);
+    TEST_ASSERT_INT_WITHIN(1, 200, away(run(w, s, 3000)));
+    fire(w, s);
+    TEST_ASSERT_INT_WITHIN(1, 200, away(run(w, s, 3000)));
+
+    // A step holds, and each fire makes one edge.
+    TEST_ASSERT_EQUAL_STRING("", parseWave(parseCommand("wave 1 step 1 2"), ch, w).c_str());
+    s = startWave(w);
+    for (float v : run(w, s, 100)) TEST_ASSERT_FLOAT_WITHIN(0.05f, 0.65f, v);
+    fire(w, s);
+    for (float v : run(w, s, 100)) TEST_ASSERT_FLOAT_WITHIN(0.05f, 2.65f, v);
+    fire(w, s);
+    for (float v : run(w, s, 100)) TEST_ASSERT_FLOAT_WITHIN(0.05f, 0.65f, v);
+
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 square 1k 2 burst=3 gate=1ms"), ch, w).empty());
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 square 1k 2 burst=0"), ch, w).empty());
+}
+
+static void waves_are_modulated() {
+    Wave w;
+    int ch = 0;
+    // 1 kHz carriers, keyed or swayed once every 20 ms; 10 µs a sample.
+    auto start = [&](const char* command) {
+        TEST_ASSERT_EQUAL_STRING("", parseWave(parseCommand(command), ch, w).c_str());
+        return startWave(w);
+    };
+    // Rises through the middle in a stretch.
+    auto rises = [](const std::vector<float>& v, int from, int to) {
+        int n = 0;
+        for (int i = from + 1; i < to; i++) n += v[i - 1] < 1.65f && v[i] >= 1.65f;
+        return n;
+    };
+    auto largest = [](const std::vector<float>& v, int from, int to) {
+        float top = 0;
+        for (int i = from; i < to; i++) top = std::fmax(top, std::fabs(v[i] - 1.65f));
+        return top;
+    };
+
+    WaveState s = start("wave 1 sine 1k 2 mod=ask rate=50");
+    std::vector<float> v = run(w, s, 2000);
+    TEST_ASSERT_FLOAT_WITHIN(0.03f, 1.0f, largest(v, 0, 1000));
+    TEST_ASSERT_FLOAT_WITHIN(0.03f, 0.0f, largest(v, 1001, 2000));
+
+    s = start("wave 1 sine 1k 2 mod=fsk rate=50 to=3k");
+    v = run(w, s, 2000);
+    TEST_ASSERT_INT_WITHIN(1, 10, rises(v, 0, 1000));
+    TEST_ASSERT_INT_WITHIN(1, 30, rises(v, 1000, 2000));
+
+    s = start("wave 1 sine 1k 2 mod=psk rate=50 shift=180");
+    v = run(w, s, 2000);
+    // A whole period apart on the two sides of the key, upside down.
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 2.65f, v[24]);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 0.65f, v[1024]);
+
+    // AM at 100 %: full at the sine's top, nothing at its bottom.
+    s = start("wave 1 sine 10k 2 mod=am rate=50 depth=100");
+    v = run(w, s, 2000);
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, 1.0f, largest(v, 400, 600));
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, 0.5f, largest(v, 0, 20));
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, 0.0f, largest(v, 1490, 1510));
+
+    // FM: faster in the first half of the sine, slower in the second.
+    s = start("wave 1 sine 2k 2 mod=fm rate=50 dev=1k");
+    v = run(w, s, 2000);
+    TEST_ASSERT_INT_WITHIN(1, 26, rises(v, 0, 1000));
+    TEST_ASSERT_INT_WITHIN(1, 14, rises(v, 1000, 2000));
+
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 sine 1k 2 mod=fm dev=2k"), ch, w).empty());
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 sine 1k 2 mod=am burst=3"), ch, w).empty());
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 flat 1 0 mod=am"), ch, w).empty());
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 sine 1k 2 mod=qam"), ch, w).empty());
+}
+
+static void waves_step_through_a_sequence() {
+    Wave w;
+    int ch = 0;
+    SeqStep steps[2];
+    TEST_ASSERT_EQUAL_STRING("", parseStep(parseCommand("seq add 1k 2 10ms"), steps[0]).c_str());
+    TEST_ASSERT_EQUAL_STRING("", parseStep(parseCommand("seq add 3k 1 5ms"), steps[1]).c_str());
+    TEST_ASSERT_EQUAL_STRING("", parseWave(parseCommand("wave 1 sine 1k 2 seq=loop"), ch, w).c_str());
+    w.steps = steps;
+    w.stepCount = 2;
+    auto rises = [](const std::vector<float>& v) {
+        int n = 0;
+        for (size_t i = 1; i < v.size(); i++) n += v[i - 1] < 1.65f && v[i] >= 1.65f;
+        return n;
+    };
+    auto top = [](const std::vector<float>& v) {
+        float t = 0;
+        for (float x : v) t = std::fmax(t, x - 1.65f);
+        return t;
+    };
+    WaveState s = startWave(w);
+    for (int round = 0; round < 2; round++) {
+        const std::vector<float> first = run(w, s, 1000), second = run(w, s, 500);
+        TEST_ASSERT_INT_WITHIN(1, 10, rises(first));
+        TEST_ASSERT_FLOAT_WITHIN(0.05f, 1.0f, top(first));
+        TEST_ASSERT_INT_WITHIN(1, 15, rises(second));
+        TEST_ASSERT_FLOAT_WITHIN(0.05f, 0.5f, top(second));
+    }
+    // Once: the last step stays.
+    w.repeat = false;
+    s = startWave(w);
+    run(w, s, 1000);
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, 0.5f, top(run(w, s, 500)));
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, 0.5f, top(run(w, s, 2000)));
+
+    TEST_ASSERT_TRUE(!parseStep(parseCommand("seq add 1k 2 10us"), steps[0]).empty());
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 sine 1k 2 seq=loop mod=am"), ch, w).empty());
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 flat 1 0 seq=once"), ch, w).empty());
+}
+
 static void waves_have_their_shapes_duty_and_phase() {
     const std::vector<float> triangle = period("wave 1 triangle 1k 2");
     TEST_ASSERT_FLOAT_WITHIN(0.05f, 1.65f, triangle[199]);
@@ -371,5 +514,8 @@ int main() {
     RUN_TEST(ledc_hits_the_test_frequencies);
     RUN_TEST(waves_have_their_size_offset_and_additions);
     RUN_TEST(waves_have_their_shapes_duty_and_phase);
+    RUN_TEST(bursts_gates_and_steps);
+    RUN_TEST(waves_are_modulated);
+    RUN_TEST(waves_step_through_a_sequence);
     return UNITY_END();
 }

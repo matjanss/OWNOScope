@@ -21,6 +21,18 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 89 (2026-12-17): the port list, bursts, modulation and sequences (branch `run-89`)
+On the scope with the test generator, bench cases "bursts", "modulations" and "sequences"
+(both channels): cycles, gate, one burst when fired, both edges, AM, FM, FSK, PSK, ASK, and
+three steps timed by the generator. The whole `--bench` passed, 182 of 182, with the new
+generator firmware. The rest is by automated tests only.
+- [ ] The card by hand: each Mode on the test generator, **Fire** and the edge button, the
+      step window, a sequence timed by this program (the step in the card goes on)
+- [ ] The **Where** list: the test generator's port is there with its USB name; for the
+      Siglent, **Search the network** and pick what it finds
+- [ ] The same modes on the sound output (not measured, as the rest of it)
+- [ ] Windows and macOS: the port list's names
+
 ### Run 88 (2026-12-17): waveforms and the sound output (branch `run-88`)
 On the bench: the whole `--bench` (178 of 179 with the new generator firmware and the old
 program; "generator card", the one that failed, passes with the new program, as do the

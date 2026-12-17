@@ -3712,3 +3712,105 @@ Rosa Rauschen
 
 Floating
 Schwebend
+
+No serial ports found
+Keine seriellen Schnittstellen gefunden
+
+Search the network
+Netzwerk durchsuchen
+
+Searching the network…
+Netzwerk wird durchsucht…
+
+No generator answered
+Kein Generator hat geantwortet
+
+Found {}: see the list
+{} gefunden: siehe Liste
+
+Mode
+Modus
+
+Steady
+Dauerhaft
+
+Burst
+Burst
+
+Cycles
+Perioden
+
+Single edge
+Einzelflanke
+
+Periods of the signal in one burst
+Perioden des Signals in einem Burst
+
+Only when fired
+Nur auf Auslösen
+
+Rising edge
+Steigende Flanke
+
+Falling edge
+Fallende Flanke
+
+Modulated
+Moduliert
+
+Rate
+Rate
+
+Depth
+Tiefe
+
+Deviation
+Hub
+
+Other
+Andere
+
+Shift
+Verschiebung
+
+Times a second the modulation goes round
+Wie oft in der Sekunde die Modulation umläuft
+
+The frequency it switches to
+Die Frequenz, zu der gewechselt wird
+
+Sequence
+Sequenz
+
+Steps
+Schritte
+
+Timed by
+Zeitgeber
+
+Step {} of {}
+Schritt {} von {}
+
+The card's Mode is not Sequence: these steps are not put out.
+Der Modus der Karte ist nicht Sequenz: Diese Schritte werden nicht ausgegeben.
+
+Dwell
+Dauer
+
+Add step
+Schritt hinzufügen
+
+{} steps · Edit…
+{} Schritte · Bearbeiten…
+
+The frequency, level and time of each step
+Frequenz, Pegel und Dauer jedes Schritts
+
+This program
+Dieses Programm
+
+The generator keeps exact time, down to 1 ms; this program takes 0.1 s at least
+Der Generator hält die Zeit genau, ab 1 ms; dieses Programm braucht mindestens 0,1 s
+
+Repeat
+Wiederholen

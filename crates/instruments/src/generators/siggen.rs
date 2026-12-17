@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::{Shape, Signal, Source};
+use super::{BurstKind, ModKind, Shape, Signal, Source, Step};
 use crate::clock::{self, Clock};
 use crate::link::{Fault, MessageLink};
 use crate::transport;
@@ -135,6 +135,8 @@ pub fn on_pins(s: &Signal) -> bool {
         && s.level >= 3.25
         && (s.offset - 1.65).abs() < 0.05
         && !s.disturbed()
+        && s.burst.is_none()
+        && s.modulation.is_none()
 }
 
 /// A wave through the DAC on a channel.
@@ -149,6 +151,9 @@ fn wave_line(ch: u32, s: &Signal) -> String {
         Shape::RampDown => ("down", s.hz, s.level),
         _ => ("flat", 1.0, 0.0),
     };
+    // A single edge is a shape of its own, whatever the signal's is.
+    let edge = s.burst.is_some_and(|b| b.kind == BurstKind::Edge);
+    let (name, hz, vpp) = if edge { ("step", 1.0, s.level) } else { (name, hz, vpp) };
     let mut line = format!("wave {ch} {name} {} {} offset={}", n(hz), n(vpp), n(s.offset));
     if name == "square" && (s.high_percent() - 50.0).abs() > 1e-9 {
         line += &format!(" duty={}", n(s.high_percent()));
@@ -168,6 +173,30 @@ fn wave_line(ch: u32, s: &Signal) -> String {
     }
     if s.spike != 0.0 {
         line += &format!(" spike={} every={}ms", n(s.spike), n((s.every * 1000.0).max(1.0)));
+    }
+    if let Some(burst) = s.burst {
+        let on = match burst.kind {
+            BurstKind::Cycles => Some(format!(" burst={}", burst.cycles)),
+            BurstKind::Gate => Some(format!(" gate={}us", n(burst.width * 1e6))),
+            BurstKind::Edge => None,
+        };
+        if let Some(on) = on {
+            line += &on;
+            line += &format!(" period={}us", n(burst.period * 1e6));
+            if burst.once {
+                line += " once=1";
+            }
+        }
+    }
+    if let Some(m) = s.modulation {
+        let (name, value) = match m.kind {
+            ModKind::Am => ("am", format!(" depth={}", n(m.depth))),
+            ModKind::Fm => ("fm", format!(" dev={}", n(m.deviation))),
+            ModKind::Fsk => ("fsk", format!(" to={}", n(m.other))),
+            ModKind::Psk => ("psk", format!(" shift={}", n(m.shift))),
+            ModKind::Ask => ("ask", String::new()),
+        };
+        line += &format!(" mod={name} rate={}{value}", n(m.rate));
     }
     line
 }
@@ -191,6 +220,9 @@ pub fn lines(s: &Signal, both: bool) -> Vec<String> {
             vec![format!("square 1 {:.0}{duty}", s.hz)]
         };
     }
+    if s.burst.is_some() || s.modulation.is_some() {
+        return each(&|c| wave_line(c, s));
+    }
     match s.shape {
         Shape::Dc => each(&|c| format!("dc {c} {:.3}", s.offset)),
         Shape::Floating => each(&|c| format!("float {c}")),
@@ -203,9 +235,25 @@ pub fn lines(s: &Signal, both: bool) -> Vec<String> {
     }
 }
 
+/// The lines that put out a sequence: the steps, then a wave on each output.
+pub fn sequence_lines(s: &Signal, steps: &[Step], repeat: bool, both: bool) -> Vec<String> {
+    let n = |v: f64| format!("{}", (v * 1000.0).round() / 1000.0);
+    let mut lines = vec!["seq clear".to_string()];
+    lines.extend(steps.iter().map(|p| format!("seq add {} {} {}ms", n(p.hz), n(p.level), n(p.dwell * 1000.0))));
+    if let Some(first) = steps.first() {
+        let signal = Signal { hz: first.hz, level: first.level, ..*s };
+        let channels: &[u32] = if both { &[2, 1] } else { &[1] };
+        let how = if repeat { "loop" } else { "once" };
+        lines.extend(channels.iter().map(|&c| format!("{} seq={how}", wave_line(c, &signal))));
+    }
+    lines
+}
+
 impl<L: MessageLink> Source for Swept<L> {
     fn set(&mut self, s: &Signal) -> Result<f64, String> {
-        let wave = |s: &Signal| s.shape.periodic() && !on_pins(s) && s.hz <= FASTEST_WAVE;
+        let wave = |s: &Signal| {
+            s.shape.periodic() && s.burst.is_none() && s.modulation.is_none() && !on_pins(s) && s.hz <= FASTEST_WAVE
+        };
         // Only the level differs, and it is to glide there.
         let glides = s.glide > 0.0
             && wave(s)
@@ -224,12 +272,25 @@ impl<L: MessageLink> Source for Swept<L> {
         }
         self.last = Some(*s);
         // The cosine says about what it gives, a wave and the pins exactly.
-        Ok(if glides || !s.shape.periodic() { s.hz } else { field(&answer, "hz")? })
+        let edge = s.burst.is_some_and(|b| b.kind == BurstKind::Edge);
+        Ok(if glides || edge || !s.shape.periodic() { s.hz } else { field(&answer, "hz")? })
     }
 
     fn off(&mut self) -> Result<(), String> {
         self.last = None;
         self.generator.command("off").map(drop)
+    }
+
+    fn fire(&mut self) -> Result<(), String> {
+        self.generator.command("fire").map(drop)
+    }
+
+    fn sequence(&mut self, signal: &Signal, steps: &[Step], repeat: bool) -> Result<(), String> {
+        self.last = None;
+        for line in sequence_lines(signal, steps, repeat, self.both) {
+            self.generator.command(&line)?;
+        }
+        Ok(())
     }
 }
 
@@ -325,6 +386,49 @@ mod tests {
         assert_eq!(both(&signal(Shape::Floating, 100.0, 1.0)), "float 2; float 1");
         let added = Signal { noise: 0.1, hum: 0.2, spike: 0.5, every: 0.01, ..signal(Shape::Sine, 100.0, 1.0) };
         assert_eq!(one(&added), "wave 1 sine 100 1 offset=1.65 noise=0.1 hum=0.2 humhz=50 spike=0.5 every=10ms");
+    }
+
+    #[test]
+    fn bursts_and_edges_come_from_the_dac() {
+        let one = |s: &Signal| lines(s, false).join("; ");
+        let with = |burst| Signal { burst: Some(burst), ..signal(Shape::Square, 1000.0, 3.3) };
+        let burst = super::super::Burst::default();
+        assert_eq!(one(&with(burst)), "wave 1 square 1000 3.3 offset=1.65 burst=5 period=10000us");
+        let gate = super::super::Burst { kind: BurstKind::Gate, once: true, ..burst };
+        assert_eq!(one(&with(gate)), "wave 1 square 1000 3.3 offset=1.65 gate=2000us period=10000us once=1");
+        let edge = super::super::Burst { kind: BurstKind::Edge, ..burst };
+        assert_eq!(one(&with(edge)), "wave 1 step 1 3.3 offset=1.65");
+    }
+
+    #[test]
+    fn modulation_comes_from_the_dac() {
+        use super::super::Modulation;
+        let one = |kind| {
+            let m = Modulation { kind, ..Modulation::default() };
+            lines(&Signal { modulation: Some(m), ..signal(Shape::Sine, 1000.0, 2.0) }, false).join("; ")
+        };
+        let head = "wave 1 sine 1000 2 offset=1.65 mod=";
+        assert_eq!(one(ModKind::Am), format!("{head}am rate=100 depth=50"));
+        assert_eq!(one(ModKind::Fm), format!("{head}fm rate=100 dev=200"));
+        assert_eq!(one(ModKind::Fsk), format!("{head}fsk rate=100 to=2000"));
+        assert_eq!(one(ModKind::Psk), format!("{head}psk rate=100 shift=180"));
+        assert_eq!(one(ModKind::Ask), format!("{head}ask rate=100"));
+    }
+
+    #[test]
+    fn a_sequence_is_listed_and_then_played() {
+        let steps = [Step { hz: 500.0, level: 2.0, dwell: 0.25 }, Step { hz: 2000.0, level: 1.0, dwell: 0.001 }];
+        let signal = signal(Shape::Square, 1000.0, 3.3);
+        assert_eq!(
+            sequence_lines(&signal, &steps, true, true),
+            [
+                "seq clear",
+                "seq add 500 2 250ms",
+                "seq add 2000 1 1ms",
+                "wave 2 square 500 2 offset=1.65 seq=loop",
+                "wave 1 square 500 2 offset=1.65 seq=loop",
+            ]
+        );
     }
 
     #[test]

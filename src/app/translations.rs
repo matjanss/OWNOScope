@@ -97,6 +97,9 @@ fn from_lists(found: &mut BTreeSet<String>) {
     theme::SliderFeel::ALL.into_iter().for_each(|a| add(a.label()));
     theme::Section::ALL.into_iter().for_each(|a| add(a.label()));
     crate::stimulus::Kind::TestGenerator.shapes().iter().for_each(|s| add(s.label()));
+    crate::stimulus::BurstKind::ALL.into_iter().for_each(|k| add(k.label()));
+    crate::stimulus::ModKind::ALL.into_iter().for_each(|k| add(k.label()));
+    super::generator_card::Mode::ALL.into_iter().for_each(|m| add(m.label()));
     [MultiOut::Trigger, MultiOut::PassFail, MultiOut::Level].map(controls::multi_label).into_iter().for_each(&mut add);
     controls::FORMULAS.iter().for_each(|f| add(f.0));
     add(super::softtrig_pane::FEWER);

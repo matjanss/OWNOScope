@@ -87,7 +87,7 @@ what can be trusted above a few MHz.
 
 ## Sweep generators
 
-| Generator | "Where" | Frequencies | Level |
+| Generator | **Where** (typed, or picked with the arrow) | Frequencies | Level |
 | --- | --- | --- | --- |
 | [Test generator (ESP32)](../advanced/test-generator.md) | Serial port; found by itself on Linux | 5 Hz to 10 MHz square, up to 100 kHz sine | Sine only: peak to peak; above 50 kHz halved in up to three steps |
 | Siglent SDG | Network address (port 5025), or on Linux `/dev/usbtmc0` | 5 Hz to 10 MHz | Peak to peak volts |

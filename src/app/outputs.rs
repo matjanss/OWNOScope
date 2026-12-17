@@ -4,11 +4,12 @@
 
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use super::bode_window::parse_frequency;
 use super::*;
 use crate::lang::{fill, tr};
-use crate::stimulus::{self, Kind, Signal};
+use crate::stimulus::{self, Kind, Signal, Step};
 
 /// Who drives a source.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -35,18 +36,49 @@ impl Device {
 }
 
 /// What a source is asked to do.
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub(super) enum Command {
     Set(Signal),
+    /// Go through steps.
+    Run(Program),
+    /// Start the burst that waits, or make the edge.
+    Fire,
     Off,
+}
+
+/// A sequence: the steps, what they have in common, and who times them.
+#[derive(Clone, PartialEq, Debug)]
+pub(super) struct Program {
+    /// Shape, offset and the rest; each step gives frequency and level.
+    pub signal: Signal,
+    pub steps: Vec<Step>,
+    /// Over and over; else the last step is held.
+    pub repeat: bool,
+    /// The generator keeps the time, not this program.
+    pub by_generator: bool,
+}
+
+impl Program {
+    fn step(&self, at: usize) -> Signal {
+        let p = self.steps[at];
+        Signal { hz: p.hz, level: p.level, ..self.signal }
+    }
+}
+
+/// What a source says to a command.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) struct Reply {
+    /// The frequency set.
+    pub hz: f64,
+    /// The step of a sequence this program has just set.
+    pub step: Option<usize>,
 }
 
 /// A source spoken to from a thread of its own: opening it takes seconds.
 struct Link {
     device: Device,
     commands: Sender<Command>,
-    /// The frequency set.
-    answers: Receiver<Result<f64, String>>,
+    answers: Receiver<Result<Reply, String>>,
     thread: JoinHandle<()>,
 }
 
@@ -80,22 +112,11 @@ impl Outputs {
                 let _ = t.join();
             }
             let mut open = stimulus::open(kind, &port, both, rate);
-            // Ends when the link is dropped.
-            while let Ok(mut command) = inbox.recv() {
-                // Only the last of a run of settings matters.
-                while matches!(command, Command::Set(_)) {
-                    let Ok(next) = inbox.try_recv() else { break };
-                    command = next;
-                }
-                let answer = match (&mut open, command) {
-                    (Ok(g), Command::Set(signal)) => g.set(&signal),
-                    (Ok(g), Command::Off) => g.off().map(|()| 0.0),
-                    (Err(e), _) => Err(e.clone()),
-                };
+            serve(&mut open, &inbox, |answer| {
                 // Nobody may be listening any more; what is queued is still carried out.
                 let _ = reply.send(answer);
                 ctx.request_repaint();
-            }
+            });
         });
         self.held.push((user, Link { device, commands, answers, thread }));
     }
@@ -111,7 +132,7 @@ impl Outputs {
     }
 
     /// The next answer to what `user` sent.
-    pub fn answer(&self, user: User) -> Option<Result<f64, String>> {
+    pub fn answer(&self, user: User) -> Option<Result<Reply, String>> {
         self.link(user)?.answers.try_recv().ok()
     }
 
@@ -131,6 +152,95 @@ impl Outputs {
         for (_, thread) in self.closing.drain(..) {
             let _ = thread.join();
         }
+    }
+}
+
+/// Carry out what comes in until the link is dropped, timing a sequence in between.
+fn serve(
+    open: &mut Result<Box<dyn stimulus::Stimulus>, String>,
+    inbox: &Receiver<Command>,
+    mut reply: impl FnMut(Result<Reply, String>),
+) {
+    // The frequency last set, to answer a firing with.
+    let mut hz = 0.0;
+    // Taken from the queue while looking past a run of settings.
+    let mut held = None;
+    // The sequence this side times: the step it is at and when that one ends.
+    let mut running: Option<(Program, usize, Instant)> = None;
+    loop {
+        let next = match (held.take(), &running) {
+            (Some(command), _) => Some(command),
+            (None, None) => match inbox.recv() {
+                Ok(command) => Some(command),
+                Err(_) => return,
+            },
+            (None, Some((_, _, ends))) => match inbox.recv_timeout(ends.saturating_duration_since(Instant::now())) {
+                Ok(command) => Some(command),
+                Err(mpsc::RecvTimeoutError::Timeout) => None,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            },
+        };
+        let Some(mut command) = next else {
+            // The step is over.
+            let Some((program, at, ends)) = &mut running else { continue };
+            *at = (*at + 1) % program.steps.len();
+            if *at == 0 && !program.repeat {
+                running = None;
+                continue;
+            }
+            // From when it ended, so that the times do not add up to a drift.
+            *ends = (*ends + Duration::from_secs_f64(program.steps[*at].dwell)).max(Instant::now());
+            let (signal, step) = (program.step(*at), Some(*at));
+            if let Ok(g) = open {
+                let answer = g.set(&signal).map(|got| Reply { hz: got, step });
+                if answer.is_err() {
+                    running = None;
+                }
+                reply(answer);
+            }
+            continue;
+        };
+        // Only the last of a run of settings matters.
+        while matches!(command, Command::Set(_)) {
+            match inbox.try_recv() {
+                Ok(next @ Command::Set(_)) => command = next,
+                Ok(other) => {
+                    held = Some(other);
+                    break;
+                }
+                Err(_) => break,
+            }
+        }
+        // A firing leaves a sequence going; anything else ends it.
+        if command != Command::Fire {
+            running = None;
+        }
+        let answer = match (&mut *open, command) {
+            (Err(e), _) => Err(e.clone()),
+            (Ok(g), Command::Set(signal)) => g.set(&signal).map(|got| {
+                hz = got;
+                Reply { hz, step: None }
+            }),
+            (Ok(g), Command::Run(program)) if program.by_generator => {
+                hz = program.steps.first().map_or(0.0, |p| p.hz);
+                g.sequence(&program.signal, &program.steps, program.repeat).map(|()| Reply { hz, step: None })
+            }
+            (Ok(_), Command::Run(program)) if program.steps.is_empty() => Ok(Reply { hz, step: None }),
+            (Ok(g), Command::Run(program)) => {
+                let ends = Instant::now() + Duration::from_secs_f64(program.steps[0].dwell);
+                let answer = g.set(&program.step(0)).map(|got| {
+                    hz = got;
+                    Reply { hz, step: Some(0) }
+                });
+                if answer.is_ok() {
+                    running = Some((program, 0, ends));
+                }
+                answer
+            }
+            (Ok(g), Command::Fire) => g.fire().map(|()| Reply { hz, step: None }),
+            (Ok(g), Command::Off) => g.off().map(|()| Reply { hz: 0.0, step: None }),
+        };
+        reply(answer);
     }
 }
 
@@ -159,13 +269,109 @@ pub(super) fn source_rows(
     if *kind == Kind::Sound {
         sound_rows(ui, pal, column, port, rate);
     } else {
-        ui_kit::line(ui, pal, column, tr("Where"), |ui| {
-            let width = (ui.available_width() - 8.0).min(170.0);
-            let edit = egui::TextEdit::singleline(port).desired_width(width).hint_text(tr(hint));
-            ui.add(edit).on_hover_text(tr(help));
-        });
+        where_row(ui, pal, column, *kind, port, (hint, help));
     }
     changed
+}
+
+/// A search of the LAN for generators: under way, or what it found.
+#[derive(Clone, Default)]
+struct LanSearch(Option<std::sync::Arc<std::sync::Mutex<Option<Vec<stimulus::SoundOutput>>>>>);
+
+impl LanSearch {
+    fn start(ctx: egui::Context) -> Self {
+        let found = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let slot = found.clone();
+        std::thread::spawn(move || {
+            let all = stimulus::search_siglents();
+            if let Ok(mut slot) = slot.lock() {
+                *slot = Some(all);
+            }
+            ctx.request_repaint();
+        });
+        LanSearch(Some(found))
+    }
+
+    fn found(&self) -> Option<Vec<stimulus::SoundOutput>> {
+        self.0.as_ref()?.lock().ok()?.clone()
+    }
+
+    fn busy(&self) -> bool {
+        self.0.is_some() && self.found().is_none()
+    }
+}
+
+/// Where a generator is: typed, or picked from what there is.
+fn where_row(
+    ui: &mut Ui,
+    pal: &theme::Palette,
+    column: f32,
+    kind: Kind,
+    port: &mut String,
+    help: (&'static str, &'static str),
+) {
+    let (hint, help) = help;
+    let id = egui::Id::unique("generator lan search");
+    let search = ui.data(|d| d.get_temp::<LanSearch>(id)).unwrap_or_default();
+    ui_kit::line(ui, pal, column, tr("Where"), |ui| {
+        let width = (ui.available_width() - 8.0).min(170.0);
+        let shown = if port.is_empty() { tr(hint).to_string() } else { port.clone() };
+        let (mut typed, mut picked, mut start) = (None, None, false);
+        ui_kit::type_or_pick(
+            ui,
+            "generator where",
+            width,
+            &shown,
+            |text| typed = Some(text.trim().to_string()),
+            |ui| {
+                // Empty: the test generator is then found by itself.
+                if kind == Kind::TestGenerator && ui.selectable_label(port.is_empty(), tr(hint)).clicked() {
+                    picked = Some(String::new());
+                }
+                let mut places = recall(ui, kind.label(), || stimulus::places(kind));
+                if kind == Kind::Siglent {
+                    places.extend(search.found().unwrap_or_default());
+                }
+                if places.is_empty() && kind != Kind::Siglent {
+                    ui.label(RichText::new(tr("No serial ports found")).weak());
+                }
+                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                    for place in places {
+                        let text = if place.name.is_empty() {
+                            place.key.clone()
+                        } else {
+                            format!("{} · {}", place.key, place.name)
+                        };
+                        if ui.selectable_label(place.key == *port, text).clicked() {
+                            picked = Some(place.key);
+                        }
+                    }
+                });
+                if kind == Kind::Siglent {
+                    start = ui.add_enabled(!search.busy(), egui::Button::new(tr("Search the network"))).clicked();
+                }
+            },
+        )
+        .on_hover_text(tr(help));
+        // The hint left in the box is not an address.
+        if let Some(name) = picked.or(typed.filter(|t| t != tr(hint))) {
+            *port = name;
+        }
+        if start {
+            ui.data_mut(|d| d.insert_temp(id, LanSearch::start(ui.ctx().clone())));
+        }
+    });
+    if kind == Kind::Siglent {
+        let note = match search.found() {
+            _ if search.busy() => Some(tr("Searching the network…").to_string()),
+            Some(found) if found.is_empty() => Some(tr("No generator answered").to_string()),
+            Some(found) => Some(fill(tr("Found {}: see the list"), &[&found.len()])),
+            None => None,
+        };
+        if let Some(note) = note {
+            ui.label(RichText::new(note).weak().small());
+        }
+    }
 }
 
 /// What was asked of the sound system, kept for a few seconds: asking takes a moment.
@@ -258,6 +464,53 @@ pub(super) fn frequency_field(hz: &mut f64) -> egui::DragValue<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sequence_is_timed_step_by_step() {
+        struct Fake(Sender<f64>);
+        impl stimulus::Stimulus for Fake {
+            fn set(&mut self, s: &Signal) -> Result<f64, String> {
+                let _ = self.0.send(s.hz);
+                Ok(s.hz)
+            }
+            fn off(&mut self) -> Result<(), String> {
+                Ok(())
+            }
+        }
+        let (sent, seen) = mpsc::channel();
+        let (commands, inbox) = mpsc::channel();
+        let (answers, replies) = mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            let mut open: Result<Box<dyn stimulus::Stimulus>, String> = Ok(Box::new(Fake(sent)));
+            serve(&mut open, &inbox, |a| {
+                let _ = answers.send(a);
+            });
+        });
+        let step = |hz| Step { hz, level: 1.0, dwell: 0.02 };
+        let program = Program {
+            signal: Signal::default(),
+            steps: vec![step(100.0), step(200.0), step(300.0)],
+            repeat: false,
+            by_generator: false,
+        };
+        commands.send(Command::Run(program.clone())).unwrap();
+        let wait = Duration::from_secs(5);
+        for (at, hz) in [100.0, 200.0, 300.0].into_iter().enumerate() {
+            assert_eq!(replies.recv_timeout(wait).unwrap(), Ok(Reply { hz, step: Some(at) }));
+            assert_eq!(seen.recv_timeout(wait).unwrap(), hz);
+        }
+        // Once: the last is held.
+        assert!(replies.recv_timeout(Duration::from_millis(100)).is_err());
+        // Repeating until something else is asked.
+        commands.send(Command::Run(Program { repeat: true, ..program })).unwrap();
+        let steps: Vec<_> = (0..4).map(|_| replies.recv_timeout(wait).unwrap().unwrap().step).collect();
+        assert_eq!(steps, [Some(0), Some(1), Some(2), Some(0)]);
+        commands.send(Command::Off).unwrap();
+        while replies.recv_timeout(wait).unwrap() != Ok(Reply { hz: 0.0, step: None }) {}
+        assert!(replies.recv_timeout(Duration::from_millis(100)).is_err());
+        drop(commands);
+        thread.join().unwrap();
+    }
 
     #[test]
     fn a_device_has_one_user_and_is_let_go_with_its_link() {

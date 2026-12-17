@@ -14,6 +14,12 @@ whether the output is **On** or **Off**.
 Bode plot each keep their own. With the Test generator (ESP32), **Same on CH2** puts the signal
 on its second output too.
 
+**Where** is typed into, or picked from the list behind its arrow: the serial ports
+with their USB names, the test generator's kind of adapter (CP210x) first; for the
+Siglent its USB device files, and **Search the network** (takes a few seconds; then open
+the list again). Opening the list opens no port and sends nothing. The test generator's
+box left at *find it* looks for it by itself (Linux).
+
 **Only the test generator has been tried on the bench.** The Siglent SDG and the
 JDS6600 commands come from their makers' descriptions and have not met a device. The
 sound output has not been measured on the scope.
@@ -48,6 +54,55 @@ sound output has not been measured on the scope.
 
 **⋯** also has **Same on CH2**, which puts the signal on a generator's second output.
 The sound output always plays on both sides, left and right.
+
+## Mode
+
+With the test generator and the sound output, **Mode** says what is done with the shape;
+only that mode's rows are shown. The Siglent SDG and the JDS6600 do not have it here.
+
+### Steady
+
+The signal as set above.
+
+### Modulated
+
+A periodic shape changed by a second, slower signal. **Rate** is how often a second that
+one goes round (0.05 Hz to 10 kHz).
+
+| Type | What changes | Its value |
+| --- | --- | --- |
+| AM | The size follows a sine; **Level** is the largest | **Depth**, 0 to 100 % |
+| FM | The frequency follows a sine | **Deviation** either way, in hertz |
+| FSK | Switches to another frequency in the second half of each round | **Other** |
+| PSK | Jumps in phase in the second half | **Shift**, in degrees |
+| ASK | Off in the second half | |
+
+### Burst
+
+| Burst | What comes out |
+| --- | --- |
+| Cycles | So many periods of the signal, **Every** so often; the middle of the signal in between |
+| Gate | The signal for the time it is **Open**, every so often |
+| Single edge | One edge each time the button under **Output** is pressed, rising and falling in turn |
+
+**Only when fired** puts out one burst at each press of **Fire** instead of one every
+period. With the scope on **Single** or **Normal**, that gives one capture of it.
+
+### Sequence
+
+Steps of frequency, level and time, one after the other; the shape and offset are the
+card's. **Steps · Edit…** opens the window where they are changed (64 at most; the step
+being put out is marked). **Repeat** starts over after the last; else the last is held.
+
+**Timed by** says who keeps the time:
+
+- **This program** sets each step as its time comes: 0.1 s at least, late by the time a
+  command takes (some milliseconds), and the card says which step it is at.
+- **Generator**: the list is sent once, and the test generator or the sound output counts
+  its own samples: 1 ms to 600 s a step, with the phase running on from one to the next.
+  The test generator makes every step with its converter, so 50 kHz at most.
+
+A preset keeps the signal and its modulation or burst, not the steps.
 
 ## The test generator
 
