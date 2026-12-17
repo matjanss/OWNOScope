@@ -47,13 +47,14 @@ goes on capturing behind it in both cases, unless it is stopped.
 | Zoom in on a stretch of the strip | Shift + drag, or drag with the right button | |
 | Go through the captures one by one | Play (2 to 30 a second) | |
 | Find something | Search… ([below](#search)) | N / Shift + N: next / previous match |
-| Back to the live signal | **Back to live** | Home, or Esc |
+| Back to the live signal | **Back to live** | Home |
 
 While looking back, everything on the screen works on what is shown: readings, cursors,
 zoom, spectrum, decoding, saving the capture. Changing time/div changes how a stretch is
 cut, not a capture. **Run**, auto set, self-test and a Bode sweep go back to live, and
 so does opening a file. Keys need the keyboard focus to be free (click on the screen
-first if a box has it); Esc closes an open menu or dialog first.
+first if a box has it). Esc does not go back to live: it [closes what was opened
+last](../overview.md#keyboard).
 
 **To zoom in on a stretch,** drag across it on the strip with **Shift** held, or with the
 right mouse button. The strip then shows only that stretch (at least one screen's worth),
