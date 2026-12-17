@@ -3821,5 +3821,5 @@ Glisser à droite
 Over the screen: along a capture that holds more than it shows
 Sur l’écran : le long d’une capture qui contient plus qu’il ne montre
 
-Part of the capture shown
-Partie de la capture affichée
+Part of the signal shown
+Partie du signal affichée

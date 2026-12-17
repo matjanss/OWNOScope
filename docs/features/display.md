@@ -27,7 +27,7 @@ on, it also shows the distance from both. Often this is all the measuring you ne
 A capture holds more detail than the screen shows at once. To look closer, **drag over
 an area of the screen**: it appears enlarged in a zoom window, in time and in height. A
 flat drag zooms in time only. **Double click** goes back one step (with a moved view,
-[below](#looking-along-a-capture), it first puts the view back).
+[below](#looking-along-the-signal), it first puts the view back).
 
 You can also open the **Zoom window** from the tool rail. Move the zoomed area by
 dragging the shaded part of the main screen, or the zoom window itself; the mouse wheel
@@ -42,22 +42,37 @@ on a stopped capture.
 
 ![The whole capture above, with the zoomed stretch shaded, and the zoom window below](../images/zoom.png)
 
-## Looking along a capture
+## Looking along the signal
 
-Where the capture holds more than the screen shows, as after switching a stopped capture
-to a faster time/div, the view can be moved along it:
+The screen is a window on the signal, and the mouse moves it the same way whatever it
+shows: the running scope, a stopped or single capture, one from the
+[scrollback](history-testing.md), a stretch of the recording between captures, or an
+opened file.
 
 - drag the screen left or right with the **right mouse button**,
 - turn the wheel with **Shift** held (a division a notch), or
 - use the bar that appears under the screen: drag its handle, or click where to look.
 
-This works while running too, where each capture reaches beyond the screen: on the
-VDS1022 at time/div faster than 5 µs. Readings, spectrum, decoding, the zoom window and the
-XY view are about what is on screen. The trigger position stays as set; its marker waits at
-the edge while its place is off the screen. The view stays moved through new captures and
-changes of time/div, as far as each capture reaches, and goes back with **Home**, **Run** or
-a double click on the screen. The counter, eye diagram, jitter and power windows keep to
-the stretch each capture was made for.
+The view moves freely over the signal that was taken without a gap: one capture, or a
+whole continuous recording, which the bar covers. Pushed two divisions beyond its end, the
+view goes on to the capture or recording before or after it. Time in which nothing was
+taken is passed over, not shown as a blank.
+
+Moving a running scope makes the screen stand still, while the scope goes on and the
+scrollback strip's marker follows. **Home** or **Run** goes back to live. A double click on
+the screen goes back to where the moving started, live if that is where it was. With the
+scrollback keeping **Nothing**, and with an opened file, the view moves within the one
+capture; a running scope then goes on updating.
+
+The bar appears only where there is signal beyond the screen, and not while the screen is
+live: moving the view (right drag, Shift + wheel) holds it and the bar comes; Run or Home
+takes it away again.
+
+Readings, spectrum, decoding, the zoom window and the XY view are about what is on screen.
+The trigger position stays as set, and **Ctrl** (⌘) with the wheel or a drag of its marker
+moves it and the signal together; the marker waits at the edge while its place is off the
+screen. The counter, eye diagram, jitter and power windows keep to the stretch each
+capture was made for.
 
 ## Screen settings
 
