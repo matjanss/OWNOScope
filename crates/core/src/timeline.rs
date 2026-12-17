@@ -178,6 +178,25 @@ pub struct Run {
     pub capture: bool,
 }
 
+/// The unbroken signal at some time, and what was recorded before and after it: a
+/// continuous recording, or one capture.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Around {
+    pub here: Unbroken,
+    pub before: Option<Unbroken>,
+    pub after: Option<Unbroken>,
+}
+
+/// Signal without a gap in it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Unbroken {
+    /// From its first sample to the end of its last, seconds since 1970.
+    pub from: f64,
+    pub to: f64,
+    /// Read without gaps: a capture read on its own otherwise.
+    pub continuous: bool,
+}
+
 pub struct Timeline {
     pieces: VecDeque<Piece>,
     /// The captures, oldest first.
@@ -653,13 +672,42 @@ impl Timeline {
         out
     }
 
+    /// The unbroken signal at time `t`, or nearest to it, and its neighbours.
+    pub fn around(&self, t: f64) -> Option<Around> {
+        let at = self.nearest(t)?;
+        let joined = |i: usize| self.pieces.get(i).is_some_and(|p| p.joined);
+        // The first and last piece of the chain that piece `i` belongs to.
+        let chain = |i: usize| {
+            let (mut first, mut last) = (i, i);
+            while first > 0 && joined(first) {
+                first -= 1;
+            }
+            while joined(last + 1) {
+                last += 1;
+            }
+            (first, last)
+        };
+        let unbroken = |(first, last): (usize, usize)| Unbroken {
+            from: self.pieces[first].start,
+            to: self.pieces[last].end(),
+            continuous: last > first || self.pieces[first].capture.is_none(),
+        };
+        let (first, last) = chain(at);
+        Some(Around {
+            here: unbroken((first, last)),
+            before: first.checked_sub(1).map(|i| unbroken(chain(i))),
+            after: (last + 1 < self.pieces.len()).then(|| unbroken(chain(last + 1))),
+        })
+    }
+
     /// What to show around time `t`: `seconds` of the continuous stretch there (and no
     /// more than `most` samples), or the capture there. Where `t` falls in a gap, what
     /// is nearest.
     pub fn view(&self, t: f64, seconds: f64, most: usize) -> Option<View> {
         let at = self.nearest(t)?;
         let p = &self.pieces[at];
-        if p.capture.is_some() {
+        // A capture that the signal goes on from is part of that stretch.
+        if p.capture.is_some() && !self.pieces.get(at + 1).is_some_and(|q| q.joined) {
             return Some(View { made: p.made.clone(), dt: p.dt, start: p.start, ch: p.ch.clone(), capture: p.capture });
         }
         let (mut first, mut last) = (at, at);
@@ -769,6 +817,26 @@ mod tests {
         assert!((v.start + v.ch[0].as_ref().unwrap().len() as f64 * v.dt - b).abs() < 1e-6);
         let seen: Vec<bool> = t.envelope(0, b - 0.25, b + 0.75, 4).iter().map(Option::is_some).collect();
         assert_eq!(seen, [true, false, false, true]);
+    }
+
+    #[test]
+    fn what_lies_before_and_after_is_told() {
+        let s = settings();
+        let mut t = Timeline::default();
+        let mut f = frame(s, [Some(vec![0.0; 1000]), None]);
+        (f.time, f.dt) = (10.0, 1e-5);
+        t.add_capture(&f, &Default::default(), Some(Flags::default()));
+        feed(&mut t, &s, 0, 70_000, 0, 20.0);
+        feed(&mut t, &s, 0, 1000, 0, 20.01);
+        f.time = 30.0;
+        t.add_capture(&f, &Default::default(), Some(Flags::default()));
+        let a = t.around(19.9).unwrap();
+        assert!(a.here.continuous && (a.here.to - a.here.from - 0.71).abs() < 1e-6, "{a:?}");
+        let (before, after) = (a.before.unwrap(), a.after.unwrap());
+        assert!(!before.continuous && (before.to - 10.0).abs() < 1e-6);
+        assert!(!after.continuous && (after.to - 30.0).abs() < 1e-6);
+        let first = t.around(0.0).unwrap();
+        assert_eq!((first.here, first.before, first.after), (before, None, Some(a.here)));
     }
 
     #[test]
