@@ -4,6 +4,21 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 90b: one behaviour for the scope graph (2026-12-17, branch `graph-view`, merged)
+Discussed first: the graph is a window on a signal and the mouse moves it the same way
+whatever it shows (running, stopped, scrollback, recorded, opened file). Between separate
+captures the view stops at a capture's end and pushing on goes to the next. Merged after
+the user agreed; not tried on the VDS1022. The rule: docs/features/display.md, "Looking
+along the signal".
+- [x] A test of the mouse on a running, stopped, scrollback, recorded and opened capture
+      (`src/app/graph_tests.rs`)
+- [x] The timeline says what was recorded before and after (`Timeline::around`)
+- [x] One way to move, on into the scrollback; a moved running scope stands still
+- [x] Ctrl + wheel and the top marker move trigger point and signal together
+- [x] A double click goes back to where the moving started
+- [x] No bar while the screen is live; moving the view holds it and the bar comes
+- [x] Manual, `docs/about.md`, TESTPLAN.md
+
 ## Run 90: the scope screen's view, Esc, the counter and channel colours (2026-12-17, branch `run-90`)
 Discussed first: Shift + wheel pans and no longer changes volts/div (not moved elsewhere);
 Esc closes only graphs and cards of the main window that were opened; readings follow the

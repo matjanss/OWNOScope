@@ -40,26 +40,14 @@ The items of BACKLOG.md can go between them; the user picks.
   ([DONE.md](DONE.md)); its "Your tests" are in TESTPLAN.md. Run 90 (the
   scope screen's view, Esc, the counter, channel colours) is done and merged ([DONE.md](DONE.md)).
   Run 90b (one
-  behaviour for the scope graph) is built on branch `graph-view` and waits for the user's
-  trial before merging. Next: run 91 (G5), to be discussed.
+  behaviour for the scope graph) is done and merged ([DONE.md](DONE.md)). Next: run 91
+  (G5), to be discussed.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
 
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
-
-## Run 90b: one behaviour for the scope graph — waiting for the user's trial
-Built on branch `graph-view` (2026-12-17), **not merged**: merge into `main` only after the
-user has tried it ("Your tests" in TESTPLAN.md), with `--no-ff`. Not tried on the VDS1022.
-The rule and the choices are in docs/features/display.md, "Looking along the signal".
-- [x] A test of the mouse on a running, stopped, scrollback, recorded and opened capture
-      (`src/app/graph_tests.rs`)
-- [x] The timeline says what was recorded before and after (`Timeline::around`)
-- [x] One way to move, on into the scrollback; a moved running scope stands still
-- [x] Ctrl + wheel and the top marker move trigger point and signal together
-- [x] A double click goes back to where the moving started
-- [x] Manual, `docs/about.md`, TESTPLAN.md
 
 ## Windows crash in Intel's Vulkan driver (`igvk64.dll`) — bug hunting run (reported 2026-12-11)
 Two users report OWNOScope not starting on Windows: an access violation (`0xc0000005`) inside
