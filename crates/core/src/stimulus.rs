@@ -15,7 +15,8 @@ pub use ownoscope_instruments::generators::{Shape, Signal, Source as Stimulus};
 
 mod sound;
 pub use sound::{
-    Output as SoundOutput, RATE as SOUND_RATE, hardware_rate, outputs as sound_outputs, rates as sound_rates,
+    Output as SoundOutput, RATE as SOUND_RATE, RATES as SOUND_RATES, hardware_rate, outputs as sound_outputs,
+    rates as sound_rates,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]

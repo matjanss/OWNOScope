@@ -13,7 +13,7 @@ use ownoscope_instruments::lock::Locked;
 /// Samples a second unless another rate is chosen.
 pub const RATE: u32 = 48_000;
 /// The rates offered, of those a device takes.
-const RATES: [u32; 6] = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000];
+pub const RATES: [u32; 6] = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000];
 
 /// An output to pick: what goes into the box, and what it says about itself.
 #[derive(Clone, PartialEq, Debug)]
@@ -32,6 +32,24 @@ fn key(device: &cpal::Device) -> Option<String> {
     }
 }
 
+/// Whether an ALSA name is worth listing: ALSA also offers its filters, ways to mix
+/// the speakers and each card a second time by number. Any of them can still be typed.
+fn listed(key: &str) -> bool {
+    if !cfg!(any(target_os = "linux", target_os = "freebsd")) {
+        return true;
+    }
+    if matches!(key, "default" | "pipewire" | "pulse") {
+        return true;
+    }
+    let Some((kind, card)) = key.split_once(":CARD=") else { return !key.contains(':') && !plugin(key) };
+    matches!(kind, "hw" | "plughw" | "hdmi") && !card.starts_with(|c: char| c.is_ascii_digit())
+}
+
+/// ALSA's own filters.
+fn plugin(key: &str) -> bool {
+    matches!(key, "null" | "lavrate" | "samplerate" | "speexrate" | "jack" | "oss" | "speex" | "upmix" | "vdownmix")
+}
+
 /// The outputs there are now. Takes a moment.
 pub fn outputs() -> Vec<Output> {
     let Ok(devices) = cpal::default_host().output_devices() else { return Vec::new() };
@@ -40,6 +58,7 @@ pub fn outputs() -> Vec<Output> {
             let name = d.description().ok()?.name().to_string();
             Some(Output { key: key(&d)?, name })
         })
+        .filter(|o| listed(&o.key))
         .collect()
 }
 
@@ -401,6 +420,17 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
+    fn alsa_s_filters_and_doubles_are_not_listed() {
+        for key in ["default", "pipewire", "hw:CARD=USB,DEV=0", "plughw:CARD=Generic,DEV=3", "my_asoundrc_name"] {
+            assert!(listed(key), "{key}");
+        }
+        for key in ["null", "upmix", "surround51:CARD=USB,DEV=0", "plughw:CARD=2,DEV=0", "dmix:CARD=USB,DEV=0"] {
+            assert!(!listed(key), "{key}");
+        }
+    }
+
+    #[test]
     fn what_alsa_says_of_a_stream_is_read() {
         assert_eq!(rate_in("access: RW\nrate: 192000 (192000/1)\n"), Some(192_000));
         assert_eq!(rate_in("closed\n"), None);
@@ -413,7 +443,6 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[ignore = "needs ALSA; plays into its null device, so nothing is heard"]
     fn the_null_output_is_fed_and_stopped() {
-        assert!(outputs().iter().any(|o| o.key == "null"));
         let mut s = Sound::new("null", RATE).unwrap();
         assert_eq!(s.set(&signal(Shape::Sine)).unwrap(), 1000.0);
         std::thread::sleep(std::time::Duration::from_millis(300));

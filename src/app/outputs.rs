@@ -221,8 +221,9 @@ fn sound_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, port: &mut String,
     });
     ui_kit::line(ui, pal, column, tr("Sample rate"), |ui| {
         let mut rates = recall(ui, port, || stimulus::sound_rates(port));
+        // A device in use cannot be asked: offer all, and playing says if one will not do.
         if rates.is_empty() {
-            rates = vec![stimulus::SOUND_RATE];
+            rates = stimulus::SOUND_RATES.to_vec();
         }
         if !rates.contains(rate) {
             rates.push(*rate);
