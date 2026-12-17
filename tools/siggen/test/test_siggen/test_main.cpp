@@ -339,6 +339,61 @@ static void bursts_gates_and_steps() {
     TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 square 1k 2 burst=0"), ch, w).empty());
 }
 
+static void waves_are_modulated() {
+    Wave w;
+    int ch = 0;
+    // 1 kHz carriers, keyed or swayed once every 20 ms; 10 µs a sample.
+    auto start = [&](const char* command) {
+        TEST_ASSERT_EQUAL_STRING("", parseWave(parseCommand(command), ch, w).c_str());
+        return startWave(w);
+    };
+    // Rises through the middle in a stretch.
+    auto rises = [](const std::vector<float>& v, int from, int to) {
+        int n = 0;
+        for (int i = from + 1; i < to; i++) n += v[i - 1] < 1.65f && v[i] >= 1.65f;
+        return n;
+    };
+    auto largest = [](const std::vector<float>& v, int from, int to) {
+        float top = 0;
+        for (int i = from; i < to; i++) top = std::fmax(top, std::fabs(v[i] - 1.65f));
+        return top;
+    };
+
+    WaveState s = start("wave 1 sine 1k 2 mod=ask rate=50");
+    std::vector<float> v = run(w, s, 2000);
+    TEST_ASSERT_FLOAT_WITHIN(0.03f, 1.0f, largest(v, 0, 1000));
+    TEST_ASSERT_FLOAT_WITHIN(0.03f, 0.0f, largest(v, 1001, 2000));
+
+    s = start("wave 1 sine 1k 2 mod=fsk rate=50 to=3k");
+    v = run(w, s, 2000);
+    TEST_ASSERT_INT_WITHIN(1, 10, rises(v, 0, 1000));
+    TEST_ASSERT_INT_WITHIN(1, 30, rises(v, 1000, 2000));
+
+    s = start("wave 1 sine 1k 2 mod=psk rate=50 shift=180");
+    v = run(w, s, 2000);
+    // A whole period apart on the two sides of the key, upside down.
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 2.65f, v[24]);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 0.65f, v[1024]);
+
+    // AM at 100 %: full at the sine's top, nothing at its bottom.
+    s = start("wave 1 sine 10k 2 mod=am rate=50 depth=100");
+    v = run(w, s, 2000);
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, 1.0f, largest(v, 400, 600));
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, 0.5f, largest(v, 0, 20));
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, 0.0f, largest(v, 1490, 1510));
+
+    // FM: faster in the first half of the sine, slower in the second.
+    s = start("wave 1 sine 2k 2 mod=fm rate=50 dev=1k");
+    v = run(w, s, 2000);
+    TEST_ASSERT_INT_WITHIN(1, 26, rises(v, 0, 1000));
+    TEST_ASSERT_INT_WITHIN(1, 14, rises(v, 1000, 2000));
+
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 sine 1k 2 mod=fm dev=2k"), ch, w).empty());
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 sine 1k 2 mod=am burst=3"), ch, w).empty());
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 flat 1 0 mod=am"), ch, w).empty());
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 sine 1k 2 mod=qam"), ch, w).empty());
+}
+
 static void waves_have_their_shapes_duty_and_phase() {
     const std::vector<float> triangle = period("wave 1 triangle 1k 2");
     TEST_ASSERT_FLOAT_WITHIN(0.05f, 1.65f, triangle[199]);
@@ -421,5 +476,6 @@ int main() {
     RUN_TEST(waves_have_their_size_offset_and_additions);
     RUN_TEST(waves_have_their_shapes_duty_and_phase);
     RUN_TEST(bursts_gates_and_steps);
+    RUN_TEST(waves_are_modulated);
     return UNITY_END();
 }

@@ -16,6 +16,10 @@ enum class Shape { Square, Sine, Flat, Triangle, Up, Down, Step };
 // Cycles of the wave, or a time of it, and the middle for the rest of the period.
 enum class Burst { None, Cycles, Gate };
 
+// The wave changed by a second, slower one: its size or frequency by a sine (AM, FM), or
+// keyed there and back between two frequencies, two phases or on and off.
+enum class Mod { None, Am, Fm, Fsk, Psk, Ask };
+
 struct Wave {
     Shape shape = Shape::Flat;
     float hz = 1000;
@@ -42,6 +46,15 @@ struct Wave {
     float period = 0.01f;
     // Once after each `fire`, not every period.
     bool once = false;
+    Mod mod = Mod::None;
+    // Times a second the modulation goes round.
+    float rate = 10;
+    // AM's depth in percent, FM's deviation and FSK's other frequency in hertz, PSK's
+    // shift in degrees.
+    float depth = 50;
+    float dev = 100;
+    float to = 2000;
+    float shift = 180;
 };
 
 // Where a running wave is. Phases are in parts of 2^64 of a period.
@@ -64,6 +77,7 @@ struct WaveState {
     // Samples into the burst's period, and whether one is running.
     uint32_t burstAt = 0;
     bool running = false;
+    uint64_t modPhase = 0;
     // Where a Step is.
     bool high = false;
 };

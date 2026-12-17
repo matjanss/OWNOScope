@@ -6,7 +6,7 @@ use super::controls::fold_head;
 use super::outputs::{self, Command, Device, User, frequency_field, level_field};
 use super::*;
 use crate::lang::{fill, tr};
-use crate::stimulus::{self, Burst, BurstKind, Kind, Shape, Signal};
+use crate::stimulus::{self, Burst, BurstKind, Kind, ModKind, Modulation, Shape, Signal};
 
 /// Most presets kept.
 const MOST_PRESETS: usize = 32;
@@ -18,15 +18,17 @@ const TONES: [(&str, f64); 2] = [("1 kHz", 1000.0), ("A440", 440.0)];
 pub(super) enum Mode {
     #[default]
     Steady,
+    Modulated,
     Burst,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 2] = [Mode::Steady, Mode::Burst];
+    pub const ALL: [Mode; 3] = [Mode::Steady, Mode::Modulated, Mode::Burst];
 
     pub fn label(self) -> &'static str {
         match self {
             Mode::Steady => "Steady",
+            Mode::Modulated => "Modulated",
             Mode::Burst => "Burst",
         }
     }
@@ -47,8 +49,9 @@ pub(super) struct GeneratorSetup {
     /// The same goes to the second output.
     pub both: bool,
     pub mode: Mode,
-    /// Used in `Mode::Burst`; `signal.burst` stays empty.
+    /// Used in `Mode::Burst` and `Mode::Modulated`; `signal`'s own stay empty.
     pub burst: Burst,
+    pub modulation: Modulation,
 }
 
 impl Default for GeneratorSetup {
@@ -63,6 +66,7 @@ impl Default for GeneratorSetup {
             both: false,
             mode: Mode::default(),
             burst: Burst::default(),
+            modulation: Modulation::default(),
         }
     }
 }
@@ -101,19 +105,32 @@ impl GeneratorSetup {
         b.cycles = b.cycles.clamp(1, 1_000_000);
         keep(&mut b.width, (10e-6, 60.0), Burst::default().width);
         keep(&mut b.period, (100e-6, 60.0), Burst::default().period);
-        s.burst = None;
-        if self.composed().burst.is_some_and(|b| b.kind != BurstKind::Edge) && !self.signal.shape.periodic() {
+        (s.burst, s.modulation) = (None, None);
+        let m = &mut self.modulation;
+        let fallback = Modulation::default();
+        keep(&mut m.rate, (0.05, 10e3), fallback.rate);
+        keep(&mut m.depth, (0.0, 100.0), fallback.depth);
+        keep(&mut m.shift, (0.0, 360.0), fallback.shift);
+        let shaped = self.composed();
+        let needs_period = shaped.modulation.is_some() || shaped.burst.is_some_and(|b| b.kind != BurstKind::Edge);
+        if needs_period && !self.signal.shape.periodic() {
             self.signal.shape = Shape::default();
         }
         // Last: how fast it goes depends on the rest.
         let range = kind.range(&self.composed(), self.rate);
         keep(&mut self.signal.hz, range, 1000.0);
+        // What goes around or beside the frequency stays within the range too.
+        let hz = self.signal.hz;
+        let m = &mut self.modulation;
+        keep(&mut m.other, range, fallback.other);
+        keep(&mut m.deviation, (0.0, (hz - range.0).min(range.1 - hz).max(0.0)), 0.0);
     }
 
     /// The signal with what the mode does to it.
     fn composed(&self) -> Signal {
-        let burst = (self.mode == Mode::Burst && self.source.bursts()).then_some(self.burst);
-        Signal { burst, ..self.signal }
+        let burst = (self.mode == Mode::Burst && self.source.modes()).then_some(self.burst);
+        let modulation = (self.mode == Mode::Modulated && self.source.modes()).then_some(self.modulation);
+        Signal { burst, modulation, ..self.signal }
     }
 
     /// The burst, where one is put out.
@@ -123,8 +140,15 @@ impl GeneratorSetup {
 
     /// Take over a signal and what is done to it.
     fn take(&mut self, signal: Signal) {
-        self.signal = Signal { burst: None, ..signal };
-        self.mode = if signal.burst.is_some() { Mode::Burst } else { Mode::Steady };
+        self.signal = Signal { burst: None, modulation: None, ..signal };
+        self.mode = match (signal.burst, signal.modulation) {
+            (Some(_), _) => Mode::Burst,
+            (None, Some(_)) => Mode::Modulated,
+            (None, None) => Mode::Steady,
+        };
+        if let Some(modulation) = signal.modulation {
+            self.modulation = modulation;
+        }
         if let Some(burst) = signal.burst {
             self.burst = burst;
         }
@@ -141,7 +165,7 @@ impl GeneratorSetup {
         if !kind.adds() {
             (s.noise, s.hum, s.spike) = (0.0, 0.0, 0.0);
         }
-        if !kind.glides() || s.burst.is_some() {
+        if !kind.glides() || s.burst.is_some() || s.modulation.is_some() {
             s.glide = 0.0;
         }
         if kind.offsets().is_none() {
@@ -305,16 +329,18 @@ impl OscApp {
         ];
         let more = [tr("Rise"), tr("Fall"), tr("Phase"), tr("Glide"), tr("Preset")];
         let burst_names = [tr("Mode"), tr("Burst"), tr("Cycles"), tr("Open"), tr("Every")];
-        let column = ui_kit::column(ui, &[&names[..], &more[..], &burst_names[..]].concat());
+        let mod_names = [tr("Type"), tr("Rate"), tr("Depth"), tr("Deviation"), tr("Other"), tr("Shift")];
+        let column = ui_kit::column(ui, &[&names[..], &more[..], &burst_names[..], &mod_names[..]].concat());
         let g = &mut self.s.generator;
         let kind = g.source;
         let shape = g.signal.shape;
         let bursting = g.bursting().map(|b| b.kind);
         // A single edge has no shape of its own.
         let edge = bursting == Some(BurstKind::Edge);
+        let modulated = g.composed().modulation.is_some();
         if !edge {
             let shapes: Vec<Shape> =
-                kind.shapes().iter().copied().filter(|s| bursting.is_none() || s.periodic()).collect();
+                kind.shapes().iter().copied().filter(|s| (bursting.is_none() && !modulated) || s.periodic()).collect();
             ui_kit::line(ui, pal, column, tr("Shape"), |ui| {
                 let width = ui.available_width().min(170.0);
                 ui_kit::pick(ui, "generator shape", width, &mut g.signal.shape, &shapes, |s| tr(s.label()).into());
@@ -380,13 +406,13 @@ impl OscApp {
         if kind.adds() && shape != Shape::Floating {
             ui_kit::line(ui, pal, column, tr("Added"), |ui| added(ui, pal, kind, &mut g.signal));
         }
-        if kind.glides() && shape.sized() && bursting.is_none() {
+        if kind.glides() && shape.sized() && bursting.is_none() && !modulated {
             ui_kit::line(ui, pal, column, tr("Glide"), |ui| {
                 let field = egui::DragValue::new(&mut g.signal.glide).speed(0.05).range(0.0..=600.0).suffix(" s");
                 ui_kit::value_box(ui, 80.0, field).on_hover_text(tr("The time a change of level takes"));
             });
         }
-        if kind.bursts() {
+        if kind.modes() {
             mode_rows(ui, pal, column, g);
         }
         ui_kit::line(ui, pal, column, tr("Preset"), |ui| self.preset_box(ui));
@@ -503,6 +529,9 @@ fn mode_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, g: &mut GeneratorSe
         let width = ui.available_width().min(170.0);
         ui_kit::pick(ui, "generator mode", width, &mut g.mode, &Mode::ALL, |m| tr(m.label()).into());
     });
+    if g.mode == Mode::Modulated {
+        modulation_rows(ui, pal, column, &mut g.modulation);
+    }
     if g.mode == Mode::Burst {
         let b = &mut g.burst;
         ui_kit::line(ui, pal, column, tr("Burst"), |ui| {
@@ -525,6 +554,34 @@ fn mode_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, g: &mut GeneratorSe
             }
             ui_kit::toggle_row(ui, pal, &mut b.once, tr("Only when fired"));
         }
+    }
+}
+
+fn modulation_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, m: &mut Modulation) {
+    ui_kit::line(ui, pal, column, tr("Type"), |ui| {
+        let width = ui.available_width().min(170.0);
+        ui_kit::pick(ui, "generator modulation", width, &mut m.kind, &ModKind::ALL, |k| tr(k.label()).into());
+    });
+    let hertz = |ui: &mut Ui, value: &mut f64, range: std::ops::RangeInclusive<f64>| {
+        ui_kit::value_box(ui, 80.0, frequency_field(value).range(range))
+    };
+    ui_kit::line(ui, pal, column, tr("Rate"), |ui| {
+        hertz(ui, &mut m.rate, 0.05..=10e3).on_hover_text(tr("Times a second the modulation goes round"));
+    });
+    let number = |ui: &mut Ui, value: &mut f64, most: f64, unit: &str| {
+        let field = egui::DragValue::new(value).speed(0.5).range(0.0..=most).suffix(unit);
+        ui_kit::value_box(ui, 80.0, field);
+    };
+    match m.kind {
+        ModKind::Am => ui_kit::line(ui, pal, column, tr("Depth"), |ui| number(ui, &mut m.depth, 100.0, " %")),
+        ModKind::Fm => ui_kit::line(ui, pal, column, tr("Deviation"), |ui| {
+            hertz(ui, &mut m.deviation, 0.0..=crate::sweep::HIGHEST_HZ);
+        }),
+        ModKind::Fsk => ui_kit::line(ui, pal, column, tr("Other"), |ui| {
+            hertz(ui, &mut m.other, 0.05..=crate::sweep::HIGHEST_HZ).on_hover_text(tr("The frequency it switches to"));
+        }),
+        ModKind::Psk => ui_kit::line(ui, pal, column, tr("Shift"), |ui| number(ui, &mut m.shift, 360.0, "°")),
+        ModKind::Ask => {}
     }
 }
 

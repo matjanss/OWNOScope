@@ -3754,3 +3754,42 @@ Front montant
 
 Falling edge
 Front descendant
+
+Modulated
+Modulé
+
+AM
+AM
+
+FM
+FM
+
+FSK
+FSK
+
+PSK
+PSK
+
+ASK
+ASK
+
+Rate
+Cadence
+
+Depth
+Profondeur
+
+Deviation
+Excursion
+
+Other
+Autre
+
+Shift
+Décalage
+
+Times a second the modulation goes round
+Nombre de tours de la modulation par seconde
+
+The frequency it switches to
+La fréquence vers laquelle on bascule

@@ -3754,3 +3754,42 @@ Steigende Flanke
 
 Falling edge
 Fallende Flanke
+
+Modulated
+Moduliert
+
+AM
+AM
+
+FM
+FM
+
+FSK
+FSK
+
+PSK
+PSK
+
+ASK
+ASK
+
+Rate
+Rate
+
+Depth
+Tiefe
+
+Deviation
+Hub
+
+Other
+Andere
+
+Shift
+Verschiebung
+
+Times a second the modulation goes round
+Wie oft in der Sekunde die Modulation umläuft
+
+The frequency it switches to
+Die Frequenz, zu der gewechselt wird

@@ -109,6 +109,59 @@ impl Burst {
     }
 }
 
+/// How a signal is changed by a second, slower one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum ModKind {
+    /// The size follows a sine.
+    #[default]
+    Am,
+    /// The frequency follows a sine.
+    Fm,
+    /// Keyed between two frequencies.
+    Fsk,
+    /// Keyed between two phases.
+    Psk,
+    /// Keyed on and off.
+    Ask,
+}
+
+impl ModKind {
+    pub const ALL: [ModKind; 5] = [ModKind::Am, ModKind::Fm, ModKind::Fsk, ModKind::Psk, ModKind::Ask];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ModKind::Am => "AM",
+            ModKind::Fm => "FM",
+            ModKind::Fsk => "FSK",
+            ModKind::Psk => "PSK",
+            ModKind::Ask => "ASK",
+        }
+    }
+}
+
+/// Modulation of a periodic signal. Each kind uses its own value.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Modulation {
+    pub kind: ModKind,
+    /// Times a second the sine goes round, or the key goes down and up again.
+    pub rate: f64,
+    /// AM's depth in percent; the level is the peak.
+    pub depth: f64,
+    /// FM's deviation either way, in hertz.
+    pub deviation: f64,
+    /// FSK's other frequency.
+    pub other: f64,
+    /// PSK's shift in degrees.
+    pub shift: f64,
+}
+
+impl Default for Modulation {
+    fn default() -> Self {
+        Modulation { kind: ModKind::Am, rate: 100.0, depth: 50.0, deviation: 200.0, other: 2000.0, shift: 180.0 }
+    }
+}
+
 /// What a source is to put out. Voltages are in the unit of the source (volts peak to
 /// peak; for the sound output, parts of full scale in percent); what a shape or a
 /// source has not got is left alone.
@@ -139,6 +192,7 @@ pub struct Signal {
     /// Seconds over which a change of level is made; 0 at once.
     pub glide: f64,
     pub burst: Option<Burst>,
+    pub modulation: Option<Modulation>,
 }
 
 impl Default for Signal {
@@ -160,6 +214,7 @@ impl Default for Signal {
             every: 1.0,
             glide: 0.0,
             burst: None,
+            modulation: None,
         }
     }
 }

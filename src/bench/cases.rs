@@ -39,7 +39,7 @@ use crate::settings::{
 use crate::softtrig::{self, Condition, Decoding, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrogram::{self, Waterfall};
 use crate::spectrum::{self, ChannelSetup, Hold, TraceMode, Window};
-use crate::stimulus::{Burst, BurstKind, Shape, Signal as Generated};
+use crate::stimulus::{Burst, BurstKind, ModKind, Modulation, Shape, Signal as Generated};
 use crate::sweep;
 use crate::timeline_search;
 use serde_json::{Value, json};
@@ -226,6 +226,74 @@ fn bursts(rig: &mut Rig) -> Check {
             near(&format!("CH{} after the {slope:?} edge", c + 1), mean(&d[2 * d.len() / 3..]), after, 0.25)?;
         }
         seen.push(format!("{slope:?} edge"));
+    }
+    Ok(seen.join(", "))
+}
+
+/// The frequency channel `c` shows between two times after the trigger, from its
+/// upward crossings of the middle.
+fn crossing_rate(f: &Frame, c: usize, from: f64, to: f64) -> Result<f64, String> {
+    let d = f.ch[c].as_ref().ok_or("no samples")?;
+    let r = f.range(from, to, d.len());
+    let ups: Vec<usize> = r.clone().skip(1).filter(|&i| d[i - 1] < 1.65 && d[i] >= 1.65).collect();
+    match ups.as_slice() {
+        [first, .., last] => Ok((ups.len() - 1) as f64 / ((last - first) as f64 * f.dt)),
+        _ => Ok(0.0),
+    }
+}
+
+/// The largest distance from the middle between two times.
+fn reach(f: &Frame, c: usize, from: f64, to: f64) -> Result<f64, String> {
+    let d = f.ch[c].as_ref().ok_or("no samples")?;
+    Ok(d[f.range(from, to, d.len())].iter().fold(0.0, |top, &v| f64::max(top, (v as f64 - 1.65).abs())))
+}
+
+/// The five modulations as the generator card asks for them, on both channels. A
+/// square on CH2 of a second signal is not needed: the trigger is on the modulated
+/// signal, and each look is over more than a period of the modulation.
+fn modulations(rig: &mut Rig) -> Check {
+    let mut seen = Vec::new();
+    let sine = Generated { shape: Shape::Sine, hz: 10e3, level: 2.0, offset: 1.65, ..Generated::default() };
+    let with = |kind| Modulation { kind, rate: 100.0, depth: 100.0, deviation: 5e3, other: 20e3, shift: 180.0 };
+    // 20 ms on the screen: two periods of the modulation.
+    let mut s = base(2e-3);
+    s.trigger.mode = TrigMode::Auto;
+    for kind in ModKind::ALL {
+        rig.signal(&["off"])?;
+        let lines = lines(&Generated { modulation: Some(with(kind)), ..sine }, true);
+        rig.signal(&lines.iter().map(String::as_str).collect::<Vec<_>>())?;
+        for f in rig.capture(s, CAPTURES)? {
+            let (left, right) = (f.settings.t_left(), f.settings.t_right());
+            for c in 0..2 {
+                // Looks of 1 ms (10 periods of the carrier) all over the screen.
+                let looks: Vec<f64> = (0..19).map(|i| left + (right - left) * i as f64 / 19.0).collect();
+                let each = |get: &dyn Fn(f64) -> Result<f64, String>| {
+                    let all = looks.iter().map(|&t| get(t)).collect::<Result<Vec<_>, _>>()?;
+                    let low = all.iter().copied().fold(f64::INFINITY, f64::min);
+                    let high = all.iter().copied().fold(0.0, f64::max);
+                    Ok::<_, String>((low, high))
+                };
+                let (small, large) = each(&|t| reach(&f, c, t, t + 0.5e-3))?;
+                let (slow, fast) = each(&|t| crossing_rate(&f, c, t, t + 1e-3))?;
+                let what = |part: &str| format!("CH{} {} {part}", c + 1, kind.label());
+                near(&what("largest"), large, 1.0, 0.2)?;
+                match kind {
+                    ModKind::Am => near(&what("smallest"), small, 0.0, 0.25)?,
+                    ModKind::Ask => near(&what("smallest"), small, 0.0, 0.1)?,
+                    ModKind::Fm => {
+                        near(&what("slowest"), slow, 5.4e3, 800.0)?;
+                        near(&what("fastest"), fast, 14.6e3, 800.0)?;
+                    }
+                    ModKind::Fsk => {
+                        near(&what("slowest"), slow, 10e3, 300.0)?;
+                        near(&what("fastest"), fast, 20e3, 600.0)?;
+                    }
+                    // A turn of half a period is one crossing more or less.
+                    ModKind::Psk => near(&what("size throughout"), small, 1.0, 0.2)?,
+                }
+            }
+        }
+        seen.push(kind.label().to_string());
     }
     Ok(seen.join(", "))
 }
@@ -3976,6 +4044,7 @@ pub(super) fn all() -> Vec<Case> {
     }
     cases.push(case("generator card", generator_card));
     cases.push(case("bursts", bursts));
+    cases.push(case("modulations", modulations));
     cases.push(case("scpi over tcp", scpi_over_tcp));
     cases.push(case("scpi pass fail", scpi_pass_fail));
     cases.push(case("mcp tools", mcp_tools));

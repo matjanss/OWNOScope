@@ -19,6 +19,8 @@ bool active[2] = {false, false};
 SemaphoreHandle_t lock = nullptr;
 // A change is waiting for the lock: the task is to let go of it.
 std::atomic<int> changing{0};
+// A firing is waiting for the next block: the output is not paused for it.
+std::atomic<bool> firing{false};
 TaskHandle_t task = nullptr;
 dac_continuous_handle_t dma = nullptr;
 // The channels the stream drives, a bit each.
@@ -71,6 +73,9 @@ esp_err_t rebuild() {
     return ESP_OK;
 }
 
+// Whether a wave does something when it is fired.
+bool waits(const siggen::Wave& w) { return w.shape == siggen::Shape::Step || w.once; }
+
 void run(void*) {
     static uint8_t block[2 * BLOCK];
     for (;;) {
@@ -81,6 +86,11 @@ void run(void*) {
                 continue;
             }
             xSemaphoreTake(lock, portMAX_DELAY);
+            if (firing.exchange(false)) {
+                for (int c = 0; c < 2; c++) {
+                    if (active[c] && waits(wave[c])) siggen::fire(wave[c], state[c]);
+                }
+            }
             if (driven) {
                 const size_t n = driven == 3 ? 2 : 1;
                 for (int c = 0; c < 2; c++) {
@@ -108,6 +118,7 @@ esp_err_t start(int ch, const siggen::Wave& w) {
         Change change;
         wave[ch] = w;
         state[ch] = siggen::startWave(w);
+        firing = false;
         // In step with the other channel where the frequencies are the same, so that
         // `phase` means something.
         const int other = 1 - ch;
@@ -115,6 +126,9 @@ esp_err_t start(int ch, const siggen::Wave& w) {
         if (active[other] && wave[other].burst != siggen::Burst::None && w.burst != siggen::Burst::None &&
             wave[other].period == w.period && !w.once) {
             state[ch].burstAt = state[other].burstAt;
+        }
+        if (active[other] && wave[other].mod == w.mod && wave[other].rate == w.rate) {
+            state[ch].modPhase = state[other].modPhase;
         }
         active[ch] = true;
         e = rebuild();
@@ -130,13 +144,9 @@ esp_err_t start(int ch, const siggen::Wave& w) {
 bool driving(int ch) { return active[ch]; }
 
 bool fire() {
-    Change change;
-    bool any = false;
-    for (int ch = 0; ch < 2; ch++) {
-        if (!active[ch] || (wave[ch].shape != siggen::Shape::Step && !wave[ch].once)) continue;
-        siggen::fire(wave[ch], state[ch]);
-        any = true;
-    }
+    // Both channels at the same sample: the task does it between two blocks.
+    const bool any = (active[0] && waits(wave[0])) || (active[1] && waits(wave[1]));
+    if (any) firing = true;
     return any;
 }
 

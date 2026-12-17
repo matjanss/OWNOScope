@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
 
-use ownoscope_instruments::generators::{BurstKind, Shape, Signal, Source};
+use ownoscope_instruments::generators::{BurstKind, ModKind, Shape, Signal, Source};
 use ownoscope_instruments::lock::Locked;
 
 /// Samples a second unless another rate is chosen.
@@ -146,6 +146,8 @@ struct Voice {
     /// Samples into the burst's period, and whether one is running.
     burst_at: u64,
     running: bool,
+    /// Parts of the modulation's period gone by.
+    mod_phase: f64,
     /// Where a single edge is.
     high: bool,
     /// The signal the three above belong to: another starts them over.
@@ -170,6 +172,7 @@ impl Voice {
             burst_at: 0,
             running: false,
             high: false,
+            mod_phase: 0.0,
             last: None,
         }
     }
@@ -287,12 +290,30 @@ impl Voice {
         };
         let sounding = self.burst_step(s);
         let edge = s.burst.filter(|b| b.kind == BurstKind::Edge).map(|_| if self.high { 1.0 } else { -1.0 });
+        // What the modulation does to this sample: the size, how far along, how fast.
+        let (mut gain, mut shift, mut hz) = (1.0, 0.0, s.hz);
+        if let Some(m) = s.modulation {
+            let swayed = (std::f64::consts::TAU * self.mod_phase).sin();
+            let keyed = self.mod_phase >= 0.5;
+            self.mod_phase = (self.mod_phase + m.rate / self.rate).fract();
+            match m.kind {
+                ModKind::Am => {
+                    let deep = m.depth / 100.0;
+                    gain = (1.0 + deep * swayed) / (1.0 + deep);
+                }
+                ModKind::Fm => hz += m.deviation * swayed,
+                ModKind::Fsk if keyed => hz = m.other,
+                ModKind::Psk if keyed => shift = m.shift / 360.0,
+                ModKind::Ask if keyed => gain = 0.0,
+                ModKind::Fsk | ModKind::Psk | ModKind::Ask => {}
+            }
+        }
         let out = [0.0, s.phase / 360.0].map(|ahead| {
-            let v = noise.map_or_else(|| Self::shape(s, self.phase + ahead), |n| n as f64);
+            let v = noise.map_or_else(|| gain * Self::shape(s, self.phase + ahead + shift), |n| n as f64);
             let v = edge.unwrap_or(if sounding { v } else { 0.0 });
             (self.level * v + added).clamp(-1.0, 1.0) as f32
         });
-        self.phase = (self.phase + s.hz / self.rate).fract();
+        self.phase = (self.phase + hz / self.rate).rem_euclid(1.0);
         out
     }
 }
@@ -509,6 +530,31 @@ mod tests {
         assert!(first.iter().all(|&x| x == -0.5));
         v.fire();
         assert_eq!(v.frame(&edge)[0], 0.5);
+    }
+
+    #[test]
+    fn a_signal_is_modulated() {
+        use ownoscope_instruments::generators::Modulation;
+        // Keyed or swayed once every 20 ms; 960 samples at 48 kHz.
+        let with = |kind| {
+            let m = Modulation { kind, rate: 50.0, depth: 100.0, deviation: 500.0, other: 3000.0, shift: 180.0 };
+            let s = Signal { modulation: Some(m), ..signal(Shape::Sine) };
+            let mut v = Voice::new(RATE);
+            (v.level, v.target, v.made) = (0.5, 0.5, 1);
+            (0..960).map(|_| v.frame(&s)[0]).collect::<Vec<f32>>()
+        };
+        let top = |v: &[f32]| v.iter().fold(0.0f32, |t, x| t.max(x.abs()));
+        let rises = |v: &[f32]| v.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
+        let ask = with(ModKind::Ask);
+        assert!(top(&ask[..480]) > 0.49 && top(&ask[481..]) == 0.0);
+        let fsk = with(ModKind::Fsk);
+        assert!((9..=10).contains(&rises(&fsk[..480])) && (29..=31).contains(&rises(&fsk[480..])));
+        let fm = with(ModKind::Fm);
+        assert!((12..=14).contains(&rises(&fm[..480])) && (6..=8).contains(&rises(&fm[480..])));
+        let psk = with(ModKind::Psk);
+        assert!(psk[12] > 0.4 && psk[492] < -0.4);
+        let am = with(ModKind::Am);
+        assert!(top(&am[200..280]) > 0.48 && top(&am[700..740]) < 0.02);
     }
 
     #[test]

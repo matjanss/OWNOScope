@@ -29,6 +29,7 @@ const char* HELP =
     "wave <ch> <square|sine|flat|triangle|up|down> <hz> <vpp> [offset=1.65] [duty=50] [phase=0] [noise=0] [pink=0]\n"
     "     [hum=0] [humhz=50] [spike=0] [every=1s]\n"
     "     [burst=n | gate=t] [period=t] [once=0]; shape step: an edge at each fire\n"
+    "     [mod=am|fm|fsk|psk|ask rate=10 depth=50 dev=100 to=2k shift=180]\n"
     "ramp <ch> <vpp> [time=0ms]\n"
     "fire\n"
     "float <ch>\n"
