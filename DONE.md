@@ -4,6 +4,22 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 87: the signal generator (G1 and G2; 2026-12-17, branch `run-87`)
+A card under the Trigger card, not a window as first planned (user, 2026-12-17), always
+there and folded at first.
+- [x] G1: the source thread and rows out of the Bode window (`src/app/outputs.rs`); one
+      device, one user
+- [x] G2: the Signal generator card (`src/app/generator_card.rs`): source and port and
+      "Same on CH2" in its ⋯ menu, sine or square, frequency with 1 kHz and A440, level,
+      presets, output switch; off when the panel is hidden, the source changed or the
+      program ends
+- [x] German and French, settings lists (`generator` is setup, `generator_presets` a
+      preference), manual, bench case "generator card"
+
+Chosen without asking (user: "use your own recommendations"): the tone buttons set the
+frequency only; with a slope trigger unfolded the panel now scrolls a little at 1360×820
+to reach the card. Not run on the scope (the user's program held it).
+
 ## Cleanup after the structure settles (code review of 2026-12-14; finished 2026-12-16)
 No change in what the program does. Branches `cleanup/*`; the last part is
 `cleanup/state-split`, a commit per step.

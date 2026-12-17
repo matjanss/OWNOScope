@@ -94,6 +94,9 @@ what can be trusted above a few MHz.
 | JDS6600 | Serial port, 115200 baud | 5 Hz to 10 MHz | Peak to peak volts |
 | Sound output | Empty for the default; on Linux an ALSA device name | 20 Hz to 20 kHz, sine | Percent of full scale |
 
+A sweep and the [signal generator card](generator.md) take turns on one generator:
+starting a sweep switches the card's output off, and the other way round.
+
 **Only the test generator has been tried.** The Siglent and JDS6600 commands follow the
 published descriptions of their protocols; the sound output was tried only into a device
 that discards it. Channel 1 of the generator drives the input; the program switches it

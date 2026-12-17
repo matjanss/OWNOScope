@@ -21,6 +21,20 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 87 (2026-12-17): the Signal generator card (branch `run-87`)
+Automated tests, pictures on the demo signal and the card's lines sent to the test
+generator. Nothing was captured: your OWNO Scope window held the scope. With it closed:
+- [ ] `--bench "generator card"` (the card's square and sine, read on CH1 and CH2)
+- [ ] `--bench bode`, and
+      `XDG_DATA_HOME=~/.local/share cargo test --release a_bode_sweep_of_the_window -- --ignored`
+      (the sweep's source moved out of the Bode window)
+- [ ] By hand: open the card, switch the output on, change waveform, frequency, level and
+      "Same on CH2" while it runs; save a preset and pick it again
+- [ ] With the card on, start a Bode sweep; with a sweep running, switch the card on.
+      Each stops the other and says why
+- [ ] Hide the settings panel and close the program with the output on: the signal stops
+- [ ] Whether the card looks like the others to you, folded and open
+
 ### Run 86, second part (2026-12-16): CH3 and CH4
 Tests, and two pictures with `OWNOSCOPE_DEMO_CHANNELS=4`. A build of the first part that
 saved a math trace other than Off starts with default settings once more.

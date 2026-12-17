@@ -3589,3 +3589,51 @@ Tenir 1 à 4, ↑ ↓
 
 That channel's trace larger / smaller
 Trace de cette voie plus grande / petite
+
+A reference tone
+Une tonalité de référence
+
+Nothing saved yet
+Rien d'enregistré
+
+On
+Activé
+
+Pick a saved signal, or type a name and press Enter to keep this one
+Choisir un signal enregistré, ou taper un nom et appuyer sur Entrée pour garder celui-ci
+
+Preset
+Préréglage
+
+Puts out {}
+Produit {}
+
+Same on CH2
+Le même sur CH2
+
+Signal generator
+Générateur de signaux
+
+Source of the signal
+Source du signal
+
+Sweep stopped: the signal generator card took the generator.
+Balayage arrêté : la carte du générateur de signaux a pris le générateur.
+
+Switched off: the Bode sweep uses this generator.
+Coupé : le balayage de Bode utilise ce générateur.
+
+Switched off: the settings panel was hidden.
+Coupé : le panneau des réglages a été masqué.
+
+Switched off: the source was changed.
+Coupé : la source a été changée.
+
+Switched off: {}
+Coupé : {}
+
+The test generator puts the same on its second output
+Le générateur de test met le même signal sur sa seconde sortie
+
+The test generator's square wave has one level
+Le signal carré du générateur de test n'a qu'un niveau

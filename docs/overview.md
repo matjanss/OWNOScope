@@ -50,6 +50,7 @@ mode and averaging. The **Trigger** card has three tabs:
 [Software](features/triggers.md#software-triggers). Click the title of the Timebase or
 the Trigger card to fold it to one line that still says how it stands, such as
 "200 µs · 2.500 MS/s" or "CH1 ↑ 1.600 V · Auto".
+Under them, folded at first, is the [Signal generator](features/generator.md) card.
 
 The three dots (**…**) open a menu with the settings needed less often: a channel's name,
 invert, correction and current display; the trigger's pulse width, edge time, video

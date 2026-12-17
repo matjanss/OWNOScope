@@ -1,10 +1,11 @@
-//! The right-hand inspector: channel, timebase and trigger cards (UI.md, layout A').
+//! The right-hand inspector: channel, timebase and trigger cards (UI.md, layout A'), and
+//! under them the signal generator's (generator_card.rs).
 
 use super::*;
 use crate::lang::tr;
 
 impl OscApp {
-    /// A card each for the channels, the timebase and the trigger.
+    /// A card each for the channels, the timebase, the trigger and the signal generator.
     /// Returns the size its content came out.
     pub(super) fn inspector(&mut self, ui: &mut Ui) -> egui::Vec2 {
         let shown = egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -23,6 +24,7 @@ impl OscApp {
             }
             self.horizontal_box(ui);
             self.trigger_box(ui);
+            self.generator_box(ui);
             self.capture_status(ui);
         });
         shown.content_size

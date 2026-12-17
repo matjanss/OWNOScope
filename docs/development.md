@@ -579,6 +579,7 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `crates/core/src/demo.rs`, `crates/core/src/demo/scope.rs` | Demo signal, and the device that reads it |
 | `src/lang.rs` | Translations |
 | `src/app/` | The window |
+| `src/app/outputs.rs`, `generator_card.rs` | The sources the window drives (one device, one user), and the signal generator card |
 | `src/bench/` | Bench tests |
 | `tools/siggen/` | Test generator firmware ([its README](../tools/siggen/README.md)) |
 

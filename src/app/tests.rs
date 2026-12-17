@@ -1855,6 +1855,12 @@ fn nothing_widens_the_inspector() {
     s.settings.source = SourcePref::Demo;
     let mut app = OscApp::build(&ctx, s, None);
     draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+    // The generator card open, with what widens it most.
+    app.s.panel.generator_open = true;
+    (app.s.generator.sine, app.s.generator.hz) = (true, 99_999.9);
+    app.save_preset("A signal with a rather long name, as names go".into());
+    app.generator.got = Some(1.0);
+    app.generator.note = "Switched off: ".to_string() + &"x".repeat(80);
     let widest = |app: &mut OscApp, what: &str| {
         let mut width = 0.0;
         for _ in 0..3 {
@@ -1931,7 +1937,7 @@ fn nothing_widens_the_inspector() {
 }
 
 /// The panel needs no scrolling in a window of 1360 by 820, which leaves it some
-/// 770 points under the top bar.
+/// 770 points under the top bar (with a slope trigger, only to reach the generator).
 #[test]
 fn the_panel_fits_the_window() {
     use crate::lang::Language;
@@ -1953,7 +1959,9 @@ fn the_panel_fits_the_window() {
                 let mut output = ctx.run_ui(input, |ui| height = app.inspector(ui).y);
                 output.textures_delta.clear();
             }
-            assert!(height <= ROOM.y, "{language:?} {kind:?}: {height} points high");
+            // The tallest trigger card pushes the generator's folded one off the end.
+            let room = ROOM.y + if kind == TrigKind::Slope { 30.0 } else { 0.0 };
+            assert!(height <= room, "{language:?} {kind:?}: {height} points high");
         }
     }
     crate::lang::choose(Language::English);
@@ -3513,5 +3521,56 @@ fn a_bode_sweep_of_the_window_on_the_test_generator() {
     for p in points {
         assert!(p.gain_db.abs() < 1.0 && p.phase_deg.abs() < 5.0, "{p:?}");
     }
+    app.close();
+}
+
+/// The card's output is one user of its device, the Bode sweep the other.
+#[test]
+fn the_generator_card_and_the_sweep_take_turns() {
+    let ctx = egui::Context::default();
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::Demo;
+    (s.bode.port, s.generator.port) = ("/nonexistent/port".into(), "/nonexistent/port".into());
+    let mut app = OscApp::build(&ctx, s, None);
+    draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+    app.s.panel.generator_open = true;
+    // The switch of the card, and the source that is not there.
+    app.generator_on();
+    draw_until(&mut app, &ctx, "the card gave up", |a| !a.generator.on && !a.generator.note.is_empty());
+    assert!(app.generator.note.contains("could not open"), "{}", app.generator.note);
+
+    app.generator_on();
+    app.check_generator(&ctx);
+    app.s.bode.source = super::bode_window::Source::Sweep;
+    app.start_sweep(&ctx);
+    assert!(!app.generator.on && app.generator.note.contains("Bode"), "{}", app.generator.note);
+
+    app.stop_sweep(String::new());
+    app.start_sweep(&ctx);
+    app.generator_on();
+    app.check_generator(&ctx);
+    assert!(app.bode.running.is_none() && app.bode.note.contains("card"), "{}", app.bode.note);
+
+    // Hidden with the panel, it goes off.
+    app.s.parts.inspector = false;
+    app.check_generator(&ctx);
+    assert!(!app.generator.on && app.generator.note.contains("hidden"), "{}", app.generator.note);
+    app.close();
+}
+
+#[test]
+fn a_preset_keeps_the_signal_under_its_name() {
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::Demo;
+    let mut app = OscApp::build(&egui::Context::default(), s, None);
+    app.save_preset("one".into());
+    app.s.generator.hz = 440.0;
+    app.save_preset("two".into());
+    app.save_preset("one".into());
+    let kept: Vec<_> = app.s.generator_presets.iter().map(|p| (p.name.as_str(), p.hz)).collect();
+    assert_eq!(kept, [("one", 440.0), ("two", 440.0)]);
+    let text = serde_json::to_string(&app.s).unwrap();
+    let back: Saved = serde_json::from_str(&text).unwrap();
+    assert_eq!((back.generator, back.generator_presets), (app.s.generator.clone(), app.s.generator_presets.clone()));
     app.close();
 }

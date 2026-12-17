@@ -119,22 +119,29 @@ pub fn attenuation(level: f64) -> u32 {
     ((down / 6.0).round().clamp(0.0, 3.0) as u32) * 6
 }
 
+/// The lines that put out a sine or square on output 1, and on output 2 with `both`.
+/// The answer to the last says the frequency.
+pub fn lines(hz: f64, sine: bool, level: f64, both: bool) -> Vec<String> {
+    // A square wave has one level only.
+    if sine {
+        let atten = attenuation(level);
+        let one = format!("sine 1 {hz:.0} atten={atten}");
+        if both { vec![format!("sine 2 {hz:.0} atten={atten}"), one] } else { vec![one] }
+    } else if both {
+        // `pair` starts both together; two squares would sit anyhow.
+        vec![format!("pair {hz:.0}")]
+    } else {
+        vec![format!("square 1 {hz:.0}")]
+    }
+}
+
 impl<L: MessageLink> Source for Swept<L> {
     fn set(&mut self, hz: f64, sine: bool, level: f64) -> Result<f64, String> {
-        // A square wave has one level only.
-        let command = match sine {
-            true => {
-                let atten = attenuation(level);
-                if self.both {
-                    self.generator.command(&format!("sine 2 {hz:.0} atten={atten}"))?;
-                }
-                format!("sine 1 {hz:.0} atten={atten}")
-            }
-            // `pair` starts both together; two squares would sit anyhow.
-            false if self.both => format!("pair {hz:.0}"),
-            false => format!("square 1 {hz:.0}"),
-        };
-        field(&self.generator.command(&command)?, "hz")
+        let mut answer = String::new();
+        for line in lines(hz, sine, level, self.both) {
+            answer = self.generator.command(&line)?;
+        }
+        field(&answer, "hz")
     }
 
     fn off(&mut self) -> Result<(), String> {

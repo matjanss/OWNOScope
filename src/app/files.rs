@@ -68,6 +68,7 @@ const PREFERENCES: &[&str] = &[
     "scpi_log_asked",
     "scpi_log",
     "firmware_override",
+    "generator_presets",
 ];
 
 /// The entry that says a file is a layout.
@@ -349,6 +350,7 @@ mod tests {
             "hunt",
             "mask",
             "bode",
+            "generator",
             "auto_range",
             "auto_level",
             "correction",

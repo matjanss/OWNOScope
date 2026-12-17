@@ -392,7 +392,7 @@ fn filter_rows(ui: &mut Ui, pal: &theme::Palette, c: usize, ch: &mut ChannelSett
 }
 
 /// The arrow, mark and name of a card that folds to one line; a click turns it.
-fn fold_head(ui: &mut Ui, pal: &theme::Palette, folded: &mut bool, mark: impl FnOnce(&mut Ui), title: &str) {
+pub(super) fn fold_head(ui: &mut Ui, pal: &theme::Palette, folded: &mut bool, mark: impl FnOnce(&mut Ui), title: &str) {
     let head = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         let caret = if *folded { icons::CARET_RIGHT } else { icons::CARET_DOWN };

@@ -225,6 +225,9 @@ impl OscApp {
         self.bode.running = Some(sweep);
         let device = Device { kind: b.generator, port: b.port.clone() };
         let both = b.both;
+        if self.outputs.other(User::Bode, &device) == Some(User::Card) {
+            self.generator_off(tr("Switched off: the Bode sweep uses this generator.").into());
+        }
         self.outputs.open(User::Bode, device, both, ctx.clone());
         self.bode.swept.clear();
         self.bode.note = tr("Sweeping…").into();

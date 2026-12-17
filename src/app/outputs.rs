@@ -14,7 +14,6 @@ use crate::stimulus::{self, Kind};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum User {
     Bode,
-    #[allow(dead_code)]
     Card,
 }
 
@@ -59,7 +58,6 @@ pub(super) struct Outputs {
 
 impl Outputs {
     /// Who else drives this device.
-    #[allow(dead_code)]
     pub fn other(&self, user: User, device: &Device) -> Option<User> {
         self.held.iter().find(|(u, l)| *u != user && l.device.same(device)).map(|(u, _)| *u)
     }
