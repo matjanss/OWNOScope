@@ -240,7 +240,7 @@ SDS2504X Plus, SDS814X HD, Rigol DS1104Z, Hameg HMO3054); the rest is in git's h
 the "OWNOScope" claude.ai Project chat, 2026-12-17)
 
 Not a priority order and not itself a set of runs: a flat table of every feature that
-chat covered, so one is easy to find again. The runs it led to (G1–G5, A1–A3, E1–E3,
+chat covered, so one is easy to find again. The runs it led to (G1–G8, A1–A3, E1–E3,
 with what each builds on and the order between them) are in TODO.md, "Signal generator
 and test-signal applications". **TODO.md leads**: where the two differ, it counts. Items
 below with no run are not placed in that progression.
@@ -262,23 +262,25 @@ below with no run are not placed in that progression.
 | --- | --- | --- |
 | Shared generator parts moved out of the Bode window; each test window chooses its own source and signal settings; one device, one user | G1 | |
 | Signal generator window: the generic one, for setting a source by hand | G2 | sine or square, frequency, level, output on/off |
-| Self-calibration against the open scope: frequency, amplitude (as a curve, not one point), sound-output latency | G3 | replaces the hand-measured `EXACT`/`COARSE` constants in `sweep.rs` |
-| A trust ladder when more than one source is connected (an external generator outranks the sound card and the ESP32) | G3 | discussed, not yet in the run's own description |
-| Calibration staleness (a timestamp, a nudge to redo it) | G3 | |
-| Expose the generator and a sweep run over the existing SCPI/MCP layer | G4 | |
-| Tracking-generator mode: sweep in step with the spectrum/SA view | G5 | |
-| Modulation output (AM/FM/FSK/PSK/ASK) | not yet placed | a professional-generator feature; discussed, no run assigned |
-| Arbitrary waveform import (a WAV, or a capture OWNOScope itself took, played back) | not yet placed | |
-| Click a peak on the FFT/SA view to tune the generator there | not yet placed | |
-| Output impedance selection (50 Ω / high-Z) | not yet placed | |
-| Output protection: short-circuit/overcurrent shutdown, a DC-blocking toggle | not yet placed | matters once a speaker jig is actually driven (ties to A1) |
-| Reverse-direction triggering: the scope's trigger fires the generator, not the other way round | not yet placed | |
-| A zoomed/fine sweep around one frequency of interest | not yet placed | the generator-side mirror of Zoom FFT |
-| Quick reference-tone presets (1 kHz, A440, a noise burst) | not yet placed | cheap once waveform/noise generation exists anyway |
-| List/step-sequence mode (discrete points, no sweep math) | not yet placed | left out until something needs it |
-| Save/recall a generator setup as a named preset | not yet placed | left out until something needs it |
-| Pulse with separate rise/fall control | not yet placed | only where the hardware allows it; left out until something needs it |
-| Standalone ESP32 mode (replays a stored pattern with no host connected) | not yet placed | left out until something needs it |
+| Standard waveforms (pulse, triangle, sawtooth, DC, noise, two-output phase) and offset | G3 | the full table of waveforms per source is in TODO.md |
+| Protocol patterns in the generator window | G5 | |
+| Self-calibration against the open scope: frequency, amplitude (as a curve, not one point), sound-output latency | G6 | replaces the hand-measured `EXACT`/`COARSE` constants in `sweep.rs` |
+| A trust ladder when more than one source is connected (an external generator outranks the sound card and the ESP32) | G6 | |
+| Calibration staleness (a timestamp, a nudge to redo it) | G6 | |
+| Expose the generator and a sweep run over the existing SCPI/MCP layer | G7 | |
+| Tracking-generator mode: sweep in step with the spectrum/SA view | G8 | |
+| Modulation output (AM/FM/FSK/PSK/ASK) | G4 | a professional-generator feature |
+| Arbitrary waveform import (a WAV, or a capture OWNOScope itself took, played back) | G5 | |
+| Click a peak on the FFT/SA view to tune the generator there | G8 | |
+| Output impedance selection (50 Ω / high-Z) | G3 | |
+| Output protection: short-circuit/overcurrent shutdown, a DC-blocking toggle | G3 | matters once a speaker jig is actually driven (ties to A1) |
+| Reverse-direction triggering: the scope's trigger fires the generator, not the other way round | G7 | |
+| A zoomed/fine sweep around one frequency of interest | G8 | the generator-side mirror of Zoom FFT |
+| Quick reference-tone presets (1 kHz, A440, a noise burst) | G2 | cheap once waveform/noise generation exists anyway |
+| List/step-sequence mode (discrete points, no sweep math) | G4 | |
+| Save/recall a generator setup as a named preset | G2 | |
+| Pulse with separate rise/fall control | G3 | only where the hardware allows it |
+| Standalone ESP32 mode (replays a stored pattern with no host connected) | G5 | |
 
 ### A — Audio/acoustic test applications
 | Feature | Run | Note |
@@ -291,8 +293,8 @@ below with no run are not placed in that progression.
 ### E — General electronics test applications
 | Feature | Run | Note |
 | --- | --- | --- |
-| TDR (cable fault finding by reflection) | E1 | the item already above in this file, score 5; placed in this progression, not duplicated; brings burst/single-edge output |
-| Burst/gate output | E1 | |
+| TDR (cable fault finding by reflection) | E1 | the item already above in this file, score 5; placed in this progression, not duplicated; needs the single edge of G4 |
+| Burst/gate output | G4 | |
 | Curve tracer: a slow DC ramp through a current-sense resistor, plotted in XY mode | E2 | reuses the existing `ramp`/`dc` commands |
 | Standard PRBS7/15/23 pattern, used with the jitter and eye-diagram windows | E3 | |
 

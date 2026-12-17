@@ -92,7 +92,7 @@ is nothing new to build there.
   own sync, on the multi port) and coarse/exact frequency-accuracy constants per source
   (`EXACT`, `COARSE` in `sweep.rs`; `Kind::range` in `stimulus.rs`) — today these are
   hand-measured numbers in the code, not something the program measures itself (that gap is
-  run G3 below)
+  run G6 below)
 - Cable fault finding by reflection, TDR is already in BACKLOG.md (score 5); run E1 below is
   that same item, placed in this progression rather than duplicated
 
@@ -100,7 +100,7 @@ is nothing new to build there.
 - A test or window that needs a signal **chooses its own source and signal settings**: the
   Bode window (always a stepped sweep), the impedance window, the audio window. All use the
   same drivers. Its choice is its own setting, so nothing is set in two places
-- A **signal generator window** (G2) is the generic one, for setting a source by hand
+- A **signal generator window** (G2 to G5) is the generic one, for setting a source by hand
 - **One device, one user:** starting an output in one window stops the one another window
   runs on the same device, with a note saying why
 
@@ -109,12 +109,52 @@ is nothing new to build there.
 | Run | Adds | Builds on / touches |
 | --- | --- | --- |
 | G1 | The shared generator parts moved out of the Bode window: the thread that drives a source (`Link`), the source, port and level rows, and the one-user rule. Bode then uses them; nothing else changes for the user | `src/app/bode_window.rs`, `stimulus.rs` |
-| G2 | Signal generator window: source and port, sine or square (where the source has both), frequency, level, output on/off. It offers what `Source` does today (`set(hz, sine, level)`, `off`); a new waveform or mode is added to it by the run that brings it to the backend | new window under `src/app/` (entry in `shortcuts.rs`), G1's parts |
-| G3 | Self-calibration of each source against the open scope: measure actual frequency with the frequency counter and store a correction (replaces the hand-measured `EXACT`/`COARSE` constants with a per-unit, per-session measurement), a one-point or swept amplitude check, and — needed before A2 — a measured playback-to-capture latency for the sound output. Flag a calibration as stale after some time or a reconnect | `sweep.rs`, `stimulus.rs`, `calibration.rs` (pattern already used for the scope's own zero/gain calibration) |
-| G4 | The generator and a sweep run over the existing remote-control layer, the way acquisition settings already go through `Core::send(Command)` | `src/scpi.rs`, `src/mcp.rs` |
-| G5 | Tracking-generator mode: sweep a source in step with the spectrum view instead of Bode's gain/phase view, so a device's response shows directly on the FFT/SA display | `sweep.rs` (reused state machine), `crates/core/src/spectrum.rs`, `src/app/spectrum_settings.rs` |
+| G2 | Signal generator window, on what `Source` does today: source and port, sine or square, frequency, level, output on/off; named presets (save and recall) and quick reference tones (1 kHz, A440) | new window under `src/app/` (entry in `shortcuts.rs`), G1's parts |
+| G3 | First, DMA-driven DAC output in `tools/siggen` (I2S), its usable rate measured on the scope. Then standard waveforms and output settings (table below): `Source` learns a waveform with its parameters, and each source says which it has | `generators.rs`, `generators/`, `stimulus.rs`, the window |
+| G4 | Sequences and modulation: list/step mode (frequency, level and dwell per point, no sweep math), AM, FM, FSK, PSK, ASK, burst/gate and single edge | the backend and the window |
+| G5 | Arbitrary waveforms and digital patterns: WAV or an OWNO Scope capture played back, the test generator's protocol patterns in the window, its standalone replay | the backend, `tools/siggen`, the window |
+| G6 | Self-calibration of each source against the open scope: measure actual frequency with the frequency counter and store a correction (replaces the hand-measured `EXACT`/`COARSE` constants with a per-unit, per-session measurement), a one-point or swept amplitude check, and — needed before A2 — a measured playback-to-capture latency for the sound output. Flag a calibration as stale after some time or a reconnect. A trust order when more than one source is connected: an external generator outranks the sound output and the ESP32 | `sweep.rs`, `stimulus.rs`, `calibration.rs` (pattern already used for the scope's own zero/gain calibration) |
+| G7 | The generator and a sweep run over the existing remote-control layer, the way acquisition settings already go through `Core::send(Command)`; reverse-direction triggering (the scope's trigger fires the generator) | `src/scpi.rs`, `src/mcp.rs` |
+| G8 | Tracking-generator mode: sweep a source in step with the spectrum view instead of Bode's gain/phase view, so a device's response shows directly on the FFT/SA display; click a peak there to tune the generator to it; a fine sweep around one frequency (the generator's side of zoom FFT) | `sweep.rs` (reused state machine), `crates/core/src/spectrum.rs`, `src/app/spectrum_settings.rs` |
 
-### A — Audio/acoustic test applications (need G1 and G3)
+#### Waveforms, and the run that brings each
+
+ESP32 is `tools/siggen`. Its firmware already does what is marked "has it"; the program
+does not drive it yet. The SDG and JDS6600 columns are from their makers' documents, to be
+checked when built (neither has been tried on hardware).
+
+| Waveform | Run | ESP32 | Siglent SDG | JDS6600 | Sound output |
+| --- | --- | --- | --- | --- | --- |
+| Sine | G2 | has it | yes | yes | yes |
+| Square | G2 | has it | yes | yes | to add |
+| Square with duty cycle | G3 | has it | yes | yes | to add |
+| Pulse (width; rise and fall where it has them) | G3 | width only; edges fixed | yes | width | no |
+| Triangle | G3 | `wave` to add | yes | yes | to add |
+| Sawtooth / ramp up and down | G3 | `wave` to add | yes | to check | to add |
+| DC / steady level | G3 | has it | yes | yes | no (AC-coupled) |
+| White and pink noise | G3 | noise on `flat`; pink to add | white | to check | to add |
+| Sine or square with added noise, mains hum, spikes | G3 | has it | to check | no | to add |
+| Two outputs: phase or delay between them | G3 | has it (`pair`, sine 0/180) | yes | yes | to add |
+| Floating output (as a probe pulled off) | G3 | has it | no | no | no |
+| Gliding level (`ramp` command) | G3 | has it | no | no | to add |
+| AM, FM, FSK, PSK, ASK | G4 | to add | yes | to check | to add |
+| Burst / gate, single edge | G4 | pattern `pulse` | yes | yes | burst only |
+| Arbitrary (WAV, capture) | G5 | to add, small and slow | yes | yes | yes |
+| UART, I2C, SPI, CAN, LIN, 1-Wire, pulse trains, with faults | G5 | has it | no | no | no |
+| PRBS7/15/23 | E3 | to add | yes | no | no |
+| Exponential sine sweep | A2 | no | no | no | to add |
+| Multitone / IMD pairs, noise of a chosen crest factor | A3 | to add (`wave`) | through arbitrary | through arbitrary | to add |
+
+The ESP32's waves through its DAC (`wave`) go from 0.05 Hz to 5 kHz between 0 and 3.3 V. The
+limit is our firmware's: one sample every 50 µs (20,000 a second), so 4 samples a period at
+5 kHz. G3 changes that to DMA; about 1 MS/s is expected from what is known of the chip, not
+measured (8 bits and the DAC's own settling remain). G5 and A3 need it too.
+
+**Output settings (G3):** DC offset, output impedance (50 Ω / high-Z), and protection:
+a DC-blocking choice and short-circuit/overcurrent shutdown (the shutdown needs hardware
+that can sense it). They matter once A1's jig drives a speaker.
+
+### A — Audio/acoustic test applications (need G1; A2 and A3 need G6)
 
 Two windows, each with its own source and signal settings: impedance (A1, needs a resistor
 jig) and audio measurements (A2, A3).
@@ -122,21 +162,18 @@ jig) and audio measurements (A2, A3).
 | Run | Adds | Builds on / touches |
 | --- | --- | --- |
 | A1 | Thiele-Small / impedance window: sweep (or step) frequency through a reference-resistor jig, computing complex impedance magnitude and phase from the same two-channel capture math Bode already uses, then curve-fitting the result to Fs, Qms, Qes, Qts, Vas and Re | new `crates/core/src/ts_params.rs` or similar, alongside `bode.rs`/`sweep.rs`; new window under `src/app/` |
-| A2 | Audio window with exponential sine sweep (ESS / Farina method): a logarithmically swept tone played once, deconvolved against its own inverse filter to recover the impulse response with the harmonic-distortion orders separated out. Needs waveform playback added to the backend (the sound output first): today it does single tones only | new window under `src/app/`; `stimulus.rs`; reuses the FFT engine (`spectrum.rs`), analysis likely alongside `bode.rs` |
+| A2 | Audio window with exponential sine sweep (ESS / Farina method): a logarithmically swept tone played once, deconvolved against its own inverse filter to recover the impulse response with the harmonic-distortion orders separated out. Needs waveform playback on the sound output (brought by G5) | new window under `src/app/`; `stimulus.rs`; reuses the FFT engine (`spectrum.rs`), analysis likely alongside `bode.rs` |
 | A3 | In the audio window, multitone/IMD test signals (e.g. the standard SMPTE/DIN pairs) and noise with a chosen crest factor (peak-to-RMS, rather than just white/pink), on the sound output and the ESP32 `wave` | A2's window and playback, `tools/siggen` `wave` command |
 
 ### E — General electronics test applications (need G1)
 
 | Run | Adds | Builds on / touches |
 | --- | --- | --- |
-| E1 | Cable fault finding by reflection (TDR): a fast edge, captured and read as a reflection — already in BACKLOG.md at score 5. Needs single-edge/burst output added to the backend. Caveat worth keeping in the write-up: the ESP32's GPIO edge rate is far slower than real TDR gear, so this is a slow-cable/"grossly wrong or not" check, not a replacement for one | the backend, `tools/siggen` |
+| E1 | Cable fault finding by reflection (TDR): a fast edge, captured and read as a reflection — already in BACKLOG.md at score 5. Needs G4's single edge. Caveat worth keeping in the write-up: the ESP32's GPIO edge rate is far slower than real TDR gear, so this is a slow-cable/"grossly wrong or not" check, not a replacement for one | the backend, `tools/siggen` |
 | E2 | Curve tracer: a slow, precise DC ramp (the `ramp`/`dc` commands already exist) through a current-sense resistor, plotted as V against I in the scope's existing XY mode — a diode/transistor characteristic-curve tracer, with a new viewport only if XY mode alone isn't enough to read it comfortably | `tools/siggen` (`ramp`/`dc`), XY mode |
-| E3 | A PRBS7/15/23 command in `tools/siggen` (today's patterns are protocol frames, not a pseudo-random bit sequence), used with the jitter and eye-diagram windows: a known, repeatable digital stimulus makes an eye diagram mean something | `tools/siggen/lib/siggen`, `src/player.cpp` (`pio test -e native` and `--bench` need new cases); `crates/core/src/eye.rs`, `jitter.rs` |
-
-Left out until something needs them: a list/step-sequence mode, saved generator presets, a
-separate rise/fall pulse command and a standalone pattern replay in `tools/siggen`.
+| E3 | Needs G5. A PRBS7/15/23 command in `tools/siggen` (today's patterns are protocol frames, not a pseudo-random bit sequence), used with the jitter and eye-diagram windows: a known, repeatable digital stimulus makes an eye diagram mean something | `tools/siggen/lib/siggen`, `src/player.cpp` (`pio test -e native` and `--bench` need new cases); `crates/core/src/eye.rs`, `jitter.rs` |
 
 ### Logical order
-G1 → G2 → G3, then G4/G5, A and E independently of each other (A2 before A3). Not
-sequenced further than that; the user picks what moves into a real, numbered run, same as
+G1 → G2 → G3 → G4 → G5 → G6, then G7, G8, A and E independently of each other (A2 before
+A3). A1 and E2 need no more than G3. Not sequenced further than that; the user picks what moves into a real, numbered run, same as
 everything in BACKLOG.md.
