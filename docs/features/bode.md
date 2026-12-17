@@ -63,8 +63,8 @@ and CH2 and turn on **Self-test on both outputs**: it should read 0 dB and 0°.
 
 - **Square** measures the fundamental of a square wave: any frequency, exactly. The test
   generator gives 3.3 V.
-- **Sine** uses the generator's own sine. On the test generator that is 130 Hz to
-  100 kHz in coarse steps.
+- **Sine** uses the generator's own sine. The test generator makes it with its
+  converter up to 50 kHz, above that with its coarse cosine generator up to 100 kHz.
 
 ### By hand
 
@@ -89,10 +89,10 @@ what can be trusted above a few MHz.
 
 | Generator | "Where" | Frequencies | Level |
 | --- | --- | --- | --- |
-| [Test generator (ESP32)](../advanced/test-generator.md) | Serial port; found by itself on Linux | 5 Hz to 10 MHz square, 130 Hz to 100 kHz sine | Sine only, roughly: 3.3 Vpp halved in up to three steps |
+| [Test generator (ESP32)](../advanced/test-generator.md) | Serial port; found by itself on Linux | 5 Hz to 10 MHz square, up to 100 kHz sine | Sine only: peak to peak; above 50 kHz halved in up to three steps |
 | Siglent SDG | Network address (port 5025), or on Linux `/dev/usbtmc0` | 5 Hz to 10 MHz | Peak to peak volts |
 | JDS6600 | Serial port, 115200 baud | 5 Hz to 10 MHz | Peak to peak volts |
-| Sound output | Empty for the default; on Linux an ALSA device name | 20 Hz to 20 kHz, sine | Percent of full scale |
+| Sound output | **Device** and **Sample rate** ([more](generator.md#the-sound-output)) | 20 Hz to five twelfths of the rate, square or sine | Percent of full scale |
 
 A sweep and the [signal generator card](generator.md) take turns on one generator:
 starting a sweep switches the card's output off, and the other way round.
@@ -103,8 +103,8 @@ that discards it. Channel 1 of the generator drives the input; the program switc
 off when the sweep ends.
 
 **Sound output** is for audio circuits: connect the headphone or line output (both sides
-alike) to the input and to CH1. The program plays through `aplay` on Linux, `afplay` on
-macOS, PowerShell on Windows and `play` (SoX) on FreeBSD. The system volume applies on
+alike) to the input and to CH1. The device and its sample rate are chosen in the
+plot's settings. The system volume applies on
 top. Before a sweep, unplug the speakers and check what your circuit, and your ears, can
 take.
 

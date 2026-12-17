@@ -53,22 +53,30 @@ internal oscillator (891 Hz for 1000), and DAC levels are off by up to 0.1 V.
 
 ### Waves of a chosen size
 
-Made sample by sample through the DAC, 20,000 a second, each channel its own. They act
-at once and stop a running pattern.
+Made sample by sample through the DAC and put out by DMA, 400,000 samples a second on
+each channel. They act at once and stop a running pattern.
 
 | Command | Output |
 | --- | --- |
-| `wave <ch> <square\|sine\|flat> <hz> <vpp> [offset=1.65]` | 0.05 Hz to 5 kHz, `vpp` volts from lowest to highest around `offset`. Options `noise=<volts either way>`, `hum=<vpp>` with `humhz=50`, `spike=<volts>` with `every=1s` |
+| `wave <ch> <square\|sine\|flat\|triangle\|up\|down> <hz> <vpp> [offset=1.65]` | 0.05 Hz to 50 kHz, `vpp` volts from lowest to highest around `offset`. Options `duty=50` (square), `phase=0` (degrees ahead of the other channel at the same frequency), `noise=<volts either way>`, `pink=<the same, most of it low>`, `hum=<vpp>` with `humhz=50`, `spike=<volts>` (50 µs long) with `every=1s` |
 | `ramp <ch> <vpp> [time=0ms]` | change a running wave's size, at once or evenly over `time` |
 | `float <ch>` | the pin neither driven nor pulled: the nearest to a probe pulled off |
 
 The DAC steps in 13 mV and its output stays within 0 to 3.3 V, so a wave cannot swing
 around 0 V: give it an offset of at least half its size.
 
-Measured on the scope: sizes within a few percent, the middle up to 0.1 V out, and the
-lowest the DAC goes is about 0.08 V. A floating pin with the probe on it looks like one
-held low (about 5 mV of noise, no pickup: the probe holds it down). For something like
-pickup use `wave <ch> flat 1 0 hum=0.05 offset=0.5` and AC coupling.
+One DMA stream takes both DACs: `dc` is a flat wave in it, and a `sine` asked for while
+the other channel has a wave (or a wave beside a running `sine`) is made the same way,
+up to 50 kHz. Starting or ending a wave sets the stream up anew, so the other channel
+pauses for a moment. The chip converts twice as fast as the driver is told, which
+`src/waves.cpp` allows for.
+
+Measured on the scope: frequencies of 1 to 50 kHz exact, sizes within a few percent, the
+middle up to 0.1 V out, and the lowest the DAC goes is about 0.08 V. Both channels with
+noise, pink noise, hum and spikes keep up at 400,000 samples a second (not at
+500,000). A floating pin with the probe on it looks like one held low (about 5 mV of
+noise, no pickup: the probe holds it down). For something like pickup use
+`wave <ch> flat 1 0 hum=0.05 offset=0.5` and AC coupling.
 
 ### Patterns
 

@@ -4,6 +4,19 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 88: waveforms and the sound output (G3; 2026-12-17, branch `run-88`)
+Discussed first: all five items; the sound output through `cpal` on every system; DC
+offset the only output setting (load, DC blocking and shutdown left out); no cable to the
+Scarlett, so its measurements are under "Your tests".
+- [x] The source is called "Test generator (ESP32)"
+- [x] Square wave on the sound output, so the Bode sweep offers it too
+- [x] Sound output: the device picked from a list or typed
+- [x] Sound output: the sample rate, of those the device takes, and what the hardware
+      really runs at (Linux)
+- [x] G3: DMA output in `tools/siggen` (400,000 samples a second a channel, measured),
+      then the shapes and output settings on every source (`Signal`), Siglent and JDS6600
+      from their documents only
+
 ## Run 87: the signal generator (G1 and G2; 2026-12-17, branch `run-87`)
 A card under the Trigger card, not a window as first planned (user, 2026-12-17), always
 there and folded at first.

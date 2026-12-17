@@ -375,7 +375,9 @@ unplugged: `reconnect` may help) or `Failed`.
   vendor's instruments share goes in a file of their drivers, not in the client.
 - The generators (`generators/`) are on it: the test generator and the JDS6600 on
   `StreamLink` over a serial line, the Siglent on `Client`. `generators::Source` is what
-  the sweep sets (`stimulus::Stimulus` in the core).
+  the sweep and the card set (`stimulus::Stimulus` in the core): a `Signal` (shape,
+  frequency, level, offset, …). What a source has not got is said by `stimulus::Kind`
+  in the core.
 
 Since run 54 there are two more message transports, both written here from their
 specifications (no crate held up: ARCHITECTURE.md):
@@ -555,7 +557,7 @@ still to be tried by hand are in [TESTPLAN.md](../TESTPLAN.md); planned work is 
 | `crates/instruments/src/client.rs` | What drivers of instruments that take text talk through (see "SCPI instruments") |
 | `crates/instruments/src/usbtmc.rs`, `usbtmc/fake.rs`, `crates/instruments/src/usb/tmc.rs` | USBTMC: the protocol, a fake instrument, the interface on the bus |
 | `crates/instruments/src/generators.rs`, `generators/` | The test generator on its serial port, the Siglent SDG and the JDS6600 |
-| `crates/core/src/stimulus.rs` | The sources a sweep can set: the generators, and the sound output |
+| `crates/core/src/stimulus.rs`, `stimulus/sound.rs` | The sources a sweep and the card set: the generators, and the sound output (`cpal`; `cargo test the_null -- --ignored` plays into ALSA's null device) |
 | `src/scpi_query.rs` | `--scpi-query` |
 | `crates/core/src/counter.rs`, `crates/core/src/correction.rs` | Frequency counter; probe and cable correction |
 | `crates/core/src/eye.rs`, `crates/core/src/jitter.rs`, `crates/core/src/power.rs` | Eye diagram, jitter, power |
