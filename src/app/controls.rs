@@ -572,7 +572,10 @@ impl OscApp {
                             coupling_name(ch.coupling)
                         );
                         let summary = RichText::new(summary).size(11.0).color(pal.ink2);
-                        ui.add(egui::Label::new(summary).truncate());
+                        // From the left, beside the badge, in what the switch leaves.
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.add(egui::Label::new(summary).truncate());
+                        });
                         return;
                     }
                     let dots = ui_kit::dots_button(ui, pal, tr("More settings"));
