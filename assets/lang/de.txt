@@ -3758,21 +3758,6 @@ Fallende Flanke
 Modulated
 Moduliert
 
-AM
-AM
-
-FM
-FM
-
-FSK
-FSK
-
-PSK
-PSK
-
-ASK
-ASK
-
 Rate
 Rate
 

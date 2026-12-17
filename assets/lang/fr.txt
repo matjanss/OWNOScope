@@ -3758,21 +3758,6 @@ Front descendant
 Modulated
 Modulé
 
-AM
-AM
-
-FM
-FM
-
-FSK
-FSK
-
-PSK
-PSK
-
-ASK
-ASK
-
 Rate
 Cadence
 
