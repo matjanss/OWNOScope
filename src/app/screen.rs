@@ -16,7 +16,12 @@ impl OscApp {
     }
 
     pub(super) fn scope(&mut self, ui: &mut Ui) {
-        let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
+        let bar = self.pan_bar_height(ui);
+        let size = ui.available_size() - vec2(0.0, bar);
+        let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
+        if bar > 0.0 {
+            self.pan_bar(ui);
+        }
         let painter = ui.painter_at(rect);
         let pal = self.screen_pal();
         // The grid fills the block; the markers lie on it, inside its edges.
@@ -48,7 +53,7 @@ impl OscApp {
         self.screen_chips(&clip, plot, &panes, step.x * 3.0 + corner::SIZE.x + 6.0);
 
         // Places on the screen, within one pane.
-        let (tl, t_right) = (st.t_left(), st.t_right());
+        let (tl, t_right) = self.view_times();
         let t_to_x = |pane: &Pane, t: f64| time_to_x(pane.plot, (tl, t_right), t);
         let x_to_t = |pane: &Pane, x: f32| tl + ((x - pane.plot.left()) / pane.plot.width()) as f64 * (t_right - tl);
         let v_to_y = |pane: &Pane, c: usize, v: f64| volts_to_y(pane, &st.ch[c], v);
@@ -90,13 +95,25 @@ impl OscApp {
         {
             let k = panes::at(&panes, p);
             self.drag_pane = k;
-            self.drag = pick(self, k, p);
+            if resp.drag_started_by(egui::PointerButton::Secondary) {
+                self.drag = Some(Drag::Pan);
+            } else {
+                self.drag = pick(self, k, p);
+            }
             // Drawing a zone goes before everything else on the plot.
-            if (self.drawing_zone || self.soft.drawing_zone) && panes[k].plot.contains(p) {
+            if (self.drawing_zone || self.soft.drawing_zone)
+                && panes[k].plot.contains(p)
+                && self.drag != Some(Drag::Pan)
+            {
                 let c = if self.soft.drawing_zone { self.s.soft.channel } else { self.s.mask.channel };
                 // On a split screen only where its channel is.
                 self.drag = (panes.len() == 1 || panes[k].ch[c]).then_some(Drag::Zone(p));
             }
+        }
+        if self.drag == Some(Drag::Pan) && resp.dragged() {
+            // The signal follows the pointer.
+            let each_point = (t_right - tl) / panes[self.drag_pane.min(panes.len() - 1)].plot.width() as f64;
+            self.pan_by(-resp.drag_delta().x as f64 * each_point);
         }
         // The pane the drag began in.
         let held = &panes[self.drag_pane.min(panes.len() - 1)];
@@ -115,6 +132,8 @@ impl OscApp {
             };
             let ts = st.trigger.source.index();
             let cy = held.plot.center().y;
+            // How far the view is moved, in parts of the screen's width.
+            let moved = self.panned() / (t_right - tl);
             let st = &mut self.s.settings;
             match d {
                 Drag::Offset(c) => {
@@ -128,7 +147,7 @@ impl OscApp {
                 Drag::TrigSecond => st.trigger.second.level = level(st.alternate_source()),
                 Drag::TrigPos => {
                     // A hundredth of the width is a tenth of a division.
-                    let at = ((p.x - held.plot.left()) / held.plot.width()) as f64;
+                    let at = ((p.x - held.plot.left()) / held.plot.width()) as f64 + moved;
                     st.hpos = ((at * 100.0).round() / 100.0).clamp(0.0, 1.0);
                 }
                 Drag::Zoom(from_middle) => {
@@ -151,8 +170,8 @@ impl OscApp {
                     self.s.cursor_v[i] =
                         (((pane.plot.center().y - y) / pane.div_h()) as f64 - cursor_offset) * cursor_per_div;
                 }
-                // Dragged on the spectrum, never on this screen.
-                Drag::CursorF(_) | Drag::Spectrum(_) => {}
+                // Moved above; the rest are dragged on the spectrum, never on this screen.
+                Drag::Pan | Drag::CursorF(_) | Drag::Spectrum(_) => {}
             }
         }
         if resp.drag_stopped() {
@@ -177,12 +196,18 @@ impl OscApp {
             self.drag = None;
         }
         if resp.double_clicked() && ptr.is_some_and(|p| plot.contains(p)) {
-            self.zoom_out();
+            // A moved view goes back first.
+            if self.panned() != 0.0 {
+                self.pan_back();
+            } else {
+                self.zoom_out();
+            }
         }
         let over = ui.input(|i| i.pointer.hover_pos()).filter(|_| resp.contains_pointer());
         if let Some(p) = resp.hover_pos() {
             let hovered = pick(self, panes::at(&panes, p), p);
             let icon = match self.drag.or(hovered) {
+                _ if self.drag == Some(Drag::Pan) => Some(egui::CursorIcon::Grabbing),
                 _ if self.drawing_zone || self.soft.drawing_zone => Some(egui::CursorIcon::Crosshair),
                 // Hovering where an area would start: the ordinary pointer.
                 Some(Drag::Area(_)) if self.drag.is_none() => None,
@@ -196,14 +221,12 @@ impl OscApp {
                 ui.ctx().set_cursor_icon(icon);
             }
         }
-        if let Some(p) = over {
-            // The wheel over the screen: time/div; with Shift the volts/div of the
-            // trace nearest the pointer; with Ctrl (⌘) the trigger position.
+        if over.is_some() {
+            // The wheel over the screen: time/div; with Shift along the capture; with
+            // Ctrl (⌘) the trigger position.
             if let Some((turn, held)) = ui_kit::wheel_turn(ui) {
-                let k = panes::at(&panes, p);
-                let pane = &panes[k];
                 let wheel = match (held.shift, held.command) {
-                    (true, _) => Wheel::Volts(self.nearest_trace(pane, x_to_t(pane, p.x), p.y, &v_to_y)),
+                    (true, _) => Wheel::Pan,
                     (false, true) => Wheel::Position,
                     (false, false) => Wheel::Time,
                 };
@@ -213,19 +236,6 @@ impl OscApp {
     }
 
     /// The channel whose trace passes nearest the pointer at time `t` in a pane (its
-    /// zero line where there is no trace); CH1 when neither is on there.
-    fn nearest_trace(&self, pane: &Pane, t: f64, y: f32, v_to_y: &dyn Fn(&Pane, usize, f64) -> f32) -> usize {
-        let st = self.st();
-        let distance = |c: usize| {
-            let level = self.frame.as_ref().and_then(|f| f.value_at(f.ch[c].as_ref()?, t)).unwrap_or(0.0);
-            (v_to_y(pane, c, level) - y).abs()
-        };
-        (0..MAX_CHANNELS)
-            .filter(|&c| st.ch[c].on && pane.ch[c])
-            .min_by(|&a, &b| distance(a).total_cmp(&distance(b)))
-            .unwrap_or(0)
-    }
-
     /// Whole notches of the wheel, gathered while the same thing is turned.
     fn turn_wheel(&mut self, wheel: Wheel, turn: f32) {
         if self.wheel.0 != wheel {
@@ -241,7 +251,11 @@ impl OscApp {
             let st = &mut self.s.settings;
             match wheel {
                 Wheel::Time => st.step_time(-way as isize),
-                Wheel::Volts(c) => st.step_volts(c, -way as isize),
+                // A division a notch; turned towards the user, later in the capture.
+                Wheel::Pan => {
+                    let division = st.tdiv();
+                    self.pan_by(-way as f64 * division);
+                }
                 Wheel::Position => {
                     // In hundredths of the width, as the trigger position is set.
                     let hundredths = (st.hpos * 100.0).round() + 2.0 * way as f64;
@@ -258,7 +272,7 @@ impl OscApp {
         let st = *self.st();
         let colours = self.screen_colours();
         let pal = self.screen_pal();
-        let (tl, t_right) = (st.t_left(), st.t_right());
+        let (tl, t_right) = self.view_times();
         let t_to_x = |t: f64| time_to_x(plot, (tl, t_right), t);
         let v_to_y = |c: usize, v: f64| volts_to_y(&pane, &st.ch[c], v);
 
@@ -349,7 +363,7 @@ impl OscApp {
         let st = *self.st();
         let colours = self.screen_colours();
         let pal = self.screen_pal();
-        let (tl, t_right) = (st.t_left(), st.t_right());
+        let (tl, t_right) = self.view_times();
         let t_to_x = |t: f64| time_to_x(plot, (tl, t_right), t);
         let v_to_y = |c: usize, v: f64| volts_to_y(&pane, &st.ch[c], v);
         let clip = ui.painter_at(plot);
@@ -494,8 +508,8 @@ impl OscApp {
                 level_line(y);
             }
         }
-        // Trigger position on the top edge
-        let tx = t_to_x(0.0);
+        // Trigger position on the top edge, at the edge when the view is moved off it.
+        let tx = t_to_x(0.0).clamp(plot.left(), plot.right());
         let tri = vec![pos2(tx - 6.0, plot.top()), pos2(tx + 6.0, plot.top()), pos2(tx, plot.top() + 9.0)];
         painter.add(egui::Shape::convex_polygon(tri, pal.trigger, Stroke::NONE));
     }
@@ -548,7 +562,7 @@ impl OscApp {
         // The timebase, and the time at the middle of the screen from the trigger.
         let mut right = vec![
             (format!("{}/div{how}", fmt_knob(st.tdiv(), "s")), pal.ink2),
-            (fmt_steady((st.t_left() + st.t_right()) / 2.0, "s"), pal.ink2),
+            (fmt_steady((st.t_left() + st.t_right()) / 2.0 + self.panned(), "s"), pal.ink2),
         ];
         // Numbers that change are padded (monospace), so that the boxes to their left
         // stay put while they do.
@@ -1319,8 +1333,8 @@ mod readout_tests {
 pub(super) enum Wheel {
     #[default]
     Time,
-    /// The volts/div of a channel.
-    Volts(usize),
+    /// The view along the capture, a division a notch.
+    Pan,
     /// The trigger position, a fifth of a division a notch.
     Position,
 }

@@ -67,7 +67,7 @@ impl OscApp {
         let Some((r, differences)) = self.differences() else { return };
         let Some(f) = &self.frame else { return };
         let st = self.st();
-        let (tl, t_right) = (st.t_left(), st.t_right());
+        let (tl, t_right) = self.view_times();
         let colours = self.screen_colours();
         let mut y = plot.bottom() - 8.0;
         let mut any = false;
@@ -115,7 +115,7 @@ impl OscApp {
         v_to_y: &dyn Fn(usize, f64) -> f32,
     ) {
         let st = self.st();
-        let (tl, t_right) = (st.t_left(), st.t_right());
+        let (tl, t_right) = self.view_times();
         for r in self.references.iter().filter(|r| r.shown) {
             let colour = self.screen_pal().references[r.colour].gamma_multiply(0.65);
             for c in 0..MAX_CHANNELS {

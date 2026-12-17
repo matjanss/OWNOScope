@@ -275,8 +275,7 @@ pub(super) fn source_samples(f: &Frame, source: usize, math: MathOp) -> Option<C
 impl OscApp {
     /// The visible part of the zoom window: (left, right) in seconds.
     pub(super) fn zoom_range(&self) -> (f64, f64) {
-        let st = self.st();
-        let (tl, t_right) = (st.t_left(), st.t_right());
+        let (tl, t_right) = self.view_times();
         let half = (t_right - tl) / self.s.zoom_factor / 2.0;
         // Not `clamp`: at factor 1 rounding can leave no room between the limits.
         let centre = self.s.zoom_centre.max(tl + half).min(t_right - half);
@@ -322,11 +321,11 @@ impl OscApp {
         if self.zoom_back.len() > ZOOM_STEPS {
             self.zoom_back.remove(0);
         }
-        let st = *self.st();
         let part = ((area.center().x - plot.left()) / plot.width()) as f64;
         self.s.zoom = true;
         self.s.zoom_factor = ((plot.width() / area.width()) as f64).min(MAX_ZOOM);
-        self.s.zoom_centre = st.t_left() + part * (st.t_right() - st.t_left());
+        let (tl, t_right) = self.view_times();
+        self.s.zoom_centre = tl + part * (t_right - tl);
         (self.s.zoom_height, self.s.zoom_middle) = if area.height() < MIN_AREA_HEIGHT {
             (1.0, 0.0)
         } else {
@@ -552,7 +551,7 @@ impl OscApp {
         let clip = ui.painter_at(plot);
         let st = *self.st();
         let div = side / VDIVS as f32;
-        let (tl, t_right) = (st.t_left(), st.t_right());
+        let (tl, t_right) = self.view_times();
         let pair = self.s.xy_pair;
         let [x, y] = pair.indices();
         let trace = |f: &Frame| -> Option<Vec<Pos2>> {

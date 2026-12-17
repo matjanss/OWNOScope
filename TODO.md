@@ -37,33 +37,15 @@ The items of BACKLOG.md can go between them; the user picks.
   still to be tried by the user ([DONE.md](DONE.md), TESTPLAN.md).
 - Run 88 (G3: waveforms, the sound output through `cpal`) is done and merged; its "Your
   tests" are in TESTPLAN.md. Run 89 (G4: the port list, burst, modulation, sequences) is done and merged
-  ([DONE.md](DONE.md)); its "Your tests" are in TESTPLAN.md. Next: run 90 (the scope screen, below; discussed);
-  G5 is run 91 now, to be discussed.
+  ([DONE.md](DONE.md)); its "Your tests" are in TESTPLAN.md. Run 90 (the
+  scope screen's view, Esc, the counter, channel colours) is done and merged ([DONE.md](DONE.md)).
+  Next: run 91 (G5), to be discussed.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
 
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
-
-## Run 90: the scope screen's view, Esc, the counter and channel colours (user, 2026-12-17)
-- [ ] Panning: with a timebase shorter than the capture's, drag the view left and right to
-      scroll through the capture: a right-click drag, and shift + wheel. Both on a stopped
-      capture and while running. Shift + wheel no longer changes volts/div (dropped, not
-      moved). Readings, FFT and statistics follow what is on screen. The view goes back on
-      Home, Run and a double-click on the screen; it stays through new captures and
-      timebase changes
-- [ ] A scrollbar under the scope graph while zoomed in on a capture (the scope screen only,
-      not the zoom window)
-- [ ] Esc closes the panel opened last instead of going back to live: only graphs and cards
-      inside the main window that the user opened (not the ones shown from the start, not
-      separate tool windows); with none it does nothing. **Home** alone goes back to
-      live (`src/app/keys.rs`)
-- [ ] Counter window: all channels at the same time, each switched on or off with a toggle
-      or button
-- [ ] Channel colours after the usual standard: CH1 yellow, CH2 cyan, CH3 magenta, CH4 green,
-      math white / light grey. Saved settings get the new colours too, picked ones included.
-      The shades, the light theme's too, are left to Claude
 
 ## Windows crash in Intel's Vulkan driver (`igvk64.dll`) — bug hunting run (reported 2026-12-11)
 Two users report OWNOScope not starting on Windows: an access violation (`0xc0000005`) inside

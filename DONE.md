@@ -4,6 +4,17 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 90: the scope screen's view, Esc, the counter and channel colours (2026-12-17, branch `run-90`)
+Discussed first: Shift + wheel pans and no longer changes volts/div (not moved elsewhere);
+Esc closes only graphs and cards of the main window that were opened; readings follow the
+panned view; the view goes back on Home, Run and a double-click; the scrollbar is the scope
+screen's only; math is light grey; saved settings get the new colours, picked ones too.
+- [x] Panning a capture that holds more than the screen: right-button drag, Shift + wheel
+- [x] A scrollbar under the scope graph where there is something to pan
+- [x] Esc closes the panel opened last; Home alone goes back to live
+- [x] Counter window: all channels at once, each with a switch
+- [x] CH1 yellow, CH2 cyan, CH3 magenta, CH4 green, math light grey (settings version 2)
+
 ## Channel cards folding to one line (2026-12-17, branch `channel-fold`)
 Asked by the user, a run between the planned ones.
 - [x] A `>` in each channel card's head, as on the Trigger card: the channel cards fold

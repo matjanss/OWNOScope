@@ -2882,9 +2882,6 @@ Strg Mausrad
 Over the screen: time/div
 Über dem Bildschirm: Zeit/div
 
-Over the screen: volts/div of the trace nearest the pointer
-Über dem Bildschirm: Volt/div der Spur, die dem Mauszeiger am nächsten ist
-
 Over the screen: trigger position
 Über dem Bildschirm: Triggerposition
 
@@ -3817,3 +3814,12 @@ Der Generator hält die Zeit genau, ab 1 ms; dieses Programm braucht mindestens 
 
 Repeat
 Wiederholen
+
+Right drag
+Rechts ziehen
+
+Over the screen: along a capture that holds more than it shows
+Über dem Bildschirm: entlang einer Aufnahme, die mehr enthält als er zeigt
+
+Part of the capture shown
+Gezeigter Teil der Aufnahme

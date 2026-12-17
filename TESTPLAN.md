@@ -21,6 +21,18 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 90 (2026-12-17): panning, Esc, the counter, colours (branch `run-90`)
+By automated tests and pictures of the demo signal only: no VDS1022 was on USB.
+- [ ] On the scope, faster than 5 µs/div while running, and a stopped capture switched to a
+      faster time/div: right drag, Shift + wheel and the bar under the screen. At the far
+      left the record's first samples may be junk
+- [ ] At 5 µs/div and slower, running: no bar
+- [ ] With the zoom window open while panning
+- [ ] Esc after opening a few things by hand, and with the math or decoding settings open
+- [ ] The counter window with both channels on the generator
+- [ ] The new colours on your screen, light theme too (cursors and CH4 are both green)
+- [ ] `tools/docshots.py` for the manual's pictures, which show the old colours
+
 ### Channel cards folding to one line (2026-12-17, branch `channel-fold`)
 Tried by automated tests and pictures of the demo signal.
 - [ ] `>` and the bottom arrow by hand (merged 2026-12-17)

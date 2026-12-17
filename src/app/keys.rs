@@ -97,7 +97,7 @@ const KEYS: [(Key, Modifiers, Action); 47] = [
 /// Tapped, a channel's number switches it on or off; held, the arrows change its volts/div.
 const NUMBERS: [Key; 4] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4];
 
-pub(super) const HELP: [(&str, &str); 27] = [
+pub(super) const HELP: [(&str, &str); 28] = [
     ("Space", "Run / Stop"),
     ("S", "Single capture"),
     ("F", "Force trigger (Normal and Single)"),
@@ -122,7 +122,8 @@ pub(super) const HELP: [(&str, &str); 27] = [
     ("Esc", "Close the panel opened last"),
     ("N / Shift N", "Search: next / previous match"),
     ("Wheel", "Over the screen: time/div"),
-    ("Shift wheel", "Over the screen: volts/div of the trace nearest the pointer"),
+    ("Shift wheel", "Over the screen: along a capture that holds more than it shows"),
+    ("Right drag", "Over the screen: along a capture that holds more than it shows"),
     ("Ctrl wheel", "Over the screen: trigger position"),
     ("F1", "This list"),
 ];
@@ -224,7 +225,10 @@ impl OscApp {
             }
             Action::Screen(by) => self.step_screens(by as f64),
             Action::Oldest => self.go_to_oldest(),
-            Action::Live => self.back_to_live(),
+            Action::Live => {
+                self.back_to_live();
+                self.pan_back();
+            }
             Action::Close => self.close_last_panel(),
             Action::Match(by) => self.step_match(by),
             Action::Level(by) => {

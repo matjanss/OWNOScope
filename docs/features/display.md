@@ -26,7 +26,8 @@ on, it also shows the distance from both. Often this is all the measuring you ne
 
 A capture holds more detail than the screen shows at once. To look closer, **drag over
 an area of the screen**: it appears enlarged in a zoom window, in time and in height. A
-flat drag zooms in time only. **Double click** goes back one step.
+flat drag zooms in time only. **Double click** goes back one step (with a moved view,
+[below](#looking-along-a-capture), it first puts the view back).
 
 You can also open the **Zoom window** from the tool rail. Move the zoomed area by
 dragging the shaded part of the main screen, or the zoom window itself; the mouse wheel
@@ -40,6 +41,23 @@ Zooming shows the samples already taken; it does not sample faster. It is most u
 on a stopped capture.
 
 ![The whole capture above, with the zoomed stretch shaded, and the zoom window below](../images/zoom.png)
+
+## Looking along a capture
+
+Where the capture holds more than the screen shows, as after switching a stopped capture
+to a faster time/div, the view can be moved along it:
+
+- drag the screen left or right with the **right mouse button**,
+- turn the wheel with **Shift** held (a division a notch), or
+- use the bar that appears under the screen: drag its handle, or click where to look.
+
+This works while running too, where each capture reaches beyond the screen: on the
+VDS1022 at time/div faster than 5 µs. Readings, spectrum, decoding, the zoom window and the
+XY view are about what is on screen. The trigger position stays as set; its marker waits at
+the edge while its place is off the screen. The view stays moved through new captures and
+changes of time/div, as far as each capture reaches, and goes back with **Home**, **Run** or
+a double click on the screen. The counter, eye diagram, jitter and power windows keep to
+the stretch each capture was made for.
 
 ## Screen settings
 

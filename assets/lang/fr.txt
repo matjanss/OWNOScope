@@ -2882,9 +2882,6 @@ Ctrl molette
 Over the screen: time/div
 Sur l’écran : temps/div
 
-Over the screen: volts/div of the trace nearest the pointer
-Sur l’écran : volts/div de la trace la plus proche du pointeur
-
 Over the screen: trigger position
 Sur l’écran : position du déclenchement
 
@@ -3817,3 +3814,12 @@ Le générateur tient le temps exactement, dès 1 ms ; ce programme demande au m
 
 Repeat
 Répéter
+
+Right drag
+Glisser à droite
+
+Over the screen: along a capture that holds more than it shows
+Sur l’écran : le long d’une capture qui contient plus qu’il ne montre
+
+Part of the capture shown
+Partie de la capture affichée

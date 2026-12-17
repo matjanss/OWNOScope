@@ -1416,9 +1416,9 @@ impl OscApp {
             ui.separator();
             if self.s.cursor_mode != CursorMode::Off {
                 if ui.button(tr("Put cursors on screen")).clicked() {
-                    let st = *self.st();
-                    let span = st.t_right() - st.t_left();
-                    self.s.cursor_t = [st.t_left() + span * 0.3, st.t_left() + span * 0.7];
+                    let (tl, t_right) = self.view_times();
+                    let span = t_right - tl;
+                    self.s.cursor_t = [tl + span * 0.3, tl + span * 0.7];
                     let (vd, off, _) = self.cursor_scale(self.cursor_channel());
                     self.s.cursor_v = [(-off - 1.5) * vd, (-off + 1.5) * vd];
                 }

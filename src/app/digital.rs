@@ -126,7 +126,8 @@ impl OscApp {
             for c in 0..MAX_CHANNELS {
                 if let (true, Some(d)) = (self.st().ch[c].on, &f.ch[c]) {
                     let st = *self.st();
-                    expose(&mut self.digital.channels[c], &f, d, &st, c, self.s.traces);
+                    let times = self.view_times();
+                    expose(&mut self.digital.channels[c], &f, d, times, &st, c, self.s.traces);
                 }
             }
             self.digital.added = Some(f.seq);
@@ -235,9 +236,16 @@ impl OscApp {
 /// Let the beam draw a capture's trace of channel `c` once. A level trace across the
 /// whole screen gives each pixel it passes one unit of light, whatever the timebase;
 /// a steep edge shares as little over many pixels.
-fn expose(p: &mut Phosphor, f: &Frame, d: &[f32], st: &Settings, c: usize, style: TraceStyle) {
+fn expose(
+    p: &mut Phosphor,
+    f: &Frame,
+    d: &[f32],
+    (tl, t_right): (f64, f64),
+    st: &Settings,
+    c: usize,
+    style: TraceStyle,
+) {
     let dots = style == TraceStyle::Dots;
-    let (tl, t_right) = (st.t_left(), st.t_right());
     let area = Rect::from_min_size(Pos2::ZERO, vec2(COLS as f32, ROWS as f32));
     let t_to_x = |t: f64| ((t - tl) / (t_right - tl)) as f32 * area.width();
     let cs = st.ch[c];

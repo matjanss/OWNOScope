@@ -146,7 +146,7 @@ impl OscApp {
     /// What the software trigger finds in the capture on screen.
     pub(super) fn soft_spans(&self) -> Vec<softtrig::Span> {
         let Some(f) = self.frame.as_ref().filter(|f| self.soft.on && !f.rolling) else { return Vec::new() };
-        let (left, right) = (self.st().t_left(), self.st().t_right());
+        let (left, right) = self.view_times();
         softtrig::find(f, &self.soft_condition(), left, right).unwrap_or_default()
     }
 

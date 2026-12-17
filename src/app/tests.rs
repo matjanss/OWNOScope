@@ -172,7 +172,7 @@ fn roll_mode_with_captures_only_offers_to_keep_its_trace() {
 }
 
 #[test]
-fn the_wheel_over_the_screen_changes_time_volts_and_trigger_position() {
+fn the_wheel_over_the_screen_changes_time_and_trigger_position_and_moves_the_view() {
     let parts = layout::Parts { measurements: false, pointer: false, strip: false, inspector: false, rail: false };
     let mut app = draw(Saved { parts, ..Default::default() }, [1360.0, 820.0]);
     app.s.settings.running = false;
@@ -203,11 +203,13 @@ fn the_wheel_over_the_screen_changes_time_volts_and_trigger_position() {
     wheel(&mut app, 400.0, egui::Modifiers::NONE, -0.5);
     wheel(&mut app, 400.0, egui::Modifiers::NONE, -0.5);
     assert_eq!(app.s.settings.timebase(), before.timebase());
-    // CH1's trace is in the upper part of the screen, CH2's in the lower.
-    wheel(&mut app, 790.0, egui::Modifiers::SHIFT, -1.0);
-    assert_eq!((app.s.settings.range(0), app.s.settings.range(1)), (before.range(0), before.range(1) + 1));
-    wheel(&mut app, 80.0, egui::Modifiers::SHIFT, 1.0);
-    assert_eq!(app.s.settings.range(0) + 1, before.range(0));
+    // The demo's record reaches beyond the screen: Shift moves the view along it, a
+    // division a notch, and leaves the volts.
+    wheel(&mut app, 400.0, egui::Modifiers::SHIFT, -1.0);
+    assert!((app.panned() - before.tdiv()).abs() < 1e-9, "{}", app.panned());
+    wheel(&mut app, 400.0, egui::Modifiers::SHIFT, 1.0);
+    assert!(app.panned().abs() < 1e-9);
+    assert_eq!((app.s.settings.range(0), app.s.settings.range(1)), (before.range(0), before.range(1)));
     wheel(&mut app, 400.0, egui::Modifiers::COMMAND, 2.0);
     assert!((app.s.settings.hpos - before.hpos - 0.04).abs() < 1e-9, "{}", app.s.settings.hpos);
     assert_eq!(app.s.settings.timebase(), before.timebase());
