@@ -36,7 +36,7 @@ The items of BACKLOG.md can go between them; the user picks.
 - Run 87 (generator parts and the Signal generator card, G1 and G2) is merged into `main`,
   still to be tried by the user ([DONE.md](DONE.md), TESTPLAN.md).
 - Run 88 (G3: waveforms, the sound output through `cpal`) is done and merged; its "Your
-  tests" are in TESTPLAN.md. Next: run 89 (G4), to be discussed first.
+  tests" are in TESTPLAN.md. Run 89 (G4) is being built on `run-89` (discussed; below).
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
@@ -118,15 +118,18 @@ is nothing new to build there.
 | 92 (G7) | The generator and a sweep run over the existing remote-control layer, the way acquisition settings already go through `Core::send(Command)`; reverse-direction triggering (the scope's trigger fires the generator) | `src/scpi.rs`, `src/mcp.rs` |
 | 93 (G8) | Tracking-generator mode: sweep a source in step with the spectrum view instead of Bode's gain/phase view, so a device's response shows directly on the FFT/SA display; click a peak there to tune the generator to it; a fine sweep around one frequency (the generator's side of zoom FFT) | `sweep.rs` (reused state machine), `crates/core/src/spectrum.rs`, `src/app/spectrum_settings.rs` |
 
-**Added to run 89, to be discussed first** (user, 2026-12-17):
-- [ ] A drop-down list for where the generator is, probably with a search for the device.
-      Today **Where** is a box typed into (the serial port or address; only the sound
-      output has a list), on the Signal generator card and in the Bode window
-      (`source_rows` in `src/app/outputs.rs`). To discuss: which sources get it (serial
-      ports for the test generator and JDS6600, the LAN search for the Siglent SDG),
-      how the test generator is told from other serial devices, and when to search
-      (only on a press, since asking a port resets some boards). UI standard: one box
-      typed into with an arrow (`ui_kit::type_or_pick`)
+#### Run 89, as discussed with the user (2026-12-17), branch `run-89`
+All on the Signal generator card; new controls for the test generator (ESP32) and the sound
+output only (the Siglent SDG and JDS6600 have never met a device and do not show them).
+- [ ] **Where** is a box typed into with an arrow (`ui_kit::type_or_pick`): the serial ports
+      with their USB names, CP210x first; nothing is opened or sent. The Siglent SDG gets a
+      "Search the network" entry, run only when pressed
+- [ ] A **Mode** row: Steady, Modulated, Burst, Sequence; only that mode's rows show
+- [ ] Burst (cycles), gate and single edge
+- [ ] AM, FM, FSK, PSK, ASK
+- [ ] Sequences: steps of frequency, level and dwell (shape and offset as on the card), edited
+      in a floating window; timed by the program (any source, 0.1 s or more) or by the
+      generator (ESP32 and sound output)
 
 #### Waveforms, and the run that brings each
 
