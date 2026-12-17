@@ -2,6 +2,14 @@
 
 #include <cmath>
 
+// The sample loop has to keep up with the DMA.
+#pragma GCC optimize("O2")
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"
+#else
+#define IRAM_ATTR
+#endif
+
 namespace siggen {
 namespace {
 
@@ -16,26 +24,48 @@ bool within(const std::string& text, double low, double high, float& out) {
     return true;
 }
 
-// -1 to 1, from a repeatable sequence.
-float chance(uint32_t& x) {
+// The highest frequency of a wave: ten samples a period at 500,000 a second.
+constexpr double FASTEST_HZ = 50000;
+
+constexpr int SINE_BITS = 10;
+
+// A period of a sine, -32767 to 32767.
+const int16_t* sineTable() {
+    static int16_t table[1 << SINE_BITS];
+    static bool made = false;
+    if (!made) {
+        for (int i = 0; i < 1 << SINE_BITS; i++) {
+            table[i] = static_cast<int16_t>(std::lround(32767 * std::sin(TWO_PI_F * i / (1 << SINE_BITS))));
+        }
+        made = true;
+    }
+    return table;
+}
+
+// -32768 to 32767, from a repeatable sequence.
+inline int32_t chance(uint32_t& x) {
     x ^= x << 13;
     x ^= x >> 17;
     x ^= x << 5;
-    return static_cast<float>(x >> 8) / 8388608.0f - 1.0f;
+    return static_cast<int32_t>(x >> 16) - 32768;
 }
 
-void advance(float& phase, float by) {
-    phase += by;
-    phase -= std::floor(phase);
+// Parts of a period as a part of 2^64.
+uint64_t turns(double periods) {
+    periods -= std::floor(periods);
+    return periods >= 1 ? 0 : static_cast<uint64_t>(periods * 18446744073709551616.0);
 }
+
+// Volts as DAC codes in 1/65536.
+int32_t codes(float volts) { return static_cast<int32_t>(volts / FULL * 255 * 65536); }
 
 }  // namespace
 
 std::string parseWave(const Command& c, int& ch, Wave& wave) {
     const char* use =
-        "use: wave <1|2> <square|sine|flat> <hz> <vpp> [offset=1.65] [noise=0] [hum=0] [humhz=50] "
-        "[spike=0] [every=1s]";
-    const std::string unknown = c.unknownOption({"offset", "noise", "hum", "humhz", "spike", "every"});
+        "use: wave <1|2> <square|sine|flat|triangle|up|down> <hz> <vpp> [offset=1.65] [duty=50] [phase=0] "
+        "[noise=0] [pink=0] [hum=0] [humhz=50] [spike=0] [every=1s]";
+    const std::string unknown = c.unknownOption({"offset", "duty", "phase", "noise", "pink", "hum", "humhz", "spike", "every"});
     if (!unknown.empty()) return "unknown option " + unknown;
     if (c.args.size() != 4 || !parseChannel(c.args[0], ch)) return use;
     wave = Wave();
@@ -45,11 +75,17 @@ std::string parseWave(const Command& c, int& ch, Wave& wave) {
         wave.shape = Shape::Sine;
     } else if (c.args[1] == "flat") {
         wave.shape = Shape::Flat;
+    } else if (c.args[1] == "triangle") {
+        wave.shape = Shape::Triangle;
+    } else if (c.args[1] == "up") {
+        wave.shape = Shape::Up;
+    } else if (c.args[1] == "down") {
+        wave.shape = Shape::Down;
     } else {
         return use;
     }
     double hz = 0;
-    if (!parseFrequency(c.args[2], hz) || hz < 0.05 || hz > 5000) return "0.05 Hz to 5 kHz";
+    if (!parseFrequency(c.args[2], hz) || hz < 0.05 || hz > FASTEST_HZ) return "0.05 Hz to 50 kHz";
     wave.hz = static_cast<float>(hz);
     if (!within(c.args[3], 0, FULL, wave.vpp)) return "vpp from 0 to 3.3";
     for (const auto& o : c.options) {
@@ -57,7 +93,10 @@ std::string parseWave(const Command& c, int& ch, Wave& wave) {
         const std::string& value = o.second;
         bool fine = true;
         if (key == "offset") fine = within(value, 0, FULL, wave.offset);
+        if (key == "duty") fine = within(value, 0.1, 99.9, wave.duty);
+        if (key == "phase") fine = within(value, 0, 360, wave.phase);
         if (key == "noise") fine = within(value, 0, FULL, wave.noise);
+        if (key == "pink") fine = within(value, 0, FULL, wave.pink);
         if (key == "hum") fine = within(value, 0, FULL, wave.hum);
         if (key == "humhz") fine = within(value, 1, 1000, wave.humHz);
         if (key == "spike") fine = within(value, -FULL, FULL, wave.spike);
@@ -100,27 +139,88 @@ void rampWave(WaveState& state, float vpp, float seconds) {
     }
 }
 
-uint8_t nextSample(const Wave& wave, WaveState& state, float dt) {
-    if (state.vpp < state.target) state.vpp = std::fmin(state.vpp + state.rate * dt, state.target);
-    if (state.vpp > state.target) state.vpp = std::fmax(state.vpp - state.rate * dt, state.target);
-    advance(state.phase, wave.hz * dt);
-    float v = wave.offset;
-    if (wave.shape == Shape::Square) v += state.phase < 0.5f ? state.vpp / 2 : -state.vpp / 2;
-    if (wave.shape == Shape::Sine) v += state.vpp / 2 * std::sin(TWO_PI_F * state.phase);
-    if (wave.hum > 0) {
-        advance(state.humPhase, wave.humHz * dt);
-        v += wave.hum / 2 * std::sin(TWO_PI_F * state.humPhase);
-    }
-    if (wave.noise > 0) v += wave.noise * chance(state.random);
-    if (wave.spike != 0) {
-        state.sinceSpike += dt;
-        if (state.sinceSpike >= wave.spikeEvery) {
-            state.sinceSpike = 0;
-            v += wave.spike;
+void IRAM_ATTR fill(const Wave& wave, WaveState& state, float dt, uint8_t* out, size_t count, size_t stride) {
+    const float block = dt * count;
+    if (state.vpp < state.target) state.vpp = std::fmin(state.vpp + state.rate * block, state.target);
+    if (state.vpp > state.target) state.vpp = std::fmax(state.vpp - state.rate * block, state.target);
+
+    const int16_t* sine = sineTable();
+    const uint64_t step = turns(static_cast<double>(wave.hz) * dt);
+    const uint64_t humStep = turns(static_cast<double>(wave.humHz) * dt);
+    const uint32_t ahead = static_cast<uint32_t>(turns(wave.phase / 360.0) >> 32);
+    const uint32_t high = static_cast<uint32_t>(turns(wave.duty / 100.0) >> 32);
+    const int32_t offset = codes(wave.offset);
+    const int32_t half = codes(state.vpp) / 2;
+    const int32_t hum = codes(wave.hum) / 2;
+    const int32_t noise = codes(wave.noise);
+    const int32_t pink = codes(wave.pink);
+    const int32_t spike = codes(wave.spike);
+    const uint32_t every = static_cast<uint32_t>(wave.spikeEvery / dt + 0.5f);
+    const uint32_t lasts = static_cast<uint32_t>(SPIKE_SECONDS / dt + 0.5f);
+
+    // A copy the compiler can keep in registers: `out` could be anything, the state
+    // included, as far as it knows.
+    WaveState L = state;
+    for (size_t i = 0; i < count; i++) {
+        L.phase += step;
+        const uint32_t at = static_cast<uint32_t>(L.phase >> 32) + ahead;
+        // -32768 to 32767 across the size.
+        int32_t level = 0;
+        switch (wave.shape) {
+            case Shape::Square: level = at < high ? 32767 : -32767; break;
+            case Shape::Sine: level = sine[at >> (32 - SINE_BITS)]; break;
+            case Shape::Triangle: {
+                // Rising through the middle at 0, as the sine does.
+                const uint32_t q = (at + 0x40000000u) >> 15;
+                level = static_cast<int32_t>(q < 65536 ? q : 131071 - q) - 32768;
+                break;
+            }
+            case Shape::Up: level = static_cast<int32_t>(at >> 16) - 32768; break;
+            case Shape::Down: level = 32767 - static_cast<int32_t>(at >> 16); break;
+            case Shape::Flat: break;
         }
+        int32_t v = offset + static_cast<int32_t>((static_cast<int64_t>(half) * level) >> 15);
+        if (hum > 0) {
+            L.humPhase += humStep;
+            v += static_cast<int32_t>((static_cast<int64_t>(hum) * sine[L.humPhase >> (64 - SINE_BITS)]) >> 15);
+        }
+        if (noise > 0) v += static_cast<int32_t>((static_cast<int64_t>(noise) * chance(L.random)) >> 15);
+        if (pink > 0) {
+            // One row changes each sample: the first every other one, the next every
+            // fourth, and so on.
+            const uint32_t n = ++L.count;
+            int r = 0;
+            while (r < WaveState::ROWS - 1 && !((n >> r) & 1)) r++;
+            // One random number: its upper half for the row, its lower for the rest.
+            const int32_t fresh = chance(L.random);
+            const int32_t top = static_cast<int16_t>(L.random);
+            L.rows += fresh - L.row[r];
+            L.row[r] = fresh;
+            const int32_t sum = (L.rows + top) / (WaveState::ROWS + 1);
+            // Three times the average of the rows fills the range asked for.
+            const int32_t loud = sum * 3 > 32767 ? 32767 : sum * 3 < -32768 ? -32768 : sum * 3;
+            v += static_cast<int32_t>((static_cast<int64_t>(pink) * loud) >> 15);
+        }
+        if (spike != 0) {
+            if (++L.sinceSpike >= every) {
+                L.sinceSpike = 0;
+                L.spikeLeft = lasts < 1 ? 1 : lasts;
+            }
+            if (L.spikeLeft > 0) {
+                L.spikeLeft--;
+                v += spike;
+            }
+        }
+        const int32_t code = (v + 32768) >> 16;
+        out[i * stride] = static_cast<uint8_t>(code < 0 ? 0 : code > 255 ? 255 : code);
     }
-    v = v < 0 ? 0 : v > FULL ? FULL : v;
-    return static_cast<uint8_t>(std::lround(v / FULL * 255));
+    state = L;
+}
+
+uint8_t nextSample(const Wave& wave, WaveState& state, float dt) {
+    uint8_t code = 0;
+    fill(wave, state, dt, &code, 1);
+    return code;
 }
 
 }  // namespace siggen

@@ -21,6 +21,22 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 88 (2026-12-17): waveforms and the sound output (branch `run-88`)
+On the bench: the whole `--bench` (178 of 179 with the new generator firmware and the old
+program; "generator card", the one that failed, passes with the new program, as do the
+six Bode cases), the firmware's waves and `a_bode_sweep_of_the_window`. Nothing was
+measured on the sound output.
+- [ ] Wire the Scarlett's outputs to CH1 (left) and CH2 (right), ground to ground; with
+      the speakers unplugged, the card with Sound output: sine and square at 1 kHz, the
+      level against what the scope reads at 100 %, the highest frequency at 192 kHz, and
+      whether "The hardware runs at …" is right
+- [ ] The card by hand: every shape, Offset, Duty, Width, Phase with "Same on CH2",
+      Added, Glide, DC and Floating, while the output is on
+- [ ] Bode sweep by the sound output, square and sine
+- [ ] Windows and macOS: the sound output's list and rates (only type-checked)
+- [ ] FreeBSD: build with `alsa-lib`, and whether the default output plays
+- [ ] The release build in CI with the ALSA headers (`gh workflow run release --ref main`)
+
 ### Run 87 (2026-12-17): the Signal generator card (branch `run-87`)
 Automated tests, pictures on the demo signal and the card's lines sent to the test
 generator. Nothing was captured: your OWNO Scope window held the scope. With it closed:

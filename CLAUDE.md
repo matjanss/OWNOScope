@@ -139,8 +139,10 @@ window and the other front ends). Paths below are given in full.
   docs/development.md, "SCPI instruments"). The older client `scpi.rs`, with quirks and
   recovery built in, went in run 84
 - `generators.rs`, `generators/`: the test generator (`siggen.rs`, serial; the app
-  names it `crate::generator`), Siglent SDG (SCPI), JDS6600 (serial), behind `Source`
-  (only the test generator tried on hardware)
+  names it `crate::generator`), Siglent SDG (SCPI), JDS6600 (serial), behind `Source`,
+  which takes a `Signal` (only the test generator tried on hardware). Its DAC waves go
+  out by DMA (run 88): the chip converts twice as fast as told, and one stream takes
+  both DACs (a cosine beside it would repeat the wave)
 
 ### Core (`crates/core/src/`)
 The app names each of its modules at its own root (`use ownoscope_core::{…}` in

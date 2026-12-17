@@ -31,10 +31,11 @@ case $platform in
         strip "$stage/usr/local/bin/ownoscope"
         (cd "$stage/usr/local" && find . -type f | sed 's|^\./||' | sort) > dist/plist
         # The window's libraries are loaded while it runs, so that pkg cannot find
-        # them. libusb is part of FreeBSD. dejavu: with fontconfig but no font at all,
+        # them. libusb is part of FreeBSD. ALSA, for the sound output, reaches the sound
+        # system through alsa-plugins. dejavu: with fontconfig but no font at all,
         # the window's font thread panics.
         deps="libX11 libXcursor libXi libxcb libxkbcommon wayland libglvnd mesa-libs
-            mesa-dri fontconfig dejavu"
+            mesa-dri fontconfig dejavu alsa-lib alsa-plugins"
         {
             cat <<MANIFEST
 name: ownoscope

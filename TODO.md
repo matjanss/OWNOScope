@@ -35,31 +35,14 @@ The items of BACKLOG.md can go between them; the user picks.
 - 0.6.8 released as the latest release, not a pre-release (user, 2026-12-16).
 - Run 87 (generator parts and the Signal generator card, G1 and G2) is merged into `main`,
   still to be tried by the user ([DONE.md](DONE.md), TESTPLAN.md).
-- Next: run 88 (below).
+- Run 88 (G3: waveforms, the sound output through `cpal`) is done and merged; its "Your
+  tests" are in TESTPLAN.md. Next: run 89 (G4), to be discussed first.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
 
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
-
-## Run 88 (G3) — waveforms, after what run 87 left over
-The first four items were asked for by the user (2026-12-17). G3 itself (the row and the
-waveform table under "Signal generator and test-signal applications") is still to be
-discussed before it starts.
-
-- [ ] Call the source "Test generator (ESP32)": the user looked for the ESP32 in the list
-      (German and French texts, the manual's mentions of the name)
-- [ ] Square wave on the sound output (G2's row in the table says "to add"; run 87 left it
-      out): `Sound` makes only sines and `Kind::sine_only` says so. The Bode sweep will then
-      offer it too. Its edges ring and its flat tops sag: say so in the manual
-- [ ] Sound output: pick the device from a list (user, 2026-12-17: has a Focusrite Scarlett
-      2i2 USB, 192 kHz). Today it is a typed ALSA name in the card's ⋯ menu, Linux only:
-      elsewhere the system's player takes no device. Still one box that can be typed into
-- [ ] Sound output: the sample rate, up to what the device takes (fixed at 48,000 in
-      `stimulus.rs`, the range at 20 kHz). `plughw` and PipeWire resample silently, so say
-      which rate really reaches the device; try it on the Scarlett and measure on the scope
-- [ ] G3: DMA output in `tools/siggen`, then the standard waveforms and output settings
 
 ## Windows crash in Intel's Vulkan driver (`igvk64.dll`) — bug hunting run (reported 2026-12-11)
 Two users report OWNOScope not starting on Windows: an access violation (`0xc0000005`) inside
@@ -129,7 +112,6 @@ is nothing new to build there.
 
 | Run | Adds | Builds on / touches |
 | --- | --- | --- |
-| 88 (G3) | First, DMA-driven DAC output in `tools/siggen` (I2S), its usable rate measured on the scope. Then standard waveforms and output settings (table below): `Source` learns a waveform with its parameters, and each source says which it has | `generators.rs`, `generators/`, `stimulus.rs`, the window |
 | 89 (G4) | Sequences and modulation: list/step mode (frequency, level and dwell per point, no sweep math), AM, FM, FSK, PSK, ASK, burst/gate and single edge | the backend and the window |
 | 90 (G5) | Arbitrary waveforms and digital patterns: WAV or an OWNO Scope capture played back, the test generator's protocol patterns in the window and on the sound output, its standalone replay | the backend, `tools/siggen`, the window |
 | 91 (G6) | Self-calibration of each source against the open scope: measure actual frequency with the frequency counter and store a correction (replaces the hand-measured `EXACT`/`COARSE` constants with a per-unit, per-session measurement), a one-point or swept amplitude check, and — needed before A2 — a measured playback-to-capture latency for the sound output. Flag a calibration as stale after some time or a reconnect. A trust order when more than one source is connected: an external generator outranks the sound output and the ESP32 | `sweep.rs`, `stimulus.rs`, `calibration.rs` (pattern already used for the scope's own zero/gain calibration) |
@@ -138,9 +120,8 @@ is nothing new to build there.
 
 #### Waveforms, and the run that brings each
 
-ESP32 is `tools/siggen`. Its firmware already does what is marked "has it"; the program
-does not drive it yet. The SDG and JDS6600 columns are from their makers' documents, to be
-checked when built (neither has been tried on hardware).
+Run 88 built the rows marked 88: what each source has now is in
+docs/features/generator.md; the table is kept for the later runs.
 
 | Waveform | Run | ESP32 | Siglent SDG | JDS6600 | Sound output |
 | --- | --- | --- | --- | --- | --- |
@@ -165,22 +146,13 @@ checked when built (neither has been tried on hardware).
 | Exponential sine sweep | 95 (A2) | no | no | no | to add |
 | Multitone / IMD pairs, noise of a chosen crest factor | 96 (A3) | to add (`wave`) | through arbitrary | through arbitrary | to add |
 
-**Sound output** (user, 2026-12-17: everything it can possibly do). It gets every row
+**Sound output** (user, 2026-12-17: everything it can possibly do; built in run 88). It gets every row
 but DC (it is AC-coupled) and a floating output (it cannot let go of the line). It swings
 around 0 V by a volt or so and passes about 20 Hz to 20 kHz at 48,000 samples a second, so
 digital patterns are for testing the decoders, not for talking to a device: the idle
 level drifts back to 0 V (threshold below 0 V), a real receiver needs a comparator, and some
 outputs invert. Two channels: I2C, SPI (clock and data, no chip select) and quadrature fit;
 UART at 9600 baud is 5 samples a bit, about the top. None of this is tried.
-
-The ESP32's waves through its DAC (`wave`) go from 0.05 Hz to 5 kHz between 0 and 3.3 V. The
-limit is our firmware's: one sample every 50 µs (20,000 a second), so 4 samples a period at
-5 kHz. G3 changes that to DMA; about 1 MS/s is expected from what is known of the chip, not
-measured (8 bits and the DAC's own settling remain). G5 and A3 need it too.
-
-**Output settings (G3):** DC offset, output impedance (50 Ω / high-Z), and protection:
-a DC-blocking choice and short-circuit/overcurrent shutdown (the shutdown needs hardware
-that can sense it). They matter once A1's jig drives a speaker.
 
 ### A — Audio/acoustic test applications (A2 and A3 need G6)
 
@@ -202,6 +174,6 @@ jig) and audio measurements (A2, A3).
 | 99 (E3) | Needs G5. A PRBS7/15/23 command in `tools/siggen` (today's patterns are protocol frames, not a pseudo-random bit sequence), used with the jitter and eye-diagram windows: a known, repeatable digital stimulus makes an eye diagram mean something | `tools/siggen/lib/siggen`, `src/player.cpp` (`pio test -e native` and `--bench` need new cases); `crates/core/src/eye.rs`, `jitter.rs` |
 
 ### Logical order
-G3 → G4 → G5 → G6, then G7, G8, A and E independently of each other (A2 before
-A3). A1 and E2 need no more than G3. Not sequenced further than that; the user picks what moves into a real, numbered run, same as
+G4 → G5 → G6, then G7, G8, A and E independently of each other (A2 before
+A3). A1 and E2 need no more than G3, which is done. Not sequenced further than that; the user picks what moves into a real, numbered run, same as
 everything in BACKLOG.md.

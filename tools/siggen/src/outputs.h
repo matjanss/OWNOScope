@@ -30,7 +30,5 @@ std::string wave(int ch, const siggen::Wave& w);
 std::string ramp(int ch, float vpp, float seconds);
 // Let go of the pin altogether: neither driven nor pulled.
 std::string floating(int ch);
-// For the wave task only.
-void dacWrite(int ch, uint8_t code);
 
 }  // namespace outputs

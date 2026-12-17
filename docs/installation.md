@@ -132,7 +132,7 @@ only for programs installed this way):
 When built from source, the same is
 `packaging/linux/install-desktop-entry.sh target/release/ownoscope`.
 
-The sound input and output use `arecord` and `aplay` (package `alsa-utils`).
+The sound input uses `arecord` (package `alsa-utils`).
 
 The ARM packages **have not been tried on a Raspberry Pi** yet.
 
@@ -161,7 +161,7 @@ With either:
 - A desktop normally has what the window needs: the X11 or Wayland libraries,
   `libxkbcommon` and Mesa.
 - File dialogs go through `xdg-desktop-portal`.
-- Install `sox` for the sound input, the sound output and, without a sound theme, beeps.
+- Install `sox` for the sound input and, without a sound theme, beeps.
 - The screen is kept on under GNOME, and on other X11 desktops with `xset`; not under
   other Wayland desktops.
 
@@ -372,7 +372,9 @@ Install Rust with [rustup](https://rustup.rs), then in the source folder:
     cargo build --release
     ./target/release/ownoscope
 
-- On FreeBSD, `pkg install rust pkgconf` brings all that building needs. Rust 1.95 or
+- On Linux, the sound output needs ALSA's headers: `libasound2-dev` (Debian, Ubuntu),
+  `alsa-lib-devel` (Fedora).
+- On FreeBSD, `pkg install rust pkgconf alsa-lib` brings all that building needs. Rust 1.95 or
   newer is needed (tried with 1.98 on FreeBSD 15.1).
 - On Linux, `cargo build --release --features libusb` uses the system's libusb
   (`libusb-1.0-0-dev`) in place of the built-in USB code. It is there for testing; the

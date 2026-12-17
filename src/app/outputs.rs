@@ -7,8 +7,8 @@ use std::thread::JoinHandle;
 
 use super::bode_window::parse_frequency;
 use super::*;
-use crate::lang::tr;
-use crate::stimulus::{self, Kind};
+use crate::lang::{fill, tr};
+use crate::stimulus::{self, Kind, Signal};
 
 /// Who drives a source.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -22,6 +22,8 @@ pub(super) enum User {
 pub(super) struct Device {
     pub kind: Kind,
     pub port: String,
+    /// The sound output's samples a second.
+    pub rate: u32,
 }
 
 impl Device {
@@ -35,7 +37,7 @@ impl Device {
 /// What a source is asked to do.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Command {
-    Set { hz: f64, sine: bool, level: f64 },
+    Set(Signal),
     Off,
 }
 
@@ -72,21 +74,21 @@ impl Outputs {
         self.closing = rest;
         let (commands, inbox) = mpsc::channel::<Command>();
         let (reply, answers) = mpsc::channel();
-        let Device { kind, port } = device.clone();
+        let Device { kind, port, rate } = device.clone();
         let thread = std::thread::spawn(move || {
             for (_, t) in before {
                 let _ = t.join();
             }
-            let mut open = stimulus::open(kind, &port, both);
+            let mut open = stimulus::open(kind, &port, both, rate);
             // Ends when the link is dropped.
             while let Ok(mut command) = inbox.recv() {
                 // Only the last of a run of settings matters.
-                while matches!(command, Command::Set { .. }) {
+                while matches!(command, Command::Set(_)) {
                     let Ok(next) = inbox.try_recv() else { break };
                     command = next;
                 }
                 let answer = match (&mut open, command) {
-                    (Ok(g), Command::Set { hz, sine, level }) => g.set(hz, sine, level),
+                    (Ok(g), Command::Set(signal)) => g.set(&signal),
                     (Ok(g), Command::Off) => g.off().map(|()| 0.0),
                     (Err(e), _) => Err(e.clone()),
                 };
@@ -134,7 +136,14 @@ impl Outputs {
 
 /// Which source, and where it is. True when another kind was chosen: its level has
 /// another unit, and its port is emptied.
-pub(super) fn source_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, kind: &mut Kind, port: &mut String) -> bool {
+pub(super) fn source_rows(
+    ui: &mut Ui,
+    pal: &theme::Palette,
+    column: f32,
+    kind: &mut Kind,
+    port: &mut String,
+    rate: &mut u32,
+) -> bool {
     let mut changed = false;
     ui_kit::line(ui, pal, column, tr("Generator"), |ui| {
         let mut chosen = *kind;
@@ -147,13 +156,88 @@ pub(super) fn source_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, kind: 
         }
     });
     let (hint, help) = kind.port_help();
-    let place = if *kind == Kind::Sound { tr("Device") } else { tr("Where") };
-    ui_kit::line(ui, pal, column, place, |ui| {
-        let width = (ui.available_width() - 8.0).min(170.0);
-        let edit = egui::TextEdit::singleline(port).desired_width(width).hint_text(tr(hint));
-        ui.add(edit).on_hover_text(tr(help));
-    });
+    if *kind == Kind::Sound {
+        sound_rows(ui, pal, column, port, rate);
+    } else {
+        ui_kit::line(ui, pal, column, tr("Where"), |ui| {
+            let width = (ui.available_width() - 8.0).min(170.0);
+            let edit = egui::TextEdit::singleline(port).desired_width(width).hint_text(tr(hint));
+            ui.add(edit).on_hover_text(tr(help));
+        });
+    }
     changed
+}
+
+/// What was asked of the sound system, kept for a few seconds: asking takes a moment.
+fn recall<T: Clone + Send + Sync + 'static>(ui: &Ui, what: &str, ask: impl FnOnce() -> T) -> T {
+    let id = egui::Id::unique(("sound", what));
+    let now = ui.input(|i| i.time);
+    if let Some((then, value)) = ui.data(|d| d.get_temp::<(f64, T)>(id))
+        && now - then < 5.0
+    {
+        return value;
+    }
+    let value = ask();
+    ui.data_mut(|d| d.insert_temp(id, (now, value.clone())));
+    value
+}
+
+fn khz(rate: u32) -> String {
+    format!("{} kHz", f64::from(rate) / 1000.0)
+}
+
+/// The sound output's device and sample rate.
+fn sound_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, port: &mut String, rate: &mut u32) {
+    let (hint, help) = Kind::Sound.port_help();
+    ui_kit::line(ui, pal, column, tr("Device"), |ui| {
+        let width = (ui.available_width() - 8.0).min(170.0);
+        let shown = if port.is_empty() { tr(hint).to_string() } else { port.clone() };
+        let (mut typed, mut picked) = (None, None);
+        ui_kit::type_or_pick(
+            ui,
+            "sound output",
+            width,
+            &shown,
+            |text| typed = Some(text.trim().to_string()),
+            |ui| {
+                if ui.selectable_label(port.is_empty(), tr(hint)).clicked() {
+                    picked = Some(String::new());
+                }
+                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                    for output in recall(ui, "outputs", stimulus::sound_outputs) {
+                        let row = ui.selectable_label(output.key == *port, &output.key);
+                        if row.on_hover_text(&output.name).clicked() {
+                            picked = Some(output.key.clone());
+                        }
+                    }
+                });
+            },
+        )
+        .on_hover_text(tr(help));
+        // The hint left in the box is not a name.
+        if let Some(name) = picked.or(typed.filter(|t| t != tr(hint))) {
+            *port = name;
+        }
+    });
+    ui_kit::line(ui, pal, column, tr("Sample rate"), |ui| {
+        let mut rates = recall(ui, port, || stimulus::sound_rates(port));
+        // A device in use cannot be asked: offer all, and playing says if one will not do.
+        if rates.is_empty() {
+            rates = stimulus::SOUND_RATES.to_vec();
+        }
+        if !rates.contains(rate) {
+            rates.push(*rate);
+        }
+        let width = ui.available_width().min(170.0);
+        ui_kit::pick(ui, "sound rate", width, rate, &rates, |r| khz(*r))
+            .on_hover_text(tr("Samples a second, of those the device says it takes"));
+    });
+}
+
+/// The rate the sound hardware really runs at, where that is not the one chosen.
+pub(super) fn resampled_note(port: &str, rate: u32) -> Option<String> {
+    let real = stimulus::hardware_rate(port).filter(|&r| r != rate)?;
+    Some(fill(tr("The hardware runs at {}: the system resamples"), &[&khz(real)]))
 }
 
 pub(super) fn level_field(value: &mut f64, kind: Kind) -> egui::DragValue<'_> {
@@ -177,7 +261,7 @@ mod tests {
 
     #[test]
     fn a_device_has_one_user_and_is_let_go_with_its_link() {
-        let at = |kind, port: &str| Device { kind, port: port.into() };
+        let at = |kind, port: &str| Device { kind, port: port.into(), rate: 48_000 };
         let one = at(Kind::TestGenerator, "/nonexistent/one");
         assert!(one.same(&at(Kind::TestGenerator, "")));
         assert!(!one.same(&at(Kind::TestGenerator, "/nonexistent/two")));

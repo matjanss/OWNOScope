@@ -39,6 +39,7 @@ use crate::settings::{
 use crate::softtrig::{self, Condition, Decoding, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrogram::{self, Waterfall};
 use crate::spectrum::{self, ChannelSetup, Hold, TraceMode, Window};
+use crate::stimulus::{Shape, Signal as Generated};
 use crate::sweep;
 use crate::timeline_search;
 use serde_json::{Value, json};
@@ -128,22 +129,32 @@ fn dc_levels(rig: &mut Rig) -> Check {
 /// The signal generator card's commands, read back on both channels.
 fn generator_card(rig: &mut Rig) -> Check {
     let mut seen = Vec::new();
-    // A square on both, the reference tone A440 and a sine.
-    for (hz, sine) in [(1000.0, false), (440.0, false), (1000.0, true)] {
+    // A square on both from the pins, the reference tone A440, and shapes of the DAC.
+    let shapes = [
+        (Shape::Square, 1000.0, 3.3),
+        (Shape::Square, 440.0, 3.3),
+        (Shape::Sine, 1000.0, 2.0),
+        (Shape::Triangle, 2000.0, 2.0),
+        (Shape::RampUp, 500.0, 2.0),
+        (Shape::Pulse, 1000.0, 1.0),
+        (Shape::Sine, 20e3, 2.0),
+    ];
+    for (shape, hz, level) in shapes {
         rig.signal(&["off"])?;
-        let lines = lines(hz, sine, 3.3, true);
+        let signal = Generated { shape, hz, level, offset: 1.65, ..Generated::default() };
+        let lines = lines(&signal, true);
         let out = field(&rig.signal(&lines.iter().map(String::as_str).collect::<Vec<_>>())?, "hz")?;
         let mut s = base(1.0 / hz);
         s.trigger.mode = TrigMode::Auto;
         let all = analyses(&rig.capture(s, CAPTURES)?);
         for c in 0..2 {
-            let what = format!("CH{} {hz} Hz{}", c + 1, if sine { " sine" } else { "" });
+            let what = format!("CH{} {} {hz} Hz", c + 1, shape.label());
             let got = reading(&all, c, "frequency", |m| m.freq)?;
-            // The DAC's sine knows its frequency only roughly.
-            near(&format!("{what} frequency"), got, out, out * if sine { 0.05 } else { 0.002 })?;
+            near(&format!("{what} frequency"), got, out, out * 0.002)?;
             let vpp = reading(&all, c, "Vpp", |m| Some(m.vpp))?;
-            near(&format!("{what} Vpp"), vpp, HIGH, 0.7)?;
-            seen.push(format!("{what} {got:.1} Hz {vpp:.2} V"));
+            // The pins overshoot; the DAC's sizes are good to a few percent.
+            near(&format!("{what} Vpp"), vpp, level, if level > 3.0 { 0.7 } else { 0.25 })?;
+            seen.push(format!("{what} {vpp:.2} V"));
         }
     }
     Ok(seen.join(", "))

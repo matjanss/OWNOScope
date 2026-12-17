@@ -1,5 +1,6 @@
 use super::*;
 use crate::settings::{Acquire, Filter};
+use crate::stimulus::{Shape, Signal};
 
 /// Draw the window without a display until captures have been processed.
 fn draw(setup: Saved, size: [f32; 2]) -> OscApp {
@@ -1857,7 +1858,8 @@ fn nothing_widens_the_inspector() {
     draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
     // The generator card open, with what widens it most.
     app.s.panel.generator_open = true;
-    (app.s.generator.sine, app.s.generator.hz) = (true, 99_999.9);
+    app.s.generator.signal = Signal { shape: Shape::Pulse, hz: 99_999.9, spike: 1.0, ..app.s.generator.signal };
+    app.s.generator.both = true;
     app.save_preset("A signal with a rather long name, as names go".into());
     app.generator.got = Some(1.0);
     app.generator.note = "Switched off: ".to_string() + &"x".repeat(80);
@@ -3564,10 +3566,10 @@ fn a_preset_keeps_the_signal_under_its_name() {
     s.settings.source = SourcePref::Demo;
     let mut app = OscApp::build(&egui::Context::default(), s, None);
     app.save_preset("one".into());
-    app.s.generator.hz = 440.0;
+    app.s.generator.signal.hz = 440.0;
     app.save_preset("two".into());
     app.save_preset("one".into());
-    let kept: Vec<_> = app.s.generator_presets.iter().map(|p| (p.name.as_str(), p.hz)).collect();
+    let kept: Vec<_> = app.s.generator_presets.iter().map(|p| (p.name.as_str(), p.signal.hz)).collect();
     assert_eq!(kept, [("one", 440.0), ("two", 440.0)]);
     let text = serde_json::to_string(&app.s).unwrap();
     let back: Saved = serde_json::from_str(&text).unwrap();

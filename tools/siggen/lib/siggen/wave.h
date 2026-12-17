@@ -2,6 +2,7 @@
 // spikes and a hum on top, and a size that can be stepped or ramped while they run.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -9,7 +10,7 @@
 
 namespace siggen {
 
-enum class Shape { Square, Sine, Flat };
+enum class Shape { Square, Sine, Flat, Triangle, Up, Down };
 
 struct Wave {
     Shape shape = Shape::Flat;
@@ -17,8 +18,13 @@ struct Wave {
     // Volts from the lowest to the highest point, and the middle.
     float vpp = 0;
     float offset = 1.65f;
-    // Noise from -noise to +noise volts.
+    // The part of a period a square spends high, in percent.
+    float duty = 50;
+    // Degrees ahead of the other channel, where both have the same frequency.
+    float phase = 0;
+    // Noise from -noise to +noise volts, and the same with most of it low (pink).
     float noise = 0;
+    float pink = 0;
     // A sine on top, volts from its lowest to its highest point.
     float hum = 0;
     float humHz = 50;
@@ -27,20 +33,29 @@ struct Wave {
     float spikeEvery = 1;
 };
 
-// Where a running wave is.
+// Where a running wave is. Phases are in parts of 2^64 of a period.
 struct WaveState {
-    // Parts of a period gone by.
-    float phase = 0;
-    float humPhase = 0;
-    float sinceSpike = 0;
+    uint64_t phase = 0;
+    uint64_t humPhase = 0;
+    // Samples since the last spike, and of the spike still to come.
+    uint32_t sinceSpike = 0;
+    uint32_t spikeLeft = 0;
     // The size now, where it is going and how fast (volts a second).
     float vpp = 0;
     float target = 0;
     float rate = 0;
     uint32_t random = 0x9E3779B9u;
+    // Pink noise: rows of white noise, each changed half as often as the one before.
+    static constexpr int ROWS = 12;
+    int32_t row[ROWS] = {};
+    int32_t rows = 0;
+    uint32_t count = 0;
 };
 
-// Read "wave <ch> <square|sine|flat> <hz> <vpp> [...]". Returns why it was refused, or "".
+// How long a spike lasts.
+constexpr float SPIKE_SECONDS = 50e-6f;
+
+// Read "wave <ch> <square|sine|flat|triangle|up|down> <hz> <vpp> [...]". Returns why it was refused, or "".
 std::string parseWave(const Command& c, int& ch, Wave& wave);
 // Read "ramp <ch> <vpp> [time=0ms]".
 std::string parseRamp(const Command& c, int& ch, float& vpp, float& seconds);
@@ -48,7 +63,10 @@ std::string parseRamp(const Command& c, int& ch, float& vpp, float& seconds);
 WaveState startWave(const Wave& wave);
 // Change the size to `vpp` over `seconds`; 0 at once.
 void rampWave(WaveState& state, float vpp, float seconds);
-// The DAC code (0 to 255 for 0 to 3.3 V) of the next sample, `dt` seconds after the last.
+// The next `count` DAC codes (0 to 255 for 0 to 3.3 V), `dt` seconds apart, written to
+// every `stride`th byte of `out`. A ramping size moves once for the whole block.
+void fill(const Wave& wave, WaveState& state, float dt, uint8_t* out, size_t count, size_t stride = 1);
+// One sample of it.
 uint8_t nextSample(const Wave& wave, WaveState& state, float dt);
 
 }  // namespace siggen
