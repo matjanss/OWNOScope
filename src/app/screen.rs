@@ -97,6 +97,7 @@ impl OscApp {
             self.drag_pane = k;
             if resp.drag_started_by(egui::PointerButton::Secondary) {
                 self.drag = Some(Drag::Pan);
+                self.end_push();
             } else {
                 self.drag = pick(self, k, p);
             }
@@ -113,7 +114,7 @@ impl OscApp {
         if self.drag == Some(Drag::Pan) && resp.dragged() {
             // The signal follows the pointer.
             let each_point = (t_right - tl) / panes[self.drag_pane.min(panes.len() - 1)].plot.width() as f64;
-            self.pan_by(-resp.drag_delta().x as f64 * each_point);
+            self.move_by(-resp.drag_delta().x as f64 * each_point);
         }
         // The pane the drag began in.
         let held = &panes[self.drag_pane.min(panes.len() - 1)];
@@ -197,7 +198,8 @@ impl OscApp {
         }
         if resp.double_clicked() && ptr.is_some_and(|p| plot.contains(p)) {
             // A moved view goes back first.
-            if self.panned() != 0.0 {
+            if self.put_back() {
+            } else if self.panned() != 0.0 {
                 self.pan_back();
             } else {
                 self.zoom_out();
@@ -254,7 +256,7 @@ impl OscApp {
                 // A division a notch; turned towards the user, later in the capture.
                 Wheel::Pan => {
                     let division = st.tdiv();
-                    self.pan_by(-way as f64 * division);
+                    self.move_by(-way as f64 * division);
                 }
                 Wheel::Position => {
                     // In hundredths of the width, as the trigger position is set.

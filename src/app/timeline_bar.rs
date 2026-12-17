@@ -43,6 +43,23 @@ pub(super) struct Scroll {
     /// Seconds the strip shows after zooming in on a stretch of it, instead of one of
     /// the spans to pick.
     zoom: Option<f64>,
+    /// The time on the clock of the trigger point of what is on screen; for a stretch,
+    /// of the screen's t = 0, which moves no more once it is there.
+    pub(super) zero: f64,
+}
+
+/// What is looked at, to come back to.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Looked {
+    at: f64,
+    capture: Option<u64>,
+    zero: f64,
+}
+
+impl Scroll {
+    pub(super) fn looked(&self) -> Looked {
+        Looked { at: self.at, capture: self.capture, zero: self.zero }
+    }
 }
 
 /// What was done on the strip.
@@ -89,6 +106,15 @@ impl Default for State {
     }
 }
 
+impl State {
+    /// What is on screen is no longer enough for the view: it is cut from the recording.
+    pub(super) fn cut_stretch(&mut self) {
+        if let Some(scroll) = &mut self.scroll {
+            (scroll.capture, scroll.made_for) = (None, None);
+        }
+    }
+}
+
 impl OscApp {
     /// Look at the signal around time `at`. The scope goes on.
     pub(super) fn scroll_to(&mut self, at: f64) {
@@ -120,26 +146,60 @@ impl OscApp {
     }
 
     pub(super) fn look_at(&mut self, at: f64, capture: Option<u64>) {
-        let Some((oldest, newest)) = self.core().timeline().read().span() else { return };
-        if self.past.scroll.is_none() {
-            self.cancel_auto_set();
-            self.past.history.clear();
-            let live = match self.opened {
-                Some(_) => self.frame.clone(),
-                None => self.core().latest().or_else(|| self.frame.clone()),
-            };
-            let ran = self.st().running;
-            self.past.scroll = Some(Scroll { at, end: newest, live, ran, made_for: None, capture: None, zoom: None });
+        let Some((_, newest)) = self.core().timeline().read().span() else { return };
+        // Chosen: nothing to go back to, and a stretch starts where it is put.
+        self.forget_origin();
+        if capture.is_none() {
+            self.pan.by = 0.0;
         }
-        let span = self.strip_span(newest - oldest);
+        self.start_looking(at, newest);
+        let middle = (self.st().t_left() + self.st().t_right()) / 2.0;
         let Some(scroll) = &mut self.past.scroll else { return };
-        (scroll.at, scroll.capture) = (at, capture);
+        (scroll.at, scroll.capture, scroll.zero) = (at, capture, at - middle);
         scroll.made_for = None;
-        // The strip moves along when the place leaves it.
-        if at > scroll.end || at < scroll.end - span {
-            scroll.end = (at + span / 2.0).min(newest);
-        }
         self.show_scrolled();
+    }
+
+    /// Stop following the live signal, the screen as it is.
+    fn start_looking(&mut self, at: f64, newest: f64) {
+        if self.past.scroll.is_some() {
+            return;
+        }
+        self.cancel_auto_set();
+        self.past.history.clear();
+        let live = match self.opened {
+            Some(_) => self.frame.clone(),
+            None => self.core().latest().or_else(|| self.frame.clone()),
+        };
+        let ran = self.st().running;
+        let scroll = Scroll { at, end: newest, live, ran, made_for: None, capture: None, zoom: None, zero: at };
+        self.past.scroll = Some(scroll);
+    }
+
+    /// Look back at the capture on screen, whose trigger point was at `zero`: it stays
+    /// where it is, to be moved from there.
+    pub(super) fn hold(&mut self, zero: f64) {
+        if self.past.scroll.is_some() {
+            return;
+        }
+        let Some(f) = self.frame.clone() else { return };
+        let Some((_, newest)) = self.core().timeline().read().span() else { return };
+        let len = f.ch.iter().flatten().map(Vec::len).max().unwrap_or(0);
+        let at = zero + f.t0 + len as f64 * f.dt / 2.0;
+        let marked = self.core().timeline().read().position(f.seq).is_some();
+        self.start_looking(at, newest);
+        let settings = *self.st();
+        if let Some(scroll) = &mut self.past.scroll {
+            (scroll.zero, scroll.capture) = (zero, marked.then_some(f.seq));
+            scroll.made_for = marked.then_some((at, settings));
+        }
+    }
+
+    /// Look back again at what was looked at before.
+    pub(super) fn look_back_at(&mut self, looked: Looked) {
+        let Some(scroll) = &mut self.past.scroll else { return };
+        (scroll.at, scroll.capture, scroll.zero) = (looked.at, looked.capture, looked.zero);
+        scroll.made_for = None;
     }
 
     /// Which capture of how many is on screen. `None` for a stretch between them, and
@@ -204,6 +264,7 @@ impl OscApp {
         self.core().send(Command::ClearTimeline);
         self.core().send(Command::ClearRecent);
         (self.past.scroll, self.past.playing) = (None, None);
+        self.forget_origin();
     }
 
     /// Back to the live signal.
@@ -213,6 +274,7 @@ impl OscApp {
         self.past.playing = None;
         self.analyzed = None;
         self.past.history.clear();
+        self.pan_back();
     }
 
     /// How far back the screen is, in seconds.
@@ -226,7 +288,8 @@ impl OscApp {
     pub(super) fn keep_scroll(&mut self) -> bool {
         let running = self.st().running;
         let Some(scroll) = &mut self.past.scroll else { return false };
-        let started = running && !std::mem::replace(&mut scroll.ran, running);
+        let ran = std::mem::replace(&mut scroll.ran, running);
+        let started = running && !ran;
         // What needs new captures takes the screen back.
         let wanted = !started
             && self.auto.is_none()
@@ -241,42 +304,79 @@ impl OscApp {
         wanted
     }
 
-    /// Put the stretch of the timeline on screen, when the place or the settings have
-    /// changed.
-    fn show_scrolled(&mut self) {
+    /// Put what is looked at on screen, when the place or the settings have changed,
+    /// and have the strip follow it.
+    pub(super) fn show_scrolled(&mut self) {
+        self.note_recorded();
         let settings = *self.st();
+        let panned = self.panned();
         let Some(scroll) = &self.past.scroll else { return };
-        let (at, capture) = (scroll.at, scroll.capture);
-        // A capture is shown as it was; a stretch follows the screen's settings.
-        if scroll.made_for.is_some_and(|made| capture.is_some() || made == (at, settings)) {
-            return;
+        let capture = scroll.capture;
+        // The time at the screen's middle: of a stretch from where it was put and how
+        // far it was moved, of a capture from its own middle.
+        let at = match capture {
+            None => scroll.zero + panned + (settings.t_left() + settings.t_right()) / 2.0,
+            Some(seq) => {
+                let timeline = self.core().timeline().read();
+                let mark = timeline.position(seq).map(|i| &timeline.marks()[i]);
+                mark.map_or(scroll.at, |m| m.start + m.len as f64 * m.dt / 2.0 + panned)
+            }
+        };
+        let moved = at != scroll.at;
+        // A stretch held at the end of a recording that goes on is not to creep after it.
+        if capture.is_none() {
+            self.pan.by = panned;
         }
+        let made = scroll.made_for.is_some_and(|made| capture.is_some() || made == (at, settings));
         let frame = match capture {
+            _ if made => None,
+            // A capture is shown as it was.
             Some(seq) => {
                 let timeline = self.core().timeline().read();
                 // One that has left the memory meanwhile stays on screen.
                 timeline.position(seq).and_then(|i| timeline.capture(i))
             }
+            // A stretch follows the screen's settings.
             None => {
                 let seconds = HDIVS * settings.tdiv();
-                // The screen's middle is `hpos` away from the trigger point.
                 let view = self.core().timeline().read().view(at, seconds, MOST_SHOWN);
                 view.map(|view| {
                     self.past.scrolled_frames += 1;
-                    self.frame_of(view, at, &settings)
+                    let zero = self.past.scroll.as_ref().map_or(at, |s| s.zero);
+                    self.frame_of(view, zero, &settings)
                 })
             }
         };
-        let Some(frame) = frame else { return };
-        if let Some(scroll) = &mut self.past.scroll {
-            scroll.made_for = Some((at, settings));
+        if let Some(scroll) = &self.past.scroll
+            && moved
+        {
+            self.keep_in_strip(at, scroll.end);
         }
+        let Some(scroll) = &mut self.past.scroll else { return };
+        scroll.at = at;
+        let Some(frame) = frame else { return };
+        scroll.made_for = Some((at, settings));
+        // A capture has its own trigger point; a stretch comes out where it was.
+        let len = frame.ch.iter().flatten().map(Vec::len).max().unwrap_or(0);
+        scroll.zero = frame.time - len as f64 * frame.dt - frame.t0;
         self.frame = Some(Arc::new(frame));
         self.analyzed = None;
+        self.note_recorded();
+    }
+
+    /// The strip moves along when the place leaves it.
+    fn keep_in_strip(&mut self, at: f64, end: f64) {
+        let Some((oldest, newest)) = self.core().timeline().read().span() else { return };
+        let span = self.strip_span(newest - oldest);
+        if let Some(scroll) = &mut self.past.scroll
+            && (at > end || at < end - span)
+        {
+            scroll.end = (at + span / 2.0).min(newest);
+        }
     }
 
     /// A stretch of the timeline as a capture, filtered as its settings ask.
-    fn frame_of(&self, view: View, at: f64, now: &Settings) -> Frame {
+    fn frame_of(&self, view: View, zero: f64, now: &Settings) -> Frame {
         let mut settings = view.made.settings;
         let mut ch: [Option<Vec<f32>>; MAX_CHANNELS] = std::array::from_fn(|c| {
             view.ch[c].as_ref().map(|d| d.iter().map(|&x| settings.ch[c].volts(x as f64) as f32).collect())
@@ -289,7 +389,7 @@ impl OscApp {
             // The stretch lies where it was on the timeline.
             None => {
                 (settings.time_per_div, settings.hpos) = (now.time_per_div, now.hpos);
-                (now.t_left() + (view.start - (at - HDIVS * now.tdiv() / 2.0)), false)
+                (view.start - zero, false)
             }
         };
         Frame {

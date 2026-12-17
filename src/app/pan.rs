@@ -1,9 +1,12 @@
-//! Looking along a capture that holds more than the screen shows: the view is moved
-//! from its usual place, by a drag with the right button, Shift and the wheel, or the
-//! bar under the screen. The trigger position stays as set.
+//! Looking along the signal: the screen is a window on it, moved by a drag with the
+//! right button, Shift and the wheel, or the bar under the screen, the same way whatever
+//! it shows. Within what was recorded without a gap it moves freely; pushed beyond the
+//! end, it goes to what was recorded next. The trigger position stays as set.
 
+use super::timeline_bar::Keep;
 use super::*;
 use crate::lang::tr;
+use crate::timeline::Around;
 
 /// A record that reaches beyond the screen by less than this part of the screen's width
 /// has nothing to look along: it is the margin every record has.
@@ -14,27 +17,99 @@ const BAR: f32 = 10.0;
 /// A screen lower than this keeps all its height.
 const LOWEST: f32 = 120.0;
 
+/// Pushing on beyond the end of the signal by this part of the screen's width goes to
+/// what was recorded next to it.
+const PUSH: f64 = 0.2;
+
 #[derive(Default)]
 pub(super) struct State {
     /// How far the view is asked to be moved, in seconds: later when positive. What the
-    /// capture holds limits it ([`OscApp::panned`]).
-    by: f64,
+    /// signal holds limits it ([`OscApp::panned`]).
+    pub(super) by: f64,
     /// Whether the capture was running at the last frame: Run puts the view back.
     ran: bool,
+    /// The ends of the continuous recording that the capture with this number is part
+    /// of, as times from its trigger point.
+    recorded: Option<(u64, f64, f64)>,
+    /// How far the view was pushed beyond the end of the signal, in seconds.
+    over: f64,
+    /// Where the moving started, to go back to.
+    origin: Option<Place>,
     /// Where the bar was drawn, for the tests to take hold of it.
     #[cfg(test)]
     bar: Option<Rect>,
 }
 
+/// What the screen shows and where on it: the live signal, or a place looked back at.
+#[derive(Clone, Copy, PartialEq)]
+struct Place {
+    looked_at: Option<timeline_bar::Looked>,
+    by: f64,
+}
+
+/// Where what is on screen lies on the timeline.
+struct Located {
+    /// The time on the clock of the frame's t = 0.
+    zero: f64,
+    around: Around,
+}
+
 impl OscApp {
-    /// The least and most the view can be moved on the capture on screen.
+    /// Where the capture on screen lies among what was recorded: nowhere for a file, with
+    /// the scrollback keeping nothing, or for a capture that is not on it.
+    fn locate(&self) -> Option<Located> {
+        if self.opened.is_some() || self.keeping() == Keep::Nothing {
+            return None;
+        }
+        let f = self.frame.as_ref()?;
+        let len = f.ch.iter().flatten().map(Vec::len).max()?;
+        let long = len as f64 * f.dt;
+        let timeline = self.core().timeline().read();
+        let (zero, at) = match &self.past.scroll {
+            // A stretch lies where it was cut from.
+            Some(scroll) if scroll.capture.is_none() => (scroll.zero, scroll.at),
+            Some(scroll) => (scroll.zero, scroll.zero + f.t0 + long / 2.0),
+            None => match timeline.position(f.seq) {
+                Some(i) => {
+                    let start = timeline.marks()[i].start;
+                    (start - f.t0, start + long / 2.0)
+                }
+                // The moving trace of roll mode is no capture, but its samples are kept.
+                None if f.rolling && self.s.scrollback => (f.time - long - f.t0, f.time - long / 2.0),
+                None => return None,
+            },
+        };
+        Some(Located { zero, around: timeline.around(at)? })
+    }
+
+    /// Take note of the continuous recording around what is on screen.
+    pub(super) fn note_recorded(&mut self) {
+        let found = self.locate().filter(|l| l.around.here.continuous);
+        self.pan.recorded = found.and_then(|l| {
+            let f = self.frame.as_ref()?;
+            Some((f.seq, l.around.here.from - l.zero, l.around.here.to - l.zero - f.dt))
+        });
+    }
+
+    /// The times, from the trigger point, of the first and last sample of the unbroken
+    /// signal around what is on screen.
+    fn unbroken(&self) -> Option<(f64, f64)> {
+        let f = self.frame.as_ref()?;
+        let len = f.ch.iter().flatten().map(Vec::len).max().filter(|&n| n > 1)?;
+        let (mut first, mut last) = (f.t0, f.t0 + (len - 1) as f64 * f.dt);
+        if let Some((_, from, to)) = self.pan.recorded.filter(|r| r.0 == f.seq) {
+            (first, last) = (first.min(from), last.max(to));
+        }
+        Some((first, last))
+    }
+
+    /// The least and most the view can be moved on the signal around it.
     pub(super) fn pan_limits(&self) -> (f64, f64) {
         const NONE: (f64, f64) = (0.0, 0.0);
-        let Some(f) = &self.frame else { return NONE };
-        let Some(len) = f.ch.iter().flatten().map(Vec::len).max().filter(|&n| n > 1) else { return NONE };
+        let Some((first, last)) = self.unbroken() else { return NONE };
         let (left, right) = (self.st().t_left(), self.st().t_right());
-        let before = (left - f.t0).max(0.0);
-        let after = (f.t0 + (len - 1) as f64 * f.dt - right).max(0.0);
+        let before = (left - first).max(0.0);
+        let after = (last - right).max(0.0);
         if before + after <= (right - left) * MARGIN { NONE } else { (-before, after) }
     }
 
@@ -50,17 +125,148 @@ impl OscApp {
         (self.st().t_left() + by, self.st().t_right() + by)
     }
 
-    /// Move the view `by` seconds from where it is.
+    /// Move the view `by` seconds from where it is, as far as the signal goes without a
+    /// gap.
     pub(super) fn pan_by(&mut self, by: f64) {
+        self.note_recorded();
         let (least, most) = self.pan_limits();
         // With nothing to look along, what was asked for stays for a later capture.
         if least < most {
-            self.pan.by = (self.panned() + by).clamp(least, most);
+            let to = (self.panned() + by).clamp(least, most);
+            self.pan_to(to);
         }
+    }
+
+    /// Move the view `by` seconds along the signal, and on to what was recorded before
+    /// or after it when pushed beyond its end.
+    pub(super) fn move_by(&mut self, by: f64) {
+        self.note_recorded();
+        let (least, most) = self.pan_limits();
+        let from = self.panned();
+        let to = if least < most { (from + by).clamp(least, most) } else { from };
+        let beyond = by - (to - from);
+        if to != from {
+            self.pan_to(to);
+        }
+        let screen = HDIVS * self.st().tdiv();
+        if beyond.abs() <= screen * 1e-9 {
+            self.pan.over = 0.0;
+            return;
+        }
+        if self.pan.over * beyond < 0.0 {
+            self.pan.over = 0.0;
+        }
+        self.pan.over += beyond;
+        if self.pan.over.abs() >= screen * PUSH {
+            self.pan.over = 0.0;
+            self.go_next(beyond > 0.0);
+        }
+    }
+
+    /// The next drag does not add to what an earlier one pushed.
+    pub(super) fn end_push(&mut self) {
+        self.pan.over = 0.0;
+    }
+
+    fn place(&self) -> Place {
+        Place { looked_at: self.past.scroll.as_ref().map(timeline_bar::Scroll::looked), by: self.pan.by }
+    }
+
+    /// Remember where the moving started.
+    fn set_out(&mut self) {
+        if self.pan.origin.is_none() {
+            self.pan.origin = Some(self.place());
+        }
+    }
+
+    /// Put the view `by` seconds from its usual place, `by` being within the limits.
+    fn pan_to(&mut self, by: f64) {
+        if by == self.panned() {
+            return;
+        }
+        self.set_out();
+        // A running display stands still while it is moved, where it can be found again.
+        if self.past.scroll.is_none()
+            && self.st().running
+            && let Some(l) = self.locate()
+        {
+            self.hold(l.zero);
+        }
+        self.pan.by = by;
+        if self.past.scroll.is_none()
+            && self.beyond_the_frame()
+            && let Some(l) = self.locate()
+        {
+            self.hold(l.zero);
+        }
+        if self.past.scroll.is_some() {
+            if self.beyond_the_frame() {
+                self.past.cut_stretch();
+            }
+            self.show_scrolled();
+        }
+    }
+
+    /// Whether the screen reaches beyond the samples of the frame into more of its
+    /// recording.
+    fn beyond_the_frame(&self) -> bool {
+        let Some(f) = &self.frame else { return false };
+        let Some((_, from, to)) = self.pan.recorded.filter(|r| r.0 == f.seq) else { return false };
+        let len = f.ch.iter().flatten().map(Vec::len).max().unwrap_or(0);
+        let (left, right) = self.view_times();
+        let (first, last) = (f.t0, f.t0 + len.saturating_sub(1) as f64 * f.dt);
+        let slack = (right - left) * MARGIN;
+        (left < first - slack && from < first - slack) || (right > last + slack && to > last + slack)
+    }
+
+    /// Go to what was recorded after what is on screen, or before it.
+    fn go_next(&mut self, later: bool) {
+        let Some(l) = self.locate() else { return };
+        let Some(to) = (if later { l.around.after } else { l.around.before }) else { return };
+        self.set_out();
+        let origin = self.pan.origin;
+        self.past.playing = None;
+        let half = HDIVS * self.st().tdiv() / 2.0;
+        if to.continuous {
+            // Its start, coming from before; its end, coming from after.
+            let at = if later { to.from + half } else { to.to - half };
+            self.look_at(at.clamp(to.from, to.to), None);
+        } else {
+            self.scroll_to((to.from + to.to) / 2.0);
+            let (least, most) = self.pan_limits();
+            self.pan.by = if later { least } else { most };
+            self.show_scrolled();
+        }
+        self.pan.origin = origin;
+        self.note_recorded();
+    }
+
+    /// Back to where the moving started; whether that was somewhere else.
+    pub(super) fn put_back(&mut self) -> bool {
+        let Some(origin) = self.pan.origin.take() else { return false };
+        if origin == self.place() {
+            return false;
+        }
+        match origin.looked_at {
+            None => self.back_to_live(),
+            Some(looked) => self.look_back_at(looked),
+        }
+        self.pan.by = origin.by;
+        if self.past.scroll.is_some() {
+            self.show_scrolled();
+        }
+        self.note_recorded();
+        true
+    }
+
+    /// The view is where it was chosen to be: nothing to go back to.
+    pub(super) fn forget_origin(&mut self) {
+        (self.pan.origin, self.pan.over) = (None, 0.0);
     }
 
     pub(super) fn pan_back(&mut self) {
         self.pan.by = 0.0;
+        self.forget_origin();
     }
 
     /// Run puts the view back, however it was pressed.
@@ -70,6 +276,7 @@ impl OscApp {
             self.pan_back();
         }
         self.pan.ran = running;
+        self.note_recorded();
     }
 
     /// The room the bar takes under the screen: none with nothing to look along, or on
@@ -101,7 +308,7 @@ impl OscApp {
         let handle = Rect::from_center_size(pos2(middle, rect.center().y), vec2(width, BAR - 2.0));
         let lit = resp.hovered() || resp.dragged();
         ui.painter().rect_filled(handle, radius, pal.veil(if lit { 110 } else { 70 }));
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ScrollBar, true, tr("Part of the capture shown")));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ScrollBar, true, tr("Part of the signal shown")));
         let each_point = (last - first) / rect.width() as f64;
         if resp.drag_started()
             && let Some(p) = ui.input(|i| i.pointer.press_origin())
@@ -119,9 +326,6 @@ impl OscApp {
         }
     }
 }
-
-#[cfg(test)]
-mod table;
 
 #[cfg(test)]
 mod tests {

@@ -238,7 +238,6 @@ fn double_click_goes_back(w: &mut Window) -> Result<(), String> {
 }
 
 #[test]
-#[ignore = "fails until the moving is one (run 90b)"]
 fn the_scope_graph_behaves_the_same_whatever_it_shows() {
     type Row = (&'static str, fn(&mut Window) -> Result<(), String>);
     let rows: [Row; 7] = [
@@ -261,4 +260,79 @@ fn the_scope_graph_behaves_the_same_whatever_it_shows() {
         }
     }
     assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+/// Push the view towards later (`-1.0`) or earlier with the wheel until `holds`.
+fn push_until(w: &mut Window, notches: f32, what: &str, holds: impl Fn(&Window) -> bool) {
+    for _ in 0..300 {
+        if holds(w) {
+            return;
+        }
+        w.wheel(egui::Modifiers::SHIFT, notches);
+    }
+    panic!("{what}");
+}
+
+#[test]
+fn pushed_beyond_the_end_it_goes_to_the_next_capture() {
+    for shows in [Shows::Running, Shows::Stopped, Shows::Captured] {
+        let mut w = Window::new(shows);
+        w.closer();
+        let place = |w: &Window| w.app.mark_place().map(|p| p.0);
+        let started = w.left();
+        w.wheel(egui::Modifiers::SHIFT, 1.0);
+        let first = place(&w).expect("a capture");
+        push_until(&mut w, 1.0, "no earlier capture", |w| place(w) == Some(first - 1));
+        // It comes in at the end that was crossed.
+        let (_, most) = w.app.pan_limits();
+        assert!((w.app.panned() - most).abs() < 1e-12, "{shows:?}: {} {most}", w.app.panned());
+        push_until(&mut w, -1.0, "not back", |w| place(w) == Some(first));
+        let (least, _) = w.app.pan_limits();
+        assert!((w.app.panned() - least).abs() < 1e-12, "{shows:?}: {} {least}", w.app.panned());
+        // A double-click goes back to where it all began, live where that was so.
+        w.double_click();
+        assert_eq!(w.app.past.scroll.is_none(), shows != Shows::Captured, "{shows:?}");
+        if shows != Shows::Running {
+            assert!((w.left() - started).abs() < 1e-9, "{shows:?}: {}", w.left() - started);
+        }
+        w.app.close();
+    }
+}
+
+#[test]
+fn a_file_is_looked_along_no_further_than_its_capture() {
+    let mut w = Window::new(Shows::File);
+    w.closer();
+    let seq = w.app.frame.as_ref().unwrap().seq;
+    for _ in 0..100 {
+        w.wheel(egui::Modifiers::SHIFT, 1.0);
+    }
+    assert_eq!(w.app.frame.as_ref().unwrap().seq, seq);
+    assert!(w.app.past.scroll.is_none());
+    assert_eq!(w.app.panned(), w.app.pan_limits().0);
+    w.app.close();
+}
+
+#[test]
+fn a_recorded_stretch_is_looked_along_from_one_end_to_the_other() {
+    let mut w = Window::new(Shows::Stretch);
+    let recorded = |w: &Window| {
+        let t = w.app.core().timeline().read();
+        t.around(w.left() + 1e-3).unwrap().here
+    };
+    let here = recorded(&w);
+    assert!(here.continuous);
+    // By the bar's way of moving, which goes no further than the recording.
+    w.app.pan_by(-1e3);
+    assert!(w.covered());
+    assert!((w.left() - here.from).abs() < 2e-3, "{}", w.left() - here.from);
+    w.app.pan_by(1e3);
+    let (left, right) = w.app.view_times();
+    assert!(w.covered());
+    assert!((w.left() + right - left - here.to).abs() < 2e-3);
+    // It does not creep on as time passes.
+    let left = w.left();
+    w.idle(30);
+    assert_eq!(w.left(), left);
+    w.app.close();
 }

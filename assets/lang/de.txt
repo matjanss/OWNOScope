@@ -3821,5 +3821,5 @@ Rechts ziehen
 Over the screen: along a capture that holds more than it shows
 Über dem Bildschirm: entlang einer Aufnahme, die mehr enthält als er zeigt
 
-Part of the capture shown
-Gezeigter Teil der Aufnahme
+Part of the signal shown
+Gezeigter Teil des Signals
