@@ -225,8 +225,9 @@ workspace's root (`vds1022::blocks::data`).
   (layout learnt from Oszi Waveform Analyzer, GPL: no code or samples from it here),
   `probecomp.rs`
 - `bode.rs` frequency response (pure), `sweep.rs` its stepped sweep (a state machine
-  like auto set), `stimulus.rs` the sources a sweep sets (the generators are the
-  instruments'; the sound output is here)
+  like auto set), `stimulus.rs` the sources a sweep and the card set, and what each has
+  (`Kind`; the generators are the instruments'), `stimulus/sound.rs` the sound output
+  (`cpal`: building on Linux needs `libasound2-dev`)
 - `measure.rs` measurements and delay between edges (with statistics)
 - `surface.rs` the spectrogram in three dimensions (pure: camera, back-to-front order,
   triangles; `src/app/spectrogram_window.rs` draws axes and cursor)
@@ -326,7 +327,8 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
   2026-12-08 with `wave`, `ramp` and `float`.
 - `--bench` has 179 tests (about 14 min; all passed after run 65 on 2026-12-08,
   "jitter parts", "decoded log" and "trigger hunt", added since, on 2026-12-09, and
-  "couplings" on 2026-12-10; "generator card", 2026-12-17, not yet run).
+  "couplings" on 2026-12-10; "generator card", 2026-12-17). 178 of 179 passed on
+  2026-12-17 with the DMA firmware of run 88; the one left, "generator card", passed after.
   "scpi over tcp" (CH2 Vpp) and "probe corners" are marginal. The eight "auto ranging"
   cases passed 20 times in a row then: a failure of one is a fault to look into
   (`--bench "auto ranging"` runs them alone; `OWNOSCOPE_AUTORANGE_LOG=1` says why).
@@ -473,6 +475,8 @@ the old logs or the guide disagree with it, it counts. The old driver is in git 
 - A `.min(1)` on a channel number is a hidden two-channel limit: look for them
 
 ## Not yet verified
+- The sound output on a scope (run 88): no cable yet. Through PipeWire and the default
+  output the hardware of this computer stayed at 48 kHz whatever was asked.
 - The SDS1000X-E driver on a real scope (run 83): only the fake; the SDS1204X-E, SDS1102X-E and
   SDS1202X-E not even surveyed (the two-channel ones' depths are a guess). Nothing on the fake is
   evidence for what the survey did not see.
