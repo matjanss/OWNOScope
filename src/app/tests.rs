@@ -2012,8 +2012,7 @@ fn a_channel_cards_head_closes_both_of_them() {
     assert!(ui.at("AC").is_empty());
     assert!(ui.at("Show less of the channels").is_empty());
     // A label that may be cut off is listed twice: count the places.
-    let mut summaries = ui.at("1 V DC");
-    summaries.dedup();
+    let summaries: std::collections::BTreeSet<i32> = ui.at("1 V DC").iter().map(|r| r.left().round() as i32).collect();
     assert_eq!(summaries.len(), 2);
     ui.click_nth(&mut app, "CH1", 0);
     ui.frame(&mut app, Vec::new());
