@@ -565,14 +565,14 @@ impl OscApp {
                         "Off: the scope stops sampling this channel and nothing of it is shown or measured",
                     ));
                     if closed {
-                        // In two lines: the card is too narrow for one.
+                        // One line, cut off where the card is too narrow (all of it on hover).
                         let summary = format!(
-                            "{}\n{}",
+                            "{} {}",
                             fmt_knob(ch.volts_per_div * ch.scale(), ch.unit()),
                             coupling_name(ch.coupling)
                         );
-                        let summary = RichText::new(summary).size(11.0).line_height(Some(12.0)).color(pal.ink2);
-                        ui.add(egui::Label::new(summary).halign(egui::Align::RIGHT));
+                        let summary = RichText::new(summary).size(11.0).color(pal.ink2);
+                        ui.add(egui::Label::new(summary).truncate());
                         return;
                     }
                     let dots = ui_kit::dots_button(ui, pal, tr("More settings"));

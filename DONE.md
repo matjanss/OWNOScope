@@ -7,7 +7,7 @@ Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/h
 ## Channel cards folding to one line (2026-12-17, branch `channel-fold`)
 Asked by the user, a run between the planned ones.
 - [x] A `>` in each channel card's head, as on the Trigger card: the channel cards fold
-      together to their number, volts/div over coupling, and the switch. The half-fold arrow
+      together to their number, volts/div and coupling on one line, and the switch. The half-fold arrow
       at the bottom stays
 
 ## Run 89: the port list, bursts, modulation and sequences (G4; 2026-12-17, branch `run-89`)
