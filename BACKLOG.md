@@ -235,3 +235,67 @@ SDS2504X Plus, SDS814X HD, Rigol DS1104Z, Hameg HMO3054); the rest is in git's h
       machine with VISA
 - [ ] The OWNO Scope server reports its capabilities, so that another scope can sit
       behind it (`crates/instruments/src/owno_scpi.rs` assumes the VDS1022's)
+
+## Signal generator & test-signal applications — feature overview (reference only, from
+the "OWNOScope" claude.ai Project chat, 2026-12-17)
+
+Not a priority order and not itself a set of runs: a flat table of every feature that
+chat covered, so one is easy to find again. The runs it led to (G1–G5, A1–A3, E1–E3,
+with what each builds on and the order between them) are in TODO.md, "Signal generator
+and test-signal applications". Items below with no run yet were part of the chat but
+not placed in that progression.
+
+### Already built (not new work; found while grounding the chat against the code)
+| Feature | Where |
+| --- | --- |
+| Four stimulus sources behind one `Source`/`Stimulus` trait: test generator (ESP32), Siglent SDG, JDS6600, sound output | `stimulus.rs`, `generators.rs` |
+| Sound input as a Scope Connection (the PC's sound card as a capture source, not just output) | `acquisition/session.rs`, `sound.rs` |
+| Stepped frequency sweep | `sweep.rs` |
+| Bode plot, three ways: sweep, from captures (broadband cross-spectrum with coherence), by hand | `bode.rs`, docs/features/bode.md |
+| ESP32 test generator: steady levels, DC (8-bit DAC), square/pair/sine, shaped waves with noise/hum/spike, ramp, float | `tools/siggen` |
+| ESP32 protocol patterns: UART, I2C, SPI, CAN, LIN, 1-Wire, plain pulses, each with fault injection | `tools/siggen` |
+| A sync flag on the sweep (captures started on the generator's own sync, on the multi port) | `sweep.rs` |
+| Cable fault finding by reflection (TDR) | already above in this file, score 5 |
+
+### G — Generator subsystem
+| Feature | Run | Note |
+| --- | --- | --- |
+| Burst/gate output | G1 | |
+| List/step-sequence mode (discrete points, no sweep math) | G1 | |
+| Save/recall a generator setup as a named preset | G1 | |
+| Standard PRBS7/15/23 pattern | G2 | |
+| Pulse with separate rise/fall control | G2 | only where the hardware allows it |
+| Standalone ESP32 mode (replays a stored pattern with no host connected) | G2 | |
+| Self-calibration against the open scope: frequency, amplitude (as a curve, not one point), sound-output latency | G3 | replaces the hand-measured `EXACT`/`COARSE` constants in `sweep.rs` |
+| A trust ladder when more than one source is connected (an external generator outranks the sound card and the ESP32) | G3 | discussed, not yet in the run's own description |
+| Calibration staleness (a timestamp, a nudge to redo it) | G3 | |
+| Expose the generator and a sweep/list run over the existing SCPI/MCP layer | G4 | |
+| Tracking-generator mode: sweep in step with the spectrum/SA view | G5 | |
+| Modulation output (AM/FM/FSK/PSK/ASK) | not yet placed | a professional-generator feature; discussed, no run assigned |
+| Arbitrary waveform import (a WAV, or a capture OWNOScope itself took, played back) | not yet placed | |
+| Click a peak on the FFT/SA view to tune the generator there | not yet placed | |
+| Output impedance selection (50 Ω / high-Z) | not yet placed | |
+| Output protection: short-circuit/overcurrent shutdown, a DC-blocking toggle | not yet placed | matters once a speaker jig is actually driven (ties to A1) |
+| Reverse-direction triggering: the scope's trigger fires the generator, not the other way round | not yet placed | |
+| A zoomed/fine sweep around one frequency of interest | not yet placed | the generator-side mirror of Zoom FFT |
+| Quick reference-tone presets (1 kHz, A440, a noise burst) | not yet placed | cheap once waveform/noise generation exists anyway |
+
+### A — Audio/acoustic test applications
+| Feature | Run | Note |
+| --- | --- | --- |
+| Thiele-Small / impedance viewport, sibling to the Bode window | A1 | needs a reference-resistor jig (and a sealed enclosure of known volume for the full two-measurement method); own viewport, user's idea, not Bode's |
+| Exponential sine sweep (ESS / Farina method): sweep once, deconvolve for the impulse response, distortion orders separated out | A2 | chosen over MLS: no LTI assumption, separates distortion by order |
+| Multitone/IMD test signals (e.g. the SMPTE/DIN pairs) | A3 | |
+| Crest-factor-controlled noise (peak-to-RMS, not just white/pink) | A3 | |
+
+### E — General electronics test applications
+| Feature | Run | Note |
+| --- | --- | --- |
+| TDR (cable fault finding by reflection) | E1 | the item already above in this file, score 5; placed in this progression, not duplicated |
+| Curve tracer: a slow DC ramp through a current-sense resistor, plotted in XY mode | E2 | reuses the existing `ramp`/`dc` commands |
+| The PRBS pattern (G2) tied into the jitter/eye-diagram work already flagged as buildable | E3 | |
+
+### Left out on purpose
+| Item | Why |
+| --- | --- |
+| A "clap" or other ambient broadband stimulus, captured once for a transfer function | Already is what Bode's "from captures" way does (broadband, cross-spectrum, coherence) |
