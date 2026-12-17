@@ -49,7 +49,7 @@ comparison, spectrum quality, channel power, frequency counter, probe correction
 gapless recording, `--capture`, the Bode plot, math formulas, filters, XY phase, probe
 compensation, spectrogram, zoom FFT, eye diagram, jitter and power readings, the
 triggers, auto set, roll mode, software triggers, auto range, remote control, the MCP
-tools and the self-test.
+tools, the signal generator card's signals and the self-test.
 
 Captures of failed tests are saved in `shots/bench/`. Close the OWNO Scope window
 first, as only one program can use the scope.

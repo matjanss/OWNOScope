@@ -260,6 +260,8 @@ workspace's root (`vds1022::blocks::data`).
   downloaded)
 - `app/files.rs` setup and layout files, Reset setup and Reset UI: every saved setting
   is listed there as layout, setup or preference (a new one too: a test says so)
+- `app/outputs.rs` the signal sources the window drives, a thread each, one device one
+  user; `app/generator_card.rs` the Signal generator card under the Trigger card (run 87)
 - `app/` window: what a feature keeps between frames is a `State` (or the like) in its own
   file, a field of `OscApp`; whether a window is open is in `OscApp::open` (`Open`,
   `app/mod.rs`). `screen.rs` plot (and the wheel over it), `layout.rs` the parts of
@@ -320,9 +322,9 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands, on 2026-12-03 with room for patterns of 4000 changes, and on
   2026-12-08 with `wave`, `ramp` and `float`.
-- `--bench` has 178 tests (about 14 min; all passed after run 65 on 2026-12-08,
+- `--bench` has 179 tests (about 14 min; all passed after run 65 on 2026-12-08,
   "jitter parts", "decoded log" and "trigger hunt", added since, on 2026-12-09, and
-  "couplings" on 2026-12-10).
+  "couplings" on 2026-12-10; "generator card", 2026-12-17, not yet run).
   "scpi over tcp" (CH2 Vpp) and "probe corners" are marginal. The eight "auto ranging"
   cases passed 20 times in a row then: a failure of one is a fault to look into
   (`--bench "auto ranging"` runs them alone; `OWNOSCOPE_AUTORANGE_LOG=1` says why).

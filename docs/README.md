@@ -25,6 +25,7 @@ New to the program? Read [Installation](installation.md), then
 | [Measurements and math](features/measurements.md) | Readings, statistics, cursors, delay, trend, frequency counter, math traces |
 | [Spectrum](features/spectrum.md) | FFT, held spectra, quality readings, channel power, zoom FFT, spectrogram (flat and 3D) |
 | [Bode plot](features/bode.md) | Gain and phase over frequency, sweep generators, probe and cable correction |
+| [Signal generator](features/generator.md) | A test signal set by hand: sine or square, frequency, level, presets |
 | [Signal analysis](features/signal-analysis.md) | Eye diagram, jitter, power and mains harmonics |
 | [Protocol decoding](features/decoding.md) | UART, I2C, SPI, CAN, LIN and more |
 | [Scrollback, search and mask test](features/history-testing.md) | Scrolling back in time, looking at captures, finding events, pass/fail testing |

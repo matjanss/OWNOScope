@@ -44,7 +44,7 @@ use crate::timeline_search;
 use serde_json::{Value, json};
 
 use super::Rig;
-use crate::generator::field;
+use crate::generator::{field, lines};
 
 /// High level of the generator.
 const HIGH: f64 = 3.3;
@@ -123,6 +123,30 @@ fn dc_levels(rig: &mut Rig) -> Check {
         }
     }
     Ok(format!("read {} V", seen.join(", ")))
+}
+
+/// The signal generator card's commands, read back on both channels.
+fn generator_card(rig: &mut Rig) -> Check {
+    let mut seen = Vec::new();
+    // A square on both, the reference tone A440 and a sine.
+    for (hz, sine) in [(1000.0, false), (440.0, false), (1000.0, true)] {
+        rig.signal(&["off"])?;
+        let lines = lines(hz, sine, 3.3, true);
+        let out = field(&rig.signal(&lines.iter().map(String::as_str).collect::<Vec<_>>())?, "hz")?;
+        let mut s = base(1.0 / hz);
+        s.trigger.mode = TrigMode::Auto;
+        let all = analyses(&rig.capture(s, CAPTURES)?);
+        for c in 0..2 {
+            let what = format!("CH{} {hz} Hz{}", c + 1, if sine { " sine" } else { "" });
+            let got = reading(&all, c, "frequency", |m| m.freq)?;
+            // The DAC's sine knows its frequency only roughly.
+            near(&format!("{what} frequency"), got, out, out * if sine { 0.05 } else { 0.002 })?;
+            let vpp = reading(&all, c, "Vpp", |m| Some(m.vpp))?;
+            near(&format!("{what} Vpp"), vpp, HIGH, 0.7)?;
+            seen.push(format!("{what} {got:.1} Hz {vpp:.2} V"));
+        }
+    }
+    Ok(seen.join(", "))
 }
 
 /// A square with an offset in each coupling. The VDS1022 does not ground an input
@@ -3869,6 +3893,7 @@ pub(super) fn all() -> Vec<Case> {
     ] {
         cases.push(case(format!("auto ranging: {name}"), run));
     }
+    cases.push(case("generator card", generator_card));
     cases.push(case("scpi over tcp", scpi_over_tcp));
     cases.push(case("scpi pass fail", scpi_pass_fail));
     cases.push(case("mcp tools", mcp_tools));

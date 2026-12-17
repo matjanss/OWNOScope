@@ -33,36 +33,14 @@ The items of BACKLOG.md can go between them; the user picks.
 - Small things open: `--capture --autoset` on the SDS1104X-E stops at 100 ns/div (run 83); the
   late empty waveform answer has no test on the fake; the Windows bug hunt below is untouched.
 - 0.6.8 released as the latest release, not a pre-release (user, 2026-12-16).
-- Next: run 87 (below), agreed 2026-12-17.
+- Run 87 (generator parts and the Signal generator card, G1 and G2) is on branch `run-87`,
+  to be tried by the user ([DONE.md](DONE.md), TESTPLAN.md). Next: the user picks.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
 
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
-
-## Run 87 — shared generator parts and the signal generator window (G1 + G2)
-
-Discussed and agreed with the user (2026-12-17): the next run, not started. Background,
-and what comes after it (G3 on), is under "Signal generator and test-signal applications"
-below. G1 first, committed on its own, then G2.
-
-- [ ] **G1:** move the shared generator parts out of [bode_window.rs](src/app/bode_window.rs)
-      (the thread that drives a source, `Link`; the source, port and level rows) and add the
-      one-device, one-user rule: starting an output in one window stops the one another
-      window runs on the same device, with a note saying why. Nothing else changes for the
-      user. Check with a Bode sweep on the test generator
-- [ ] **G2:** signal generator window (in `shortcuts.rs`'s table): source and port, sine or
-      square (where the source has both), frequency, level, output on/off, on what `Source`
-      does today. No new waveforms (G3)
-  - Test generator: CH1, with a "same on CH2" switch as Bode has; separate settings per
-    channel come with G3 (phase and delay)
-  - Closing the window switches the output off
-  - Named presets (save and recall) hold the signal only, not the source or port
-  - Quick reference tones: 1 kHz and A440 (the noise burst waits for G3's noise)
-- [ ] The usual: German and French texts, the setup/layout/preference list in
-      `app/files.rs`, the manual in docs/ (and docs/about.md: only the test generator is
-      tried on hardware), a bench case for what the generator window sets
 
 ## Windows crash in Intel's Vulkan driver (`igvk64.dll`) — bug hunting run (reported 2026-12-11)
 Two users report OWNOScope not starting on Windows: an access violation (`0xc0000005`) inside
@@ -124,7 +102,8 @@ is nothing new to build there.
 - A test or window that needs a signal **chooses its own source and signal settings**: the
   Bode window (always a stepped sweep), the impedance window, the audio window. All use the
   same drivers. Its choice is its own setting, so nothing is set in two places
-- A **signal generator window** (G2 to G5) is the generic one, for setting a source by hand
+- The **Signal generator card** (run 87; G3 to G5 add to it, not to a window: user,
+  2026-12-17) is the generic one, for setting a source by hand
 - **One device, one user:** starting an output in one window stops the one another window
   runs on the same device, with a note saying why
 
@@ -132,8 +111,6 @@ is nothing new to build there.
 
 | Run | Adds | Builds on / touches |
 | --- | --- | --- |
-| G1 | **Run 87.** The shared generator parts moved out of the Bode window: the thread that drives a source (`Link`), the source, port and level rows, and the one-user rule. Bode then uses them; nothing else changes for the user | `src/app/bode_window.rs`, `stimulus.rs` |
-| G2 | **Run 87.** Signal generator window, on what `Source` does today: source and port, sine or square, frequency, level, output on/off; named presets (save and recall) and quick reference tones (1 kHz, A440) | new window under `src/app/` (entry in `shortcuts.rs`), G1's parts |
 | G3 | First, DMA-driven DAC output in `tools/siggen` (I2S), its usable rate measured on the scope. Then standard waveforms and output settings (table below): `Source` learns a waveform with its parameters, and each source says which it has | `generators.rs`, `generators/`, `stimulus.rs`, the window |
 | G4 | Sequences and modulation: list/step mode (frequency, level and dwell per point, no sweep math), AM, FM, FSK, PSK, ASK, burst/gate and single edge | the backend and the window |
 | G5 | Arbitrary waveforms and digital patterns: WAV or an OWNO Scope capture played back, the test generator's protocol patterns in the window, its standalone replay | the backend, `tools/siggen`, the window |
@@ -178,7 +155,7 @@ measured (8 bits and the DAC's own settling remain). G5 and A3 need it too.
 a DC-blocking choice and short-circuit/overcurrent shutdown (the shutdown needs hardware
 that can sense it). They matter once A1's jig drives a speaker.
 
-### A — Audio/acoustic test applications (need G1; A2 and A3 need G6)
+### A — Audio/acoustic test applications (A2 and A3 need G6)
 
 Two windows, each with its own source and signal settings: impedance (A1, needs a resistor
 jig) and audio measurements (A2, A3).
@@ -189,7 +166,7 @@ jig) and audio measurements (A2, A3).
 | A2 | Audio window with exponential sine sweep (ESS / Farina method): a logarithmically swept tone played once, deconvolved against its own inverse filter to recover the impulse response with the harmonic-distortion orders separated out. Needs waveform playback on the sound output (brought by G5) | new window under `src/app/`; `stimulus.rs`; reuses the FFT engine (`spectrum.rs`), analysis likely alongside `bode.rs` |
 | A3 | In the audio window, multitone/IMD test signals (e.g. the standard SMPTE/DIN pairs) and noise with a chosen crest factor (peak-to-RMS, rather than just white/pink), on the sound output and the ESP32 `wave` | A2's window and playback, `tools/siggen` `wave` command |
 
-### E — General electronics test applications (need G1)
+### E — General electronics test applications
 
 | Run | Adds | Builds on / touches |
 | --- | --- | --- |
@@ -198,6 +175,6 @@ jig) and audio measurements (A2, A3).
 | E3 | Needs G5. A PRBS7/15/23 command in `tools/siggen` (today's patterns are protocol frames, not a pseudo-random bit sequence), used with the jitter and eye-diagram windows: a known, repeatable digital stimulus makes an eye diagram mean something | `tools/siggen/lib/siggen`, `src/player.cpp` (`pio test -e native` and `--bench` need new cases); `crates/core/src/eye.rs`, `jitter.rs` |
 
 ### Logical order
-G1 → G2 → G3 → G4 → G5 → G6, then G7, G8, A and E independently of each other (A2 before
+G3 → G4 → G5 → G6, then G7, G8, A and E independently of each other (A2 before
 A3). A1 and E2 need no more than G3. Not sequenced further than that; the user picks what moves into a real, numbered run, same as
 everything in BACKLOG.md.

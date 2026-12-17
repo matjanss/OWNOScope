@@ -3589,3 +3589,51 @@ Halten 1 bis 4, ↑ ↓
 
 That channel's trace larger / smaller
 Kurve dieses Kanals größer / kleiner
+
+A reference tone
+Ein Referenzton
+
+Nothing saved yet
+Noch nichts gespeichert
+
+On
+Ein
+
+Pick a saved signal, or type a name and press Enter to keep this one
+Ein gespeichertes Signal wählen, oder einen Namen tippen und Enter drücken, um dieses zu speichern
+
+Preset
+Vorgabe
+
+Puts out {}
+Gibt {} aus
+
+Same on CH2
+Dasselbe auf CH2
+
+Signal generator
+Signalgenerator
+
+Source of the signal
+Quelle des Signals
+
+Sweep stopped: the signal generator card took the generator.
+Durchlauf abgebrochen: Die Signalgenerator-Karte hat den Generator übernommen.
+
+Switched off: the Bode sweep uses this generator.
+Ausgeschaltet: Der Bode-Durchlauf benutzt diesen Generator.
+
+Switched off: the settings panel was hidden.
+Ausgeschaltet: Die Einstellungsleiste wurde ausgeblendet.
+
+Switched off: the source was changed.
+Ausgeschaltet: Die Quelle wurde geändert.
+
+Switched off: {}
+Ausgeschaltet: {}
+
+The test generator puts the same on its second output
+Der Testgenerator gibt dasselbe an seinem zweiten Ausgang aus
+
+The test generator's square wave has one level
+Das Rechteck des Testgenerators hat nur einen Pegel

@@ -1,10 +1,9 @@
 //! The Bode plot: gain and phase of CH2 against CH1, from broadband captures, from a
 //! sweep of the signal generator, or from a generator set by hand.
 
-use std::sync::mpsc::{self, Receiver, Sender};
-
 use super::controls::channel_options;
 use super::corner::Corner;
+use super::outputs::{self, Command, Device, User, frequency_field, level_field};
 use super::tool_window::contents;
 use super::*;
 use crate::bode::{self, Point, Steady, Tone, Transfer};
@@ -94,42 +93,6 @@ impl BodeSetup {
 /// Most levels besides the first.
 const MOST_BANDS: usize = 8;
 
-/// What the generator is asked to do.
-enum Command {
-    Set { hz: f64, sine: bool, level: f64 },
-    Off,
-}
-
-/// The generator, spoken to from a thread of its own: opening it takes seconds.
-struct Link {
-    commands: Sender<Command>,
-    /// The frequency set.
-    answers: Receiver<Result<f64, String>>,
-}
-
-impl Link {
-    fn open(kind: Kind, port: String, both: bool, ctx: egui::Context) -> Link {
-        let (commands, inbox) = mpsc::channel::<Command>();
-        let (reply, answers) = mpsc::channel();
-        std::thread::spawn(move || {
-            let mut open = stimulus::open(kind, &port, both);
-            // Ends when the link is dropped.
-            while let Ok(command) = inbox.recv() {
-                let answer = match (&mut open, command) {
-                    (Ok(g), Command::Set { hz, sine, level }) => g.set(hz, sine, level),
-                    (Ok(g), Command::Off) => g.off().map(|()| 0.0),
-                    (Err(e), _) => Err(e.clone()),
-                };
-                if reply.send(answer).is_err() {
-                    break;
-                }
-                ctx.request_repaint();
-            }
-        });
-        Link { commands, answers }
-    }
-}
-
 /// What the Bode window holds between frames.
 pub(super) struct BodeState {
     pub(super) transfer: Transfer,
@@ -137,7 +100,6 @@ pub(super) struct BodeState {
     collected: Option<analysis::Comparable>,
     held_up_to: u64,
     pub(super) running: Option<Sweep>,
-    link: Option<Link>,
     /// Points of the last sweep, or of the sweep by hand.
     pub(super) swept: Vec<Point>,
     pub(super) by_hand: Vec<Point>,
@@ -154,7 +116,6 @@ impl Default for BodeState {
             collected: None,
             held_up_to: 0,
             running: None,
-            link: None,
             swept: Vec::new(),
             by_hand: Vec::new(),
             steady: Steady::default(),
@@ -262,7 +223,12 @@ impl OscApp {
         }
         self.s.settings = sweep.wanted;
         self.bode.running = Some(sweep);
-        self.bode.link = Some(Link::open(b.generator, b.port.clone(), b.both, ctx.clone()));
+        let device = Device { kind: b.generator, port: b.port.clone() };
+        let both = b.both;
+        if self.outputs.other(User::Bode, &device) == Some(User::Card) {
+            self.generator_off(tr("Switched off: the Bode sweep uses this generator.").into());
+        }
+        self.outputs.open(User::Bode, device, both, ctx.clone());
         self.bode.swept.clear();
         self.bode.note = tr("Sweeping…").into();
         self.take_step(step);
@@ -272,10 +238,7 @@ impl OscApp {
     pub(super) fn stop_sweep(&mut self, note: String) {
         let Some(sweep) = self.bode.running.take() else { return };
         self.s.settings = sweep.original;
-        // The link ends once it has carried this out.
-        if let Some(link) = self.bode.link.take() {
-            let _ = link.commands.send(Command::Off);
-        }
+        self.outputs.close(User::Bode);
         self.bode.note = note;
         self.reset_statistics();
     }
@@ -287,9 +250,7 @@ impl OscApp {
                 let b = &self.s.bode;
                 let sine = b.sine || b.generator.sine_only();
                 let level = stimulus::level_at(b.level, &b.bands, hz);
-                if let Some(link) = &self.bode.link {
-                    let _ = link.commands.send(Command::Set { hz, sine, level });
-                }
+                self.outputs.send(User::Bode, Command::Set { hz, sine, level });
             }
             Step::Apply(s) => self.s.settings = s,
             Step::Done(text) => self.stop_sweep(text),
@@ -313,7 +274,7 @@ impl OscApp {
             self.stop_sweep(why.into());
             return;
         }
-        let Some(answer) = self.bode.link.as_ref().and_then(|l| l.answers.try_recv().ok()) else { return };
+        let Some(answer) = self.outputs.answer(User::Bode) else { return };
         match answer {
             Ok(hz) => {
                 let Some(sweep) = &mut self.bode.running else { return };
@@ -635,12 +596,6 @@ fn bode_buttons(
 }
 
 /// A field for a level, in the unit of the generator.
-fn level_field(value: &mut f64, kind: Kind) -> egui::DragValue<'_> {
-    let (unit, range) = kind.level();
-    let speed = (range.end() - range.start()) / 400.0;
-    egui::DragValue::new(value).speed(speed).range(range).suffix(format!(" {unit}"))
-}
-
 /// The names of the popup's rows, for the width of their column.
 fn popup_words() -> [&'static str; 10] {
     [
@@ -659,25 +614,11 @@ fn popup_words() -> [&'static str; 10] {
 
 /// Which generator the sweep sets, and where it is.
 fn generator_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, setup: &mut BodeSetup, external: bool) {
-    ui_kit::line(ui, pal, column, tr("Generator"), |ui| {
-        let mut kind = setup.generator;
-        let name = |k: &Kind| tr(k.label()).to_string();
-        let hint = |k: &Kind| tr(k.port_help().1);
-        let width = ui.available_width().min(170.0);
-        if ui_kit::pick_hints(ui, "generator", width, &mut kind, &Kind::ALL, name, hint).changed() {
-            // Another unit, another place.
-            (setup.generator, setup.level) = (kind, kind.default_level());
-            setup.bands.clear();
-            setup.port.clear();
-        }
-    });
-    let (hint, help) = setup.generator.port_help();
-    let place = if setup.generator == Kind::Sound { tr("Device") } else { tr("Where") };
-    ui_kit::line(ui, pal, column, place, |ui| {
-        let width = (ui.available_width() - 8.0).min(170.0);
-        let edit = egui::TextEdit::singleline(&mut setup.port).desired_width(width).hint_text(tr(hint));
-        ui.add(edit).on_hover_text(tr(help));
-    });
+    if outputs::source_rows(ui, pal, column, &mut setup.generator, &mut setup.port) {
+        // Another unit.
+        setup.level = setup.generator.default_level();
+        setup.bands.clear();
+    }
     if external {
         ui_kit::toggle_row(ui, pal, &mut setup.sync, tr("Capture on its sync")).on_hover_text(tr(
             "Wire the generator's sync output (3.3 or 5 V logic) to the scope's multi port: each capture then \
@@ -749,16 +690,6 @@ fn manual_reading(f: &Frame, from: f64, to: f64, pair: Pair) -> Result<Tone, Str
         return Err(fill(tr("No signal on CH{}."), &[&(a + 1)]));
     }
     bode::tone(x, y, f.dt, None).ok_or_else(|| tr("Too few periods on screen: choose a slower timebase.").into())
-}
-
-/// A field for a frequency of a sweep.
-fn frequency_field(hz: &mut f64) -> egui::DragValue<'_> {
-    let speed = (*hz * 0.01).max(0.1);
-    egui::DragValue::new(hz)
-        .speed(speed)
-        .range(sweep::LOWEST_HZ..=sweep::HIGHEST_HZ)
-        .custom_formatter(|v, _| fmt_si(v, "Hz"))
-        .custom_parser(parse_frequency)
 }
 
 /// A frequency typed by hand, with k or M.

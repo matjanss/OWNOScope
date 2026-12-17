@@ -38,6 +38,8 @@ pub(super) struct PanelState {
     /// The Timebase and Trigger cards as one line.
     pub timebase_folded: bool,
     pub trigger_folded: bool,
+    /// The signal generator's card unfolded: it is folded at first.
+    pub generator_open: bool,
 }
 
 /// Size of the arrow that hides and shows the settings panel.

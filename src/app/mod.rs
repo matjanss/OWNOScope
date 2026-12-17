@@ -48,6 +48,7 @@ mod editing;
 mod eye_window;
 mod files;
 mod firmware_dialog;
+mod generator_card;
 mod hunt_window;
 mod identify_window;
 mod jitter_breakdown;
@@ -57,6 +58,7 @@ mod layout;
 mod log_question;
 mod logger_window;
 mod mask_window;
+mod outputs;
 mod panes;
 mod power_window;
 mod probe_window;
@@ -306,6 +308,9 @@ pub struct Saved {
     hunt: crate::hunt::Setup,
     mask: mask_window::MaskSetup,
     bode: bode_window::BodeSetup,
+    /// The signal generator card's signal, and the signals kept by name.
+    generator: generator_card::GeneratorSetup,
+    generator_presets: Vec<generator_card::Preset>,
     /// Ranges that follow the signal, per channel, and a trigger level that does.
     #[serde(deserialize_with = "crate::settings::padded")]
     auto_range: [bool; MAX_CHANNELS],
@@ -449,6 +454,8 @@ impl Default for Saved {
             hunt: Default::default(),
             mask: Default::default(),
             bode: Default::default(),
+            generator: Default::default(),
+            generator_presets: Vec::new(),
             correction: Default::default(),
             soft: Default::default(),
             auto_range: [false; MAX_CHANNELS],
@@ -560,6 +567,7 @@ impl Saved {
         s.fft_cursor = s.fft_cursor.map(|hz| if hz.is_finite() { hz.max(0.0) } else { 0.0 });
         s.mask.sanitize();
         s.bode.sanitize();
+        s.generator.sanitize();
         s.soft.sanitize();
         if !(s.log.interval.is_finite() && s.log.interval >= 0.0) {
             s.log.interval = 1.0;
@@ -736,6 +744,9 @@ pub struct OscApp {
     trend_counted: counter_window::Counted,
     probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
+    generator: generator_card::GeneratorState,
+    /// The signal sources in use.
+    outputs: outputs::Outputs,
     /// The next drag over the screen makes a mask zone.
     drawing_zone: bool,
     screen: display::Screen,
@@ -1021,6 +1032,8 @@ impl OscApp {
             trend_counted: Default::default(),
             probe_help: Default::default(),
             bode: Default::default(),
+            generator: Default::default(),
+            outputs: Default::default(),
             drawing_zone: false,
             screen: Default::default(),
             digital: Default::default(),
@@ -1331,6 +1344,8 @@ impl OscApp {
 
     /// Stop the capture thread and the scope.
     fn close(&mut self) {
+        // No source is left putting out a signal.
+        self.outputs.finish();
         self.server = None;
         self.core().send(Command::Quit);
         // Wait for the capture thread, so it can stop the scope before we leave.
@@ -1380,6 +1395,7 @@ impl OscApp {
         self.keep_screen_on();
         self.keep_awake_for_recording();
         self.check_sweep();
+        self.check_generator(&ctx);
         self.check_hunt();
         self.take_frame();
         self.force_for_level();
