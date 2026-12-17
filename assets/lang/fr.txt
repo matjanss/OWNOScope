@@ -1495,8 +1495,8 @@ Synchro
 Take a probe's or cable's frequency response out of the signal, from a curve the Bode plot saved or measured
 Retirer du signal la réponse en fréquence d'une sonde ou d'un câble, d'après une courbe enregistrée ou mesurée par le diagramme de Bode
 
-Test generator
-Générateur de test
+Test generator (ESP32)
+Générateur de test (ESP32)
 
 Test report…
 Rapport de test…

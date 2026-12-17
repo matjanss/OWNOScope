@@ -89,7 +89,7 @@ what can be trusted above a few MHz.
 
 | Generator | "Where" | Frequencies | Level |
 | --- | --- | --- | --- |
-| [Test generator](../advanced/test-generator.md) | Serial port; found by itself on Linux | 5 Hz to 10 MHz square, 130 Hz to 100 kHz sine | Sine only, roughly: 3.3 Vpp halved in up to three steps |
+| [Test generator (ESP32)](../advanced/test-generator.md) | Serial port; found by itself on Linux | 5 Hz to 10 MHz square, 130 Hz to 100 kHz sine | Sine only, roughly: 3.3 Vpp halved in up to three steps |
 | Siglent SDG | Network address (port 5025), or on Linux `/dev/usbtmc0` | 5 Hz to 10 MHz | Peak to peak volts |
 | JDS6600 | Serial port, 115200 baud | 5 Hz to 10 MHz | Peak to peak volts |
 | Sound output | Empty for the default; on Linux an ALSA device name | 20 Hz to 20 kHz, sine | Percent of full scale |

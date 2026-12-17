@@ -44,11 +44,15 @@ Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstabl
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
 ## Run 88 (G3) — waveforms, after what run 87 left over
+Discussed 2026-12-17 (branch `run-88`): all five items in this run; the sound output
+through the `cpal` crate on every system; DC offset the only output setting (load,
+DC blocking and shutdown left out); no cable to the Scarlett, so its measurements go
+under "Your tests".
 The first four items were asked for by the user (2026-12-17). G3 itself (the row and the
 waveform table under "Signal generator and test-signal applications") is still to be
 discussed before it starts.
 
-- [ ] Call the source "Test generator (ESP32)": the user looked for the ESP32 in the list
+- [x] Call the source "Test generator (ESP32)": the user looked for the ESP32 in the list
       (German and French texts, the manual's mentions of the name)
 - [ ] Square wave on the sound output (G2's row in the table says "to add"; run 87 left it
       out): `Sound` makes only sines and `Kind::sine_only` says so. The Bode sweep will then

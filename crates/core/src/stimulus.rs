@@ -33,7 +33,7 @@ impl Kind {
 
     pub fn label(self) -> &'static str {
         match self {
-            Kind::TestGenerator => "Test generator",
+            Kind::TestGenerator => "Test generator (ESP32)",
             Kind::Siglent => "Siglent SDG",
             Kind::Jds6600 => "JDS6600",
             Kind::Sound => "Sound output",

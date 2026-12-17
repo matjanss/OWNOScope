@@ -11,7 +11,7 @@ whether the output is **On** or **Off**.
 
 **⋯** on the card holds the generator and where it is: the
 [same choices as for a Bode sweep](bode.md#sweep-generators), though the card and the
-Bode plot each keep their own. With the test generator, **Same on CH2** puts the signal
+Bode plot each keep their own. With the Test generator (ESP32), **Same on CH2** puts the signal
 on its second output too.
 
 **Only the test generator has been tried.** The Siglent SDG and the JDS6600 have not,

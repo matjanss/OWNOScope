@@ -1495,8 +1495,8 @@ Sync
 Take a probe's or cable's frequency response out of the signal, from a curve the Bode plot saved or measured
 Den Frequenzgang eines Tastkopfs oder Kabels aus dem Signal herausrechnen, nach einer vom Bode-Diagramm gespeicherten oder gemessenen Kurve
 
-Test generator
-Testgenerator
+Test generator (ESP32)
+Testgenerator (ESP32)
 
 Test report…
 Prüfbericht…
