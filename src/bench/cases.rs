@@ -39,7 +39,7 @@ use crate::settings::{
 use crate::softtrig::{self, Condition, Decoding, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrogram::{self, Waterfall};
 use crate::spectrum::{self, ChannelSetup, Hold, TraceMode, Window};
-use crate::stimulus::{Shape, Signal as Generated};
+use crate::stimulus::{Burst, BurstKind, Shape, Signal as Generated};
 use crate::sweep;
 use crate::timeline_search;
 use serde_json::{Value, json};
@@ -156,6 +156,76 @@ fn generator_card(rig: &mut Rig) -> Check {
             near(&format!("{what} Vpp"), vpp, level, if level > 3.0 { 0.7 } else { 0.25 })?;
             seen.push(format!("{what} {vpp:.2} V"));
         }
+    }
+    Ok(seen.join(", "))
+}
+
+/// The part of the screen where channel `c` is away from the middle of its wave.
+fn sounding(f: &Frame, c: usize) -> Result<f64, String> {
+    let (_, d) = f.on_screen(c).ok_or("no samples")?;
+    Ok(d.iter().filter(|&&v| (v - 1.65).abs() > 0.5).count() as f64 / d.len().max(1) as f64)
+}
+
+/// Fire the generator once and take the capture it sets off.
+fn fired(rig: &mut Rig, s: Settings) -> Result<Arc<Frame>, String> {
+    rig.scope.push(s);
+    std::thread::sleep(Duration::from_secs(1));
+    let seen = rig.scope.seq();
+    rig.signal(&["fire"])?;
+    let f = rig.scope.next(&s, seen, Duration::from_secs(5))?.ok_or("firing set off no capture")?;
+    rig.last = Some(f.clone());
+    Ok(f)
+}
+
+/// Bursts of cycles and gates, one burst when fired, and single edges, as the
+/// generator card asks for them, on both channels.
+fn bursts(rig: &mut Rig) -> Check {
+    let mut seen = Vec::new();
+    let square = Generated { shape: Shape::Square, hz: 1000.0, level: 2.0, offset: 1.65, ..Generated::default() };
+    let cycles = Burst { cycles: 5, ..Burst::default() };
+    let gate = Burst { kind: BurstKind::Gate, ..Burst::default() };
+    // 20 ms on the screen: two periods of 10 ms.
+    let mut s = base(2e-3);
+    s.trigger.mode = TrigMode::Auto;
+    for (what, burst, part) in [("5 cycles", cycles, 0.5), ("2 ms gate", gate, 0.2)] {
+        rig.signal(&["off"])?;
+        let lines = lines(&Generated { burst: Some(burst), ..square }, true);
+        rig.signal(&lines.iter().map(String::as_str).collect::<Vec<_>>())?;
+        for f in rig.capture(s, CAPTURES)? {
+            for c in 0..2 {
+                near(&format!("CH{} {what}", c + 1), sounding(&f, c)?, part, 0.02)?;
+            }
+        }
+        seen.push(what.to_string());
+    }
+    // Once: the screen is quiet but for one burst from the trigger on.
+    s.trigger.mode = TrigMode::Normal;
+    s.trigger.level = 2.2;
+    rig.signal(&["off"])?;
+    let once = lines(&Generated { burst: Some(Burst { once: true, ..cycles }), ..square }, true);
+    rig.signal(&once.iter().map(String::as_str).collect::<Vec<_>>())?;
+    for _ in 0..3 {
+        let f = fired(rig, s)?;
+        for c in 0..2 {
+            near(&format!("CH{} burst once", c + 1), sounding(&f, c)?, 0.25, 0.02)?;
+        }
+    }
+    seen.push("once".to_string());
+    rig.signal(&["off"])?;
+    let edge = Burst { kind: BurstKind::Edge, ..Burst::default() };
+    let edge = lines(&Generated { burst: Some(edge), ..square }, true);
+    rig.signal(&edge.iter().map(String::as_str).collect::<Vec<_>>())?;
+    for (slope, before, after) in [(Slope::Rising, 0.65, 2.65), (Slope::Falling, 2.65, 0.65)] {
+        s.trigger.slope = slope;
+        s.trigger.level = 1.65;
+        let f = fired(rig, s)?;
+        for c in 0..2 {
+            let (_, d) = f.on_screen(c).ok_or("no samples")?;
+            let mean = |part: &[f32]| part.iter().map(|&v| v as f64).sum::<f64>() / part.len().max(1) as f64;
+            near(&format!("CH{} before the {slope:?} edge", c + 1), mean(&d[..d.len() / 10]), before, 0.25)?;
+            near(&format!("CH{} after the {slope:?} edge", c + 1), mean(&d[2 * d.len() / 3..]), after, 0.25)?;
+        }
+        seen.push(format!("{slope:?} edge"));
     }
     Ok(seen.join(", "))
 }
@@ -3905,6 +3975,7 @@ pub(super) fn all() -> Vec<Case> {
         cases.push(case(format!("auto ranging: {name}"), run));
     }
     cases.push(case("generator card", generator_card));
+    cases.push(case("bursts", bursts));
     cases.push(case("scpi over tcp", scpi_over_tcp));
     cases.push(case("scpi pass fail", scpi_pass_fail));
     cases.push(case("mcp tools", mcp_tools));

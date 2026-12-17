@@ -2,12 +2,13 @@
 //! WASAPI on Windows, CoreAudio on macOS). The samples are made here as they are
 //! asked for. It cannot hold a steady voltage, since its output is AC coupled.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
 
-use ownoscope_instruments::generators::{Shape, Signal, Source};
+use ownoscope_instruments::generators::{BurstKind, Shape, Signal, Source};
 use ownoscope_instruments::lock::Locked;
 
 /// Samples a second unless another rate is chosen.
@@ -142,6 +143,13 @@ struct Voice {
     target: f64,
     step: f64,
     made: u64,
+    /// Samples into the burst's period, and whether one is running.
+    burst_at: u64,
+    running: bool,
+    /// Where a single edge is.
+    high: bool,
+    /// The signal the three above belong to: another starts them over.
+    last: Option<Signal>,
 }
 
 impl Voice {
@@ -159,7 +167,47 @@ impl Voice {
             target: f64::NAN,
             step: 0.0,
             made: 0,
+            burst_at: 0,
+            running: false,
+            high: false,
+            last: None,
         }
+    }
+
+    /// Start the burst that waits, or make the edge.
+    fn fire(&mut self) {
+        match self.last.and_then(|s| s.burst) {
+            Some(b) if b.kind == BurstKind::Edge => self.high = !self.high,
+            Some(_) => (self.burst_at, self.running) = (0, true),
+            None => {}
+        }
+    }
+
+    /// Whether this sample is part of a burst; a signal without bursts always is.
+    fn burst_step(&mut self, s: &Signal) -> bool {
+        if Some(*s) != self.last {
+            self.last = Some(*s);
+            (self.burst_at, self.high) = (0, false);
+            self.running = s.burst.is_some_and(|b| !b.once);
+        }
+        let Some(b) = s.burst else { return true };
+        if b.kind == BurstKind::Edge {
+            return true;
+        }
+        let seconds = if b.kind == BurstKind::Cycles { b.cycles as f64 / s.hz } else { b.width };
+        let on = (seconds * self.rate).round() as u64;
+        // Its cycles start where the signal does; a gate lets through what runs.
+        if self.burst_at == 0 && b.kind == BurstKind::Cycles {
+            self.phase = 0.0;
+        }
+        let sounding = self.running && self.burst_at < on;
+        self.burst_at += 1;
+        if b.once {
+            self.running &= self.burst_at < on;
+        } else if self.burst_at >= (b.period * self.rate).round() as u64 {
+            self.burst_at = 0;
+        }
+        sounding
     }
 
     /// -1 to 1, from a repeatable sequence.
@@ -237,8 +285,11 @@ impl Voice {
             Shape::PinkNoise => Some(self.pink()),
             _ => None,
         };
+        let sounding = self.burst_step(s);
+        let edge = s.burst.filter(|b| b.kind == BurstKind::Edge).map(|_| if self.high { 1.0 } else { -1.0 });
         let out = [0.0, s.phase / 360.0].map(|ahead| {
             let v = noise.map_or_else(|| Self::shape(s, self.phase + ahead), |n| n as f64);
+            let v = edge.unwrap_or(if sounding { v } else { 0.0 });
             (self.level * v + added).clamp(-1.0, 1.0) as f32
         });
         self.phase = (self.phase + s.hz / self.rate).fract();
@@ -252,16 +303,23 @@ fn stream<T: SizedSample + FromSample<f32>>(
     config: cpal::StreamConfig,
     wanted: Arc<Mutex<Signal>>,
     failed: Arc<Mutex<Option<String>>>,
+    fired: Arc<AtomicU32>,
 ) -> Result<cpal::Stream, cpal::Error> {
     let channels = config.channels.max(1) as usize;
     let mut voice = Voice::new(config.sample_rate);
     let mut signal = *wanted.locked();
+    let mut seen = fired.load(Ordering::Relaxed);
     device.build_output_stream(
         config,
         move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
             // The one setting it does not wait for the one making sound.
             if let Ok(new) = wanted.try_lock() {
                 signal = *new;
+            }
+            let count = fired.load(Ordering::Relaxed);
+            if count != seen {
+                seen = count;
+                voice.fire();
             }
             for frame in data.chunks_mut(channels) {
                 let [left, right] = voice.frame(&signal);
@@ -292,12 +350,21 @@ pub struct Sound {
     /// Why the stream stopped working.
     failed: Arc<Mutex<Option<String>>>,
     stream: Option<cpal::Stream>,
+    /// How often it has been fired.
+    fired: Arc<AtomicU32>,
 }
 
 impl Sound {
     /// The output of that name (empty for the usual one) at `rate` samples a second.
     pub fn new(name: &str, rate: u32) -> Result<Sound, String> {
-        Ok(Sound { name: name.to_string(), rate, wanted: Default::default(), failed: Default::default(), stream: None })
+        Ok(Sound {
+            name: name.to_string(),
+            rate,
+            wanted: Default::default(),
+            failed: Default::default(),
+            stream: None,
+            fired: Default::default(),
+        })
     }
 
     fn start(&mut self) -> Result<cpal::Stream, String> {
@@ -318,12 +385,12 @@ impl Sound {
             .ok_or_else(|| format!("the sound output does not take {rate} samples a second"))?;
         let config =
             cpal::StreamConfig { channels: best.channels(), sample_rate: rate, buffer_size: cpal::BufferSize::Default };
-        let (wanted, failed) = (self.wanted.clone(), self.failed.clone());
+        let (wanted, failed, fired) = (self.wanted.clone(), self.failed.clone(), self.fired.clone());
         let built = match best.sample_format() {
-            SampleFormat::F32 => stream::<f32>(&device, config, wanted, failed),
-            SampleFormat::I32 => stream::<i32>(&device, config, wanted, failed),
-            SampleFormat::I24 => stream::<cpal::I24>(&device, config, wanted, failed),
-            _ => stream::<i16>(&device, config, wanted, failed),
+            SampleFormat::F32 => stream::<f32>(&device, config, wanted, failed, fired),
+            SampleFormat::I32 => stream::<i32>(&device, config, wanted, failed, fired),
+            SampleFormat::I24 => stream::<cpal::I24>(&device, config, wanted, failed, fired),
+            _ => stream::<i16>(&device, config, wanted, failed, fired),
         };
         let built = built.map_err(|e| format!("could not open the sound output: {e}"))?;
         built.play().map_err(|e| format!("could not start the sound output: {e}"))?;
@@ -349,6 +416,11 @@ impl Source for Sound {
 
     fn off(&mut self) -> Result<(), String> {
         self.stream = None;
+        Ok(())
+    }
+
+    fn fire(&mut self) -> Result<(), String> {
+        self.fired.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
 }
@@ -403,6 +475,40 @@ mod tests {
         let v = left(spiked, RATE as usize / 10);
         let spikes = v.windows(2).filter(|w| w[0] == 0.0 && w[1] > 0.3).count();
         assert!((9..=10).contains(&spikes), "{spikes}");
+    }
+
+    #[test]
+    fn bursts_gates_and_edges() {
+        use ownoscope_instruments::generators::Burst;
+        let with = |burst| Signal { burst: Some(burst), ..signal(Shape::Square) };
+        let sounding = |v: &[f32]| v.iter().filter(|x| x.abs() > 0.4).count();
+        // Past the soft start: the burst starts anew where it is changed.
+        let started = |s: &Signal| {
+            let mut v = Voice::new(RATE);
+            v.level = 0.5;
+            v.target = 0.5;
+            v.made = 1;
+            let first: Vec<f32> = (0..480).map(|_| v.frame(s)[0]).collect();
+            (v, first)
+        };
+        // Three periods of 1 kHz every 10 ms at 48 kHz.
+        let three = Burst { cycles: 3, ..Burst::default() };
+        assert_eq!(sounding(&started(&with(three)).1), 144);
+        let gate = Burst { kind: BurstKind::Gate, width: 2e-3, ..Burst::default() };
+        assert_eq!(sounding(&started(&with(gate)).1), 96);
+
+        let once = with(Burst { once: true, ..three });
+        let (mut v, first) = started(&once);
+        assert_eq!(sounding(&first), 0);
+        v.fire();
+        let after: Vec<f32> = (0..2000).map(|_| v.frame(&once)[0]).collect();
+        assert_eq!(sounding(&after), 144);
+
+        let edge = with(Burst { kind: BurstKind::Edge, ..Burst::default() });
+        let (mut v, first) = started(&edge);
+        assert!(first.iter().all(|&x| x == -0.5));
+        v.fire();
+        assert_eq!(v.frame(&edge)[0], 0.5);
     }
 
     #[test]

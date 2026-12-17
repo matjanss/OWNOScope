@@ -65,8 +65,9 @@ int32_t codes(float volts) { return static_cast<int32_t>(volts / FULL * 255 * 65
 std::string parseWave(const Command& c, int& ch, Wave& wave) {
     const char* use =
         "use: wave <1|2> <square|sine|flat|triangle|up|down> <hz> <vpp> [offset=1.65] [duty=50] [phase=0] "
-        "[noise=0] [pink=0] [hum=0] [humhz=50] [spike=0] [every=1s]";
-    const std::string unknown = c.unknownOption({"offset", "duty", "phase", "noise", "pink", "hum", "humhz", "spike", "every"});
+        "[noise=0] [pink=0] [hum=0] [humhz=50] [spike=0] [every=1s] [burst=n | gate=t] [period=t] [once=0]";
+    const std::string unknown = c.unknownOption(
+        {"offset", "duty", "phase", "noise", "pink", "hum", "humhz", "spike", "every", "burst", "gate", "period", "once"});
     if (!unknown.empty()) return "unknown option " + unknown;
     if (c.args.size() != 4 || !parseChannel(c.args[0], ch)) return use;
     wave = Wave();
@@ -82,6 +83,8 @@ std::string parseWave(const Command& c, int& ch, Wave& wave) {
         wave.shape = Shape::Up;
     } else if (c.args[1] == "down") {
         wave.shape = Shape::Down;
+    } else if (c.args[1] == "step") {
+        wave.shape = Shape::Step;
     } else {
         return use;
     }
@@ -106,8 +109,25 @@ std::string parseWave(const Command& c, int& ch, Wave& wave) {
             fine = parseTime(value, ns) && ns >= 1000000 && ns <= 60000000000ULL;
             wave.spikeEvery = static_cast<float>(ns * 1e-9);
         }
+        if (key == "burst") {
+            uint64_t n = 0;
+            fine = parseNumber(value, 1000000, n) && n >= 1;
+            wave.burst = Burst::Cycles;
+            wave.cycles = static_cast<uint32_t>(n);
+        }
+        if (key == "gate" || key == "period") {
+            uint64_t ns = 0;
+            fine = parseTime(value, ns) && ns >= 10000 && ns <= 60000000000ULL;
+            if (key == "gate") wave.burst = Burst::Gate;
+            (key == "gate" ? wave.gate : wave.period) = static_cast<float>(ns * 1e-9);
+        }
+        if (key == "once") {
+            fine = value == "0" || value == "1";
+            wave.once = value == "1";
+        }
         if (!fine) return "bad value for " + key;
     }
+    if (c.options.count("burst") && c.options.count("gate")) return "burst or gate, not both";
     return "";
 }
 
@@ -127,7 +147,16 @@ std::string parseRamp(const Command& c, int& ch, float& vpp, float& seconds) {
 WaveState startWave(const Wave& wave) {
     WaveState s;
     s.vpp = s.target = wave.vpp;
+    s.running = !wave.once;
     return s;
+}
+
+void fire(const Wave& wave, WaveState& state) {
+    if (wave.shape == Shape::Step) state.high = !state.high;
+    if (wave.burst != Burst::None) {
+        state.burstAt = 0;
+        state.running = true;
+    }
 }
 
 void rampWave(WaveState& state, float vpp, float seconds) {
@@ -159,10 +188,28 @@ void IRAM_ATTR fill(const Wave& wave, WaveState& state, float dt, uint8_t* out, 
     const uint32_t every = static_cast<uint32_t>(wave.spikeEvery / dt + 0.5f);
     const uint32_t lasts = static_cast<uint32_t>(SPIKE_SECONDS / dt + 0.5f);
 
+    // A burst, in samples.
+    const bool bursts = wave.burst != Burst::None;
+    const uint32_t period = static_cast<uint32_t>(wave.period / dt + 0.5f);
+    const uint32_t on = static_cast<uint32_t>(
+        (wave.burst == Burst::Cycles ? static_cast<double>(wave.cycles) / wave.hz : static_cast<double>(wave.gate)) / dt + 0.5);
+
     // A copy the compiler can keep in registers: `out` could be anything, the state
     // included, as far as it knows.
     WaveState L = state;
     for (size_t i = 0; i < count; i++) {
+        bool sounding = true;
+        if (bursts) {
+            // Its cycles start where the wave does; a gate lets through what runs.
+            if (L.burstAt == 0 && wave.burst == Burst::Cycles) L.phase = 0 - step;
+            sounding = L.running && L.burstAt < on;
+            L.burstAt++;
+            if (wave.once) {
+                if (L.burstAt >= on) L.running = false;
+            } else if (L.burstAt >= period) {
+                L.burstAt = 0;
+            }
+        }
         L.phase += step;
         const uint32_t at = static_cast<uint32_t>(L.phase >> 32) + ahead;
         // -32768 to 32767 across the size.
@@ -179,7 +226,9 @@ void IRAM_ATTR fill(const Wave& wave, WaveState& state, float dt, uint8_t* out, 
             case Shape::Up: level = static_cast<int32_t>(at >> 16) - 32768; break;
             case Shape::Down: level = 32767 - static_cast<int32_t>(at >> 16); break;
             case Shape::Flat: break;
+            case Shape::Step: level = L.high ? 32767 : -32767; break;
         }
+        if (!sounding) level = 0;
         int32_t v = offset + static_cast<int32_t>((static_cast<int64_t>(half) * level) >> 15);
         if (hum > 0) {
             L.humPhase += humStep;

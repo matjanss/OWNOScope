@@ -124,8 +124,8 @@ output only (the Siglent SDG and JDS6600 have never met a device and do not show
 - [x] **Where** is a box typed into with an arrow (`ui_kit::type_or_pick`): the serial ports
       with their USB names, CP210x first; nothing is opened or sent. The Siglent SDG gets a
       "Search the network" entry, run only when pressed
-- [ ] A **Mode** row: Steady, Modulated, Burst, Sequence; only that mode's rows show
-- [ ] Burst (cycles), gate and single edge
+- [x] A **Mode** row: Steady, Modulated, Burst, Sequence; only that mode's rows show
+- [x] Burst (cycles), gate and single edge
 - [ ] AM, FM, FSK, PSK, ASK
 - [ ] Sequences: steps of frequency, level and dwell (shape and offset as on the card), edited
       in a floating window; timed by the program (any source, 0.1 s or more) or by the

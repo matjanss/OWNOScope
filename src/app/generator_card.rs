@@ -6,12 +6,31 @@ use super::controls::fold_head;
 use super::outputs::{self, Command, Device, User, frequency_field, level_field};
 use super::*;
 use crate::lang::{fill, tr};
-use crate::stimulus::{self, Kind, Shape, Signal};
+use crate::stimulus::{self, Burst, BurstKind, Kind, Shape, Signal};
 
 /// Most presets kept.
 const MOST_PRESETS: usize = 32;
 /// The reference tones: 1 kHz and concert pitch A.
 const TONES: [(&str, f64); 2] = [("1 kHz", 1000.0), ("A440", 440.0)];
+
+/// What is done with the shape.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub(super) enum Mode {
+    #[default]
+    Steady,
+    Burst,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 2] = [Mode::Steady, Mode::Burst];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Mode::Steady => "Steady",
+            Mode::Burst => "Burst",
+        }
+    }
+}
 
 /// The signal set and where it goes. Whether the output is on is not kept.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -27,13 +46,24 @@ pub(super) struct GeneratorSetup {
     pub signal: Signal,
     /// The same goes to the second output.
     pub both: bool,
+    pub mode: Mode,
+    /// Used in `Mode::Burst`; `signal.burst` stays empty.
+    pub burst: Burst,
 }
 
 impl Default for GeneratorSetup {
     fn default() -> Self {
         let source = Kind::default();
         let signal = Signal { level: source.default_level(), offset: source.default_offset(), ..Signal::default() };
-        GeneratorSetup { source, port: String::new(), rate: stimulus::SOUND_RATE, signal, both: false }
+        GeneratorSetup {
+            source,
+            port: String::new(),
+            rate: stimulus::SOUND_RATE,
+            signal,
+            both: false,
+            mode: Mode::default(),
+            burst: Burst::default(),
+        }
     }
 }
 
@@ -67,9 +97,37 @@ impl GeneratorSetup {
         if let Some(offsets) = kind.offsets() {
             keep(&mut s.offset, (*offsets.start(), *offsets.end()), kind.default_offset());
         }
+        let b = &mut self.burst;
+        b.cycles = b.cycles.clamp(1, 1_000_000);
+        keep(&mut b.width, (10e-6, 60.0), Burst::default().width);
+        keep(&mut b.period, (100e-6, 60.0), Burst::default().period);
+        s.burst = None;
+        if self.composed().burst.is_some_and(|b| b.kind != BurstKind::Edge) && !self.signal.shape.periodic() {
+            self.signal.shape = Shape::default();
+        }
         // Last: how fast it goes depends on the rest.
-        let range = kind.range(s, self.rate);
-        keep(&mut s.hz, range, 1000.0);
+        let range = kind.range(&self.composed(), self.rate);
+        keep(&mut self.signal.hz, range, 1000.0);
+    }
+
+    /// The signal with what the mode does to it.
+    fn composed(&self) -> Signal {
+        let burst = (self.mode == Mode::Burst && self.source.bursts()).then_some(self.burst);
+        Signal { burst, ..self.signal }
+    }
+
+    /// The burst, where one is put out.
+    fn bursting(&self) -> Option<Burst> {
+        self.composed().burst
+    }
+
+    /// Take over a signal and what is done to it.
+    fn take(&mut self, signal: Signal) {
+        self.signal = Signal { burst: None, ..signal };
+        self.mode = if signal.burst.is_some() { Mode::Burst } else { Mode::Steady };
+        if let Some(burst) = signal.burst {
+            self.burst = burst;
+        }
     }
 
     /// Whether there is a second output for the phase to matter.
@@ -79,11 +137,11 @@ impl GeneratorSetup {
 
     /// The signal without what the source has not got.
     fn wanted(&self) -> Signal {
-        let (kind, mut s) = (self.source, self.signal);
+        let (kind, mut s) = (self.source, self.composed());
         if !kind.adds() {
             (s.noise, s.hum, s.spike) = (0.0, 0.0, 0.0);
         }
-        if !kind.glides() {
+        if !kind.glides() || s.burst.is_some() {
             s.glide = 0.0;
         }
         if kind.offsets().is_none() {
@@ -124,6 +182,8 @@ pub(super) struct GeneratorState {
     pub(super) got: Option<f64>,
     /// Why the output went off.
     pub(super) note: String,
+    /// How often it was fired since it was last set.
+    fired: u32,
 }
 
 impl OscApp {
@@ -172,6 +232,7 @@ impl OscApp {
         if self.generator.sent != Some(wanted) {
             self.outputs.send(User::Card, wanted);
             self.generator.sent = Some(wanted);
+            self.generator.fired = 0;
         }
         while let Some(answer) = self.outputs.answer(User::Card) {
             match answer {
@@ -243,15 +304,23 @@ impl OscApp {
             tr("Added"),
         ];
         let more = [tr("Rise"), tr("Fall"), tr("Phase"), tr("Glide"), tr("Preset")];
-        let column = ui_kit::column(ui, &[&names[..], &more[..]].concat());
+        let burst_names = [tr("Mode"), tr("Burst"), tr("Cycles"), tr("Open"), tr("Every")];
+        let column = ui_kit::column(ui, &[&names[..], &more[..], &burst_names[..]].concat());
         let g = &mut self.s.generator;
         let kind = g.source;
         let shape = g.signal.shape;
-        ui_kit::line(ui, pal, column, tr("Shape"), |ui| {
-            let width = ui.available_width().min(170.0);
-            ui_kit::pick(ui, "generator shape", width, &mut g.signal.shape, kind.shapes(), |s| tr(s.label()).into());
-        });
-        if shape.periodic() {
+        let bursting = g.bursting().map(|b| b.kind);
+        // A single edge has no shape of its own.
+        let edge = bursting == Some(BurstKind::Edge);
+        if !edge {
+            let shapes: Vec<Shape> =
+                kind.shapes().iter().copied().filter(|s| bursting.is_none() || s.periodic()).collect();
+            ui_kit::line(ui, pal, column, tr("Shape"), |ui| {
+                let width = ui.available_width().min(170.0);
+                ui_kit::pick(ui, "generator shape", width, &mut g.signal.shape, &shapes, |s| tr(s.label()).into());
+            });
+        }
+        if shape.periodic() && !edge {
             ui_kit::line(ui, pal, column, tr("Frequency"), |ui| {
                 let (lowest, highest) = kind.range(&g.signal, g.rate);
                 ui_kit::value_box(ui, 80.0, frequency_field(&mut g.signal.hz).range(lowest..=highest));
@@ -262,7 +331,7 @@ impl OscApp {
                 }
             });
         }
-        if shape.sized() {
+        if shape.sized() || edge {
             ui_kit::line(ui, pal, column, tr("Level"), |ui| {
                 let hint = match kind {
                     Kind::TestGenerator => tr("Peak to peak. A 3.3 V square about 1.65 V comes from the pin itself: \
@@ -286,13 +355,13 @@ impl OscApp {
             });
         }
         let s = &mut g.signal;
-        if shape == Shape::Square {
+        if shape == Shape::Square && !edge {
             ui_kit::line(ui, pal, column, tr("Duty"), |ui| {
                 let field = egui::DragValue::new(&mut s.duty).speed(0.2).range(0.1..=99.9).suffix(" %");
                 ui_kit::value_box(ui, 80.0, field).on_hover_text(tr("The part of a period it is high"));
             });
         }
-        if shape == Shape::Pulse {
+        if shape == Shape::Pulse && !edge {
             ui_kit::line(ui, pal, column, tr("Width"), |ui| seconds_box(ui, &mut s.width, 1e-6, "µs"));
             if kind.edges() {
                 ui_kit::line(ui, pal, column, tr("Rise"), |ui| seconds_box(ui, &mut s.rise, 1e-9, "ns"));
@@ -301,7 +370,7 @@ impl OscApp {
         }
         if g.both || kind == Kind::Sound {
             let s = &mut g.signal;
-            if shape.periodic() {
+            if shape.periodic() && !edge {
                 ui_kit::line(ui, pal, column, tr("Phase"), |ui| {
                     let field = egui::DragValue::new(&mut s.phase).speed(1.0).range(0.0..=360.0).suffix("°");
                     ui_kit::value_box(ui, 80.0, field).on_hover_text(tr("How far the second output is ahead"));
@@ -311,14 +380,18 @@ impl OscApp {
         if kind.adds() && shape != Shape::Floating {
             ui_kit::line(ui, pal, column, tr("Added"), |ui| added(ui, pal, kind, &mut g.signal));
         }
-        if kind.glides() && shape.sized() {
+        if kind.glides() && shape.sized() && bursting.is_none() {
             ui_kit::line(ui, pal, column, tr("Glide"), |ui| {
                 let field = egui::DragValue::new(&mut g.signal.glide).speed(0.05).range(0.0..=600.0).suffix(" s");
                 ui_kit::value_box(ui, 80.0, field).on_hover_text(tr("The time a change of level takes"));
             });
         }
+        if kind.bursts() {
+            mode_rows(ui, pal, column, g);
+        }
         ui_kit::line(ui, pal, column, tr("Preset"), |ui| self.preset_box(ui));
         ui_kit::toggle_row(ui, pal, on, tr("Output"));
+        self.fire_button(ui);
         let weak = |ui: &mut Ui, text: &str| {
             ui.add(egui::Label::new(RichText::new(text).weak().small()).wrap());
         };
@@ -340,10 +413,25 @@ impl OscApp {
         }
     }
 
+    /// Under the output switch, where a burst or an edge waits for it.
+    fn fire_button(&mut self, ui: &mut Ui) {
+        let Some(burst) = self.s.generator.bursting().filter(|b| b.waits()) else { return };
+        let word = match burst.kind {
+            BurstKind::Edge if self.generator.fired.is_multiple_of(2) => tr("Rising edge"),
+            BurstKind::Edge => tr("Falling edge"),
+            _ => tr("Fire"),
+        };
+        if ui.add_enabled(self.generator.on, egui::Button::new(word)).clicked() {
+            self.outputs.send(User::Card, Command::Fire);
+            self.generator.fired += 1;
+        }
+    }
+
     /// One box for the presets: pick one, or type a name to keep the signal under it.
     fn preset_box(&mut self, ui: &mut Ui) {
         let presets = &self.s.generator_presets;
-        let shown = presets.iter().find(|p| self.s.generator.signal == p.signal).map_or("—", |p| &p.name).to_string();
+        let composed = self.s.generator.composed();
+        let shown = presets.iter().find(|p| composed == p.signal).map_or("—", |p| &p.name).to_string();
         let (mut typed, mut picked, mut gone) = (None, None, None);
         let width = (ui.available_width() - 8.0).min(170.0);
         ui_kit::type_or_pick(
@@ -373,7 +461,8 @@ impl OscApp {
             self.save_preset(name);
         }
         if let Some(p) = picked.and_then(|i| self.s.generator_presets.get(i)) {
-            self.s.generator.signal = p.signal;
+            let signal = p.signal;
+            self.s.generator.take(signal);
         }
         if let Some(i) = gone {
             self.s.generator_presets.remove(i);
@@ -382,7 +471,7 @@ impl OscApp {
 
     /// Keep the signal under a name, in place of one that had it.
     pub(super) fn save_preset(&mut self, name: String) {
-        let preset = Preset { name, signal: self.s.generator.signal };
+        let preset = Preset { name, signal: self.s.generator.composed() };
         let presets = &mut self.s.generator_presets;
         match presets.iter().position(|p| p.name == preset.name) {
             Some(at) => presets[at] = preset,
@@ -408,11 +497,42 @@ impl OscApp {
     }
 }
 
+/// The mode, and what belongs to it.
+fn mode_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, g: &mut GeneratorSetup) {
+    ui_kit::line(ui, pal, column, tr("Mode"), |ui| {
+        let width = ui.available_width().min(170.0);
+        ui_kit::pick(ui, "generator mode", width, &mut g.mode, &Mode::ALL, |m| tr(m.label()).into());
+    });
+    if g.mode == Mode::Burst {
+        let b = &mut g.burst;
+        ui_kit::line(ui, pal, column, tr("Burst"), |ui| {
+            let width = ui.available_width().min(170.0);
+            ui_kit::pick(ui, "generator burst", width, &mut b.kind, &BurstKind::ALL, |k| tr(k.label()).into());
+        });
+        match b.kind {
+            BurstKind::Cycles => ui_kit::line(ui, pal, column, tr("Cycles"), |ui| {
+                let field = egui::DragValue::new(&mut b.cycles).speed(0.1).range(1..=1_000_000);
+                ui_kit::value_box(ui, 80.0, field).on_hover_text(tr("Periods of the signal in one burst"));
+            }),
+            BurstKind::Gate => ui_kit::line(ui, pal, column, tr("Open"), |ui| {
+                seconds_box(ui, &mut b.width, 1e-3, "ms");
+            }),
+            BurstKind::Edge => {}
+        }
+        if b.kind != BurstKind::Edge {
+            if !b.once {
+                ui_kit::line(ui, pal, column, tr("Every"), |ui| seconds_box(ui, &mut b.period, 1e-3, "ms"));
+            }
+            ui_kit::toggle_row(ui, pal, &mut b.once, tr("Only when fired"));
+        }
+    }
+}
+
 /// A time typed in a unit of `unit` seconds.
 fn seconds_box(ui: &mut Ui, seconds: &mut f64, unit: f64, name: &str) {
     let mut shown = *seconds / unit;
     let speed = (shown / 100.0).max(0.1);
-    let field = egui::DragValue::new(&mut shown).speed(speed).range(1.0..=1e7).suffix(format!(" {name}"));
+    let field = egui::DragValue::new(&mut shown).speed(speed).range(0.01..=1e7).suffix(format!(" {name}"));
     if ui_kit::value_box(ui, 80.0, field).changed() {
         *seconds = shown * unit;
     }

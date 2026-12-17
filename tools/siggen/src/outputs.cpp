@@ -161,6 +161,8 @@ std::string ramp(int ch, float vpp, float seconds) {
     return format("OK CH%d ramp to vpp=%.3f over %.3fs", ch + 1, vpp, seconds);
 }
 
+std::string fire() { return waves::fire() ? "OK fired" : "ERR nothing waits to be fired"; }
+
 std::string floating(int ch) {
     release(ch);
     const gpio_num_t pin = static_cast<gpio_num_t>(PIN[ch]);

@@ -28,6 +28,8 @@ std::string sine(int ch, uint32_t hz, int attenuation, bool inverted);
 // A wave made sample by sample (see wave.h), and its size changed while it runs.
 std::string wave(int ch, const siggen::Wave& w);
 std::string ramp(int ch, float vpp, float seconds);
+// Start the bursts that wait and move the steps, on both channels.
+std::string fire();
 // Let go of the pin altogether: neither driven nor pulled.
 std::string floating(int ch);
 

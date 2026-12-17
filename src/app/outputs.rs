@@ -38,6 +38,8 @@ impl Device {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Command {
     Set(Signal),
+    /// Start the burst that waits, or make the edge.
+    Fire,
     Off,
 }
 
@@ -80,15 +82,26 @@ impl Outputs {
                 let _ = t.join();
             }
             let mut open = stimulus::open(kind, &port, both, rate);
+            // The frequency last set, to answer a firing with.
+            let mut hz = 0.0;
+            // Taken from the queue while looking past a run of settings.
+            let mut held = None;
             // Ends when the link is dropped.
-            while let Ok(mut command) = inbox.recv() {
+            while let Some(mut command) = held.take().or_else(|| inbox.recv().ok()) {
                 // Only the last of a run of settings matters.
                 while matches!(command, Command::Set(_)) {
-                    let Ok(next) = inbox.try_recv() else { break };
-                    command = next;
+                    match inbox.try_recv() {
+                        Ok(next @ Command::Set(_)) => command = next,
+                        Ok(other) => {
+                            held = Some(other);
+                            break;
+                        }
+                        Err(_) => break,
+                    }
                 }
                 let answer = match (&mut open, command) {
-                    (Ok(g), Command::Set(signal)) => g.set(&signal),
+                    (Ok(g), Command::Set(signal)) => g.set(&signal).inspect(|&got| hz = got),
+                    (Ok(g), Command::Fire) => g.fire().map(|()| hz),
                     (Ok(g), Command::Off) => g.off().map(|()| 0.0),
                     (Err(e), _) => Err(e.clone()),
                 };

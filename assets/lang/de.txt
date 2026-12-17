@@ -3727,3 +3727,30 @@ Kein Generator hat geantwortet
 
 Found {}: see the list
 {} gefunden: siehe Liste
+
+Mode
+Modus
+
+Steady
+Dauerhaft
+
+Burst
+Burst
+
+Cycles
+Perioden
+
+Single edge
+Einzelflanke
+
+Periods of the signal in one burst
+Perioden des Signals in einem Burst
+
+Only when fired
+Nur auf Auslösen
+
+Rising edge
+Steigende Flanke
+
+Falling edge
+Fallende Flanke

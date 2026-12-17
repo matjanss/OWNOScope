@@ -112,6 +112,10 @@ esp_err_t start(int ch, const siggen::Wave& w) {
         // `phase` means something.
         const int other = 1 - ch;
         if (active[other] && wave[other].hz == w.hz) state[ch].phase = state[other].phase;
+        if (active[other] && wave[other].burst != siggen::Burst::None && w.burst != siggen::Burst::None &&
+            wave[other].period == w.period && !w.once) {
+            state[ch].burstAt = state[other].burstAt;
+        }
         active[ch] = true;
         e = rebuild();
         if (e != ESP_OK) {
@@ -124,6 +128,17 @@ esp_err_t start(int ch, const siggen::Wave& w) {
 }
 
 bool driving(int ch) { return active[ch]; }
+
+bool fire() {
+    Change change;
+    bool any = false;
+    for (int ch = 0; ch < 2; ch++) {
+        if (!active[ch] || (wave[ch].shape != siggen::Shape::Step && !wave[ch].once)) continue;
+        siggen::fire(wave[ch], state[ch]);
+        any = true;
+    }
+    return any;
+}
 
 bool ramp(int ch, float vpp, float seconds) {
     Change change;

@@ -28,7 +28,9 @@ const char* HELP =
     "sine <ch> <hz> [atten=0|6|12|18] [phase=0|180]\n"
     "wave <ch> <square|sine|flat|triangle|up|down> <hz> <vpp> [offset=1.65] [duty=50] [phase=0] [noise=0] [pink=0]\n"
     "     [hum=0] [humhz=50] [spike=0] [every=1s]\n"
+    "     [burst=n | gate=t] [period=t] [once=0]; shape step: an edge at each fire\n"
     "ramp <ch> <vpp> [time=0ms]\n"
+    "fire\n"
     "float <ch>\n"
     "clear\n"
     "uart <ch> <baud> <format> <hex>... [order=lsb|msb] [idle=high|low] [gap=bits] [fault=parity|stop] [word=n] [at=t]\n"
@@ -151,6 +153,7 @@ std::string handle(const siggen::Command& c) {
         if (!error.empty()) return "ERR " + error;
         return outputs::ramp(ch, vpp, seconds);
     }
+    if (c.name == "fire") return outputs::fire();
     if (c.name == "float") {
         if (a.size() != 1 || !parseChannel(a[0], ch) || !c.options.empty()) return "ERR use: float <1|2>";
         takePins();

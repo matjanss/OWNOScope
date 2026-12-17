@@ -10,7 +10,11 @@
 
 namespace siggen {
 
-enum class Shape { Square, Sine, Flat, Triangle, Up, Down };
+// Step holds one of its two ends and goes to the other at each `fire`.
+enum class Shape { Square, Sine, Flat, Triangle, Up, Down, Step };
+
+// Cycles of the wave, or a time of it, and the middle for the rest of the period.
+enum class Burst { None, Cycles, Gate };
 
 struct Wave {
     Shape shape = Shape::Flat;
@@ -31,6 +35,13 @@ struct Wave {
     // One sample this many volts higher, every so many seconds.
     float spike = 0;
     float spikeEvery = 1;
+    Burst burst = Burst::None;
+    uint32_t cycles = 1;
+    // Seconds on (Gate) and from one burst to the next.
+    float gate = 0.001f;
+    float period = 0.01f;
+    // Once after each `fire`, not every period.
+    bool once = false;
 };
 
 // Where a running wave is. Phases are in parts of 2^64 of a period.
@@ -50,6 +61,11 @@ struct WaveState {
     int32_t row[ROWS] = {};
     int32_t rows = 0;
     uint32_t count = 0;
+    // Samples into the burst's period, and whether one is running.
+    uint32_t burstAt = 0;
+    bool running = false;
+    // Where a Step is.
+    bool high = false;
 };
 
 // How long a spike lasts.
@@ -61,6 +77,8 @@ std::string parseWave(const Command& c, int& ch, Wave& wave);
 std::string parseRamp(const Command& c, int& ch, float& vpp, float& seconds);
 
 WaveState startWave(const Wave& wave);
+// A burst that waits starts; a Step goes to its other end.
+void fire(const Wave& wave, WaveState& state);
 // Change the size to `vpp` over `seconds`; 0 at once.
 void rampWave(WaveState& state, float vpp, float seconds);
 // The next `count` DAC codes (0 to 255 for 0 to 3.3 V), `dt` seconds apart, written to

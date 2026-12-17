@@ -12,7 +12,7 @@ use ownoscope_instruments::generators::siglent::Siglent;
 use ownoscope_instruments::{lan, transport};
 
 /// A source that can be set (the generators are the instrument layer's).
-pub use ownoscope_instruments::generators::{Shape, Signal, Source as Stimulus};
+pub use ownoscope_instruments::generators::{Burst, BurstKind, Shape, Signal, Source as Stimulus};
 
 mod sound;
 pub use sound::{
@@ -75,6 +75,7 @@ impl Kind {
     /// The frequencies it can give `signal` at; `rate` is the sound output's.
     pub fn range(self, signal: &Signal, rate: u32) -> (f64, f64) {
         match self {
+            Kind::TestGenerator if signal.burst.is_some() => (0.05, siggen::FASTEST_WAVE),
             Kind::TestGenerator if signal.shape == Shape::Sine => (0.05, 100e3),
             // The pins themselves are fast; other waves come out of the DAC.
             Kind::TestGenerator if siggen::on_pins(signal) => (5.0, 10e6),
@@ -114,6 +115,11 @@ impl Kind {
 
     /// Whether it glides from one level to the next.
     pub fn glides(self) -> bool {
+        matches!(self, Kind::TestGenerator | Kind::Sound)
+    }
+
+    /// Whether it can put a signal out in bursts (and, to come, modulated).
+    pub fn bursts(self) -> bool {
         matches!(self, Kind::TestGenerator | Kind::Sound)
     }
 

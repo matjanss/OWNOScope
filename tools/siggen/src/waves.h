@@ -15,6 +15,8 @@ void begin();
 esp_err_t start(int ch, const siggen::Wave& wave);
 // Whether a channel has a wave.
 bool driving(int ch);
+// Fire both channels at the same sample. False if neither has a wave that waits for it.
+bool fire();
 // False if the channel has no wave.
 bool ramp(int ch, float vpp, float seconds);
 // Stop, and return once the channel's DAC is let go of.

@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::{Shape, Signal, Source};
+use super::{BurstKind, Shape, Signal, Source};
 use crate::clock::{self, Clock};
 use crate::link::{Fault, MessageLink};
 use crate::transport;
@@ -135,6 +135,7 @@ pub fn on_pins(s: &Signal) -> bool {
         && s.level >= 3.25
         && (s.offset - 1.65).abs() < 0.05
         && !s.disturbed()
+        && s.burst.is_none()
 }
 
 /// A wave through the DAC on a channel.
@@ -149,6 +150,9 @@ fn wave_line(ch: u32, s: &Signal) -> String {
         Shape::RampDown => ("down", s.hz, s.level),
         _ => ("flat", 1.0, 0.0),
     };
+    // A single edge is a shape of its own, whatever the signal's is.
+    let edge = s.burst.is_some_and(|b| b.kind == BurstKind::Edge);
+    let (name, hz, vpp) = if edge { ("step", 1.0, s.level) } else { (name, hz, vpp) };
     let mut line = format!("wave {ch} {name} {} {} offset={}", n(hz), n(vpp), n(s.offset));
     if name == "square" && (s.high_percent() - 50.0).abs() > 1e-9 {
         line += &format!(" duty={}", n(s.high_percent()));
@@ -168,6 +172,20 @@ fn wave_line(ch: u32, s: &Signal) -> String {
     }
     if s.spike != 0.0 {
         line += &format!(" spike={} every={}ms", n(s.spike), n((s.every * 1000.0).max(1.0)));
+    }
+    if let Some(burst) = s.burst {
+        let on = match burst.kind {
+            BurstKind::Cycles => Some(format!(" burst={}", burst.cycles)),
+            BurstKind::Gate => Some(format!(" gate={}us", n(burst.width * 1e6))),
+            BurstKind::Edge => None,
+        };
+        if let Some(on) = on {
+            line += &on;
+            line += &format!(" period={}us", n(burst.period * 1e6));
+            if burst.once {
+                line += " once=1";
+            }
+        }
     }
     line
 }
@@ -191,6 +209,9 @@ pub fn lines(s: &Signal, both: bool) -> Vec<String> {
             vec![format!("square 1 {:.0}{duty}", s.hz)]
         };
     }
+    if s.burst.is_some() {
+        return each(&|c| wave_line(c, s));
+    }
     match s.shape {
         Shape::Dc => each(&|c| format!("dc {c} {:.3}", s.offset)),
         Shape::Floating => each(&|c| format!("float {c}")),
@@ -205,7 +226,7 @@ pub fn lines(s: &Signal, both: bool) -> Vec<String> {
 
 impl<L: MessageLink> Source for Swept<L> {
     fn set(&mut self, s: &Signal) -> Result<f64, String> {
-        let wave = |s: &Signal| s.shape.periodic() && !on_pins(s) && s.hz <= FASTEST_WAVE;
+        let wave = |s: &Signal| s.shape.periodic() && s.burst.is_none() && !on_pins(s) && s.hz <= FASTEST_WAVE;
         // Only the level differs, and it is to glide there.
         let glides = s.glide > 0.0
             && wave(s)
@@ -224,12 +245,17 @@ impl<L: MessageLink> Source for Swept<L> {
         }
         self.last = Some(*s);
         // The cosine says about what it gives, a wave and the pins exactly.
-        Ok(if glides || !s.shape.periodic() { s.hz } else { field(&answer, "hz")? })
+        let edge = s.burst.is_some_and(|b| b.kind == BurstKind::Edge);
+        Ok(if glides || edge || !s.shape.periodic() { s.hz } else { field(&answer, "hz")? })
     }
 
     fn off(&mut self) -> Result<(), String> {
         self.last = None;
         self.generator.command("off").map(drop)
+    }
+
+    fn fire(&mut self) -> Result<(), String> {
+        self.generator.command("fire").map(drop)
     }
 }
 
@@ -325,6 +351,18 @@ mod tests {
         assert_eq!(both(&signal(Shape::Floating, 100.0, 1.0)), "float 2; float 1");
         let added = Signal { noise: 0.1, hum: 0.2, spike: 0.5, every: 0.01, ..signal(Shape::Sine, 100.0, 1.0) };
         assert_eq!(one(&added), "wave 1 sine 100 1 offset=1.65 noise=0.1 hum=0.2 humhz=50 spike=0.5 every=10ms");
+    }
+
+    #[test]
+    fn bursts_and_edges_come_from_the_dac() {
+        let one = |s: &Signal| lines(s, false).join("; ");
+        let with = |burst| Signal { burst: Some(burst), ..signal(Shape::Square, 1000.0, 3.3) };
+        let burst = super::super::Burst::default();
+        assert_eq!(one(&with(burst)), "wave 1 square 1000 3.3 offset=1.65 burst=5 period=10000us");
+        let gate = super::super::Burst { kind: BurstKind::Gate, once: true, ..burst };
+        assert_eq!(one(&with(gate)), "wave 1 square 1000 3.3 offset=1.65 gate=2000us period=10000us once=1");
+        let edge = super::super::Burst { kind: BurstKind::Edge, ..burst };
+        assert_eq!(one(&with(edge)), "wave 1 step 1 3.3 offset=1.65");
     }
 
     #[test]

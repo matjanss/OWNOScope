@@ -3727,3 +3727,30 @@ Aucun générateur n'a répondu
 
 Found {}: see the list
 {} trouvé(s) : voir la liste
+
+Mode
+Mode
+
+Steady
+Continu
+
+Burst
+Salve
+
+Cycles
+Périodes
+
+Single edge
+Front unique
+
+Periods of the signal in one burst
+Périodes du signal dans une salve
+
+Only when fired
+Seulement au déclenchement
+
+Rising edge
+Front montant
+
+Falling edge
+Front descendant

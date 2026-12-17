@@ -58,6 +58,57 @@ impl Shape {
     }
 }
 
+/// What a burst is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum BurstKind {
+    /// So many periods of the signal.
+    #[default]
+    Cycles,
+    /// The signal for so long.
+    Gate,
+    /// No signal: one edge each time it is fired, up and down in turn.
+    Edge,
+}
+
+impl BurstKind {
+    pub const ALL: [BurstKind; 3] = [BurstKind::Cycles, BurstKind::Gate, BurstKind::Edge];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            BurstKind::Cycles => "Cycles",
+            BurstKind::Gate => "Gate",
+            BurstKind::Edge => "Single edge",
+        }
+    }
+}
+
+/// The signal in pieces, with its middle held between them.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Burst {
+    pub kind: BurstKind,
+    pub cycles: u32,
+    /// Seconds a gate is open.
+    pub width: f64,
+    /// Seconds from one burst to the next.
+    pub period: f64,
+    /// One burst each time it is fired, not every period.
+    pub once: bool,
+}
+
+impl Default for Burst {
+    fn default() -> Self {
+        Burst { kind: BurstKind::Cycles, cycles: 5, width: 2e-3, period: 10e-3, once: false }
+    }
+}
+
+impl Burst {
+    /// It waits to be fired.
+    pub fn waits(&self) -> bool {
+        self.once || self.kind == BurstKind::Edge
+    }
+}
+
 /// What a source is to put out. Voltages are in the unit of the source (volts peak to
 /// peak; for the sound output, parts of full scale in percent); what a shape or a
 /// source has not got is left alone.
@@ -87,6 +138,7 @@ pub struct Signal {
     pub every: f64,
     /// Seconds over which a change of level is made; 0 at once.
     pub glide: f64,
+    pub burst: Option<Burst>,
 }
 
 impl Default for Signal {
@@ -107,6 +159,7 @@ impl Default for Signal {
             spike: 0.0,
             every: 1.0,
             glide: 0.0,
+            burst: None,
         }
     }
 }
@@ -132,6 +185,10 @@ pub trait Source {
     /// shape has none.
     fn set(&mut self, signal: &Signal) -> Result<f64, String>;
     fn off(&mut self) -> Result<(), String>;
+    /// Start the burst that waits, or make the edge.
+    fn fire(&mut self) -> Result<(), String> {
+        Err("this generator cannot be fired".into())
+    }
 }
 
 #[cfg(test)]
