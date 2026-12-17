@@ -354,7 +354,7 @@ impl OscApp {
                 let mark = |ui: &mut Ui| {
                     ui.label(icons::text(icons::WAVE_SQUARE, 15.0).color(pal.ink2));
                 };
-                fold_head(ui, pal, &mut folded, mark, tr("Signal generator"));
+                fold_head(ui, pal, &mut folded, mark, tr("Signal generator"), None, true);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if !folded {
                         let dots = ui_kit::dots_button(ui, pal, tr("Source of the signal"));

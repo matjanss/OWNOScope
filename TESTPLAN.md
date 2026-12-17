@@ -21,6 +21,10 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Channel cards folding to one line (2026-12-17, branch `channel-fold`)
+Tried by automated tests and pictures of the demo signal.
+- [ ] `>` and the bottom arrow by hand; then say whether to merge
+
 ### Run 89 (2026-12-17): the port list, bursts, modulation and sequences (branch `run-89`)
 On the scope with the test generator, bench cases "bursts", "modulations" and "sequences"
 (both channels): cycles, gate, one burst when fired, both edges, AM, FM, FSK, PSK, ASK, and

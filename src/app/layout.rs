@@ -35,6 +35,8 @@ impl Default for Parts {
 pub(super) struct PanelState {
     /// The channel cards without probe, filter and position.
     pub channels_folded: bool,
+    /// The channel cards as one line.
+    pub channels_closed: bool,
     /// The Timebase and Trigger cards as one line.
     pub timebase_folded: bool,
     pub trigger_folded: bool,

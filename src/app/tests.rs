@@ -1933,6 +1933,9 @@ fn nothing_widens_the_inspector() {
         app.s.settings.trigger.kind = TrigKind::Edge;
         (app.s.panel.timebase_folded, app.s.panel.trigger_folded) = (false, false);
         app.s.panel.channels_folded = false;
+        app.s.panel.channels_closed = true;
+        widest(&mut app, &format!("{language:?} closed channels"));
+        app.s.panel.channels_closed = false;
     }
     crate::lang::choose(Language::English);
     app.close();
@@ -1989,6 +1992,30 @@ fn a_channel_cards_arrow_folds_both_of_them() {
     assert_eq!(ui.at("AC").len(), 2);
     ui.click_nth(&mut app, "Show more of the channels", 0);
     assert!(!app.s.panel.channels_folded);
+    app.close();
+}
+
+/// The arrow in either channel card's head folds both cards to one line.
+#[test]
+fn a_channel_cards_head_closes_both_of_them() {
+    let ctx = egui::Context::default();
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::Demo;
+    let mut app = OscApp::build(&ctx, s, None);
+    draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+    let mut ui = Clicker::new(ctx);
+    ui.frame(&mut app, Vec::new());
+    ui.frame(&mut app, Vec::new());
+    ui.click_nth(&mut app, "CH2", 0);
+    ui.frame(&mut app, Vec::new());
+    assert!(app.s.panel.channels_closed);
+    assert!(ui.at("AC").is_empty());
+    assert!(ui.at("Show less of the channels").is_empty());
+    assert_eq!(ui.at("1 V\nDC").len(), 2);
+    ui.click_nth(&mut app, "CH1", 0);
+    ui.frame(&mut app, Vec::new());
+    assert!(!app.s.panel.channels_closed);
+    assert_eq!(ui.at("AC").len(), 2);
     app.close();
 }
 
