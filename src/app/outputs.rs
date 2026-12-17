@@ -159,13 +159,109 @@ pub(super) fn source_rows(
     if *kind == Kind::Sound {
         sound_rows(ui, pal, column, port, rate);
     } else {
-        ui_kit::line(ui, pal, column, tr("Where"), |ui| {
-            let width = (ui.available_width() - 8.0).min(170.0);
-            let edit = egui::TextEdit::singleline(port).desired_width(width).hint_text(tr(hint));
-            ui.add(edit).on_hover_text(tr(help));
-        });
+        where_row(ui, pal, column, *kind, port, (hint, help));
     }
     changed
+}
+
+/// A search of the LAN for generators: under way, or what it found.
+#[derive(Clone, Default)]
+struct LanSearch(Option<std::sync::Arc<std::sync::Mutex<Option<Vec<stimulus::SoundOutput>>>>>);
+
+impl LanSearch {
+    fn start(ctx: egui::Context) -> Self {
+        let found = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let slot = found.clone();
+        std::thread::spawn(move || {
+            let all = stimulus::search_siglents();
+            if let Ok(mut slot) = slot.lock() {
+                *slot = Some(all);
+            }
+            ctx.request_repaint();
+        });
+        LanSearch(Some(found))
+    }
+
+    fn found(&self) -> Option<Vec<stimulus::SoundOutput>> {
+        self.0.as_ref()?.lock().ok()?.clone()
+    }
+
+    fn busy(&self) -> bool {
+        self.0.is_some() && self.found().is_none()
+    }
+}
+
+/// Where a generator is: typed, or picked from what there is.
+fn where_row(
+    ui: &mut Ui,
+    pal: &theme::Palette,
+    column: f32,
+    kind: Kind,
+    port: &mut String,
+    help: (&'static str, &'static str),
+) {
+    let (hint, help) = help;
+    let id = egui::Id::unique("generator lan search");
+    let search = ui.data(|d| d.get_temp::<LanSearch>(id)).unwrap_or_default();
+    ui_kit::line(ui, pal, column, tr("Where"), |ui| {
+        let width = (ui.available_width() - 8.0).min(170.0);
+        let shown = if port.is_empty() { tr(hint).to_string() } else { port.clone() };
+        let (mut typed, mut picked, mut start) = (None, None, false);
+        ui_kit::type_or_pick(
+            ui,
+            "generator where",
+            width,
+            &shown,
+            |text| typed = Some(text.trim().to_string()),
+            |ui| {
+                // Empty: the test generator is then found by itself.
+                if kind == Kind::TestGenerator && ui.selectable_label(port.is_empty(), tr(hint)).clicked() {
+                    picked = Some(String::new());
+                }
+                let mut places = recall(ui, kind.label(), || stimulus::places(kind));
+                if kind == Kind::Siglent {
+                    places.extend(search.found().unwrap_or_default());
+                }
+                if places.is_empty() && kind != Kind::Siglent {
+                    ui.label(RichText::new(tr("No serial ports found")).weak());
+                }
+                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                    for place in places {
+                        let text = if place.name.is_empty() {
+                            place.key.clone()
+                        } else {
+                            format!("{} · {}", place.key, place.name)
+                        };
+                        if ui.selectable_label(place.key == *port, text).clicked() {
+                            picked = Some(place.key);
+                        }
+                    }
+                });
+                if kind == Kind::Siglent {
+                    start = ui.add_enabled(!search.busy(), egui::Button::new(tr("Search the network"))).clicked();
+                }
+            },
+        )
+        .on_hover_text(tr(help));
+        // The hint left in the box is not an address.
+        if let Some(name) = picked.or(typed.filter(|t| t != tr(hint))) {
+            *port = name;
+        }
+        if start {
+            ui.data_mut(|d| d.insert_temp(id, LanSearch::start(ui.ctx().clone())));
+        }
+    });
+    if kind == Kind::Siglent {
+        let note = match search.found() {
+            _ if search.busy() => Some(tr("Searching the network…").to_string()),
+            Some(found) if found.is_empty() => Some(tr("No generator answered").to_string()),
+            Some(found) => Some(fill(tr("Found {}: see the list"), &[&found.len()])),
+            None => None,
+        };
+        if let Some(note) = note {
+            ui.label(RichText::new(note).weak().small());
+        }
+    }
 }
 
 /// What was asked of the sound system, kept for a few seconds: asking takes a moment.

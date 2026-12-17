@@ -121,7 +121,7 @@ is nothing new to build there.
 #### Run 89, as discussed with the user (2026-12-17), branch `run-89`
 All on the Signal generator card; new controls for the test generator (ESP32) and the sound
 output only (the Siglent SDG and JDS6600 have never met a device and do not show them).
-- [ ] **Where** is a box typed into with an arrow (`ui_kit::type_or_pick`): the serial ports
+- [x] **Where** is a box typed into with an arrow (`ui_kit::type_or_pick`): the serial ports
       with their USB names, CP210x first; nothing is opened or sent. The Siglent SDG gets a
       "Search the network" entry, run only when pressed
 - [ ] A **Mode** row: Steady, Modulated, Burst, Sequence; only that mode's rows show

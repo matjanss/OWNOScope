@@ -3712,3 +3712,18 @@ Rosa Rauschen
 
 Floating
 Schwebend
+
+No serial ports found
+Keine seriellen Schnittstellen gefunden
+
+Search the network
+Netzwerk durchsuchen
+
+Searching the network…
+Netzwerk wird durchsucht…
+
+No generator answered
+Kein Generator hat geantwortet
+
+Found {}: see the list
+{} gefunden: siehe Liste

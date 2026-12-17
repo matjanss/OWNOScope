@@ -3712,3 +3712,18 @@ Bruit rose
 
 Floating
 Flottant
+
+No serial ports found
+Aucun port série trouvé
+
+Search the network
+Chercher sur le réseau
+
+Searching the network…
+Recherche sur le réseau…
+
+No generator answered
+Aucun générateur n'a répondu
+
+Found {}: see the list
+{} trouvé(s) : voir la liste

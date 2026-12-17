@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use ownoscope_instruments::generators::jds6600::Jds6600;
 use ownoscope_instruments::generators::siggen;
 use ownoscope_instruments::generators::siglent::Siglent;
+use ownoscope_instruments::{lan, transport};
 
 /// A source that can be set (the generators are the instrument layer's).
 pub use ownoscope_instruments::generators::{Shape, Signal, Source as Stimulus};
@@ -157,6 +158,43 @@ pub struct Band {
 /// The level at a frequency: that of the highest band at or below it, else `base`.
 pub fn level_at(base: f64, bands: &[Band], hz: f64) -> f64 {
     bands.iter().filter(|b| b.from <= hz).max_by(|a, b| a.from.total_cmp(&b.from)).map_or(base, |b| b.level)
+}
+
+/// The places a source of `kind` may be, to pick from. Nothing is opened or sent.
+/// Takes a moment.
+pub fn places(kind: Kind) -> Vec<SoundOutput> {
+    let place = |(key, name)| SoundOutput { key, name };
+    match kind {
+        Kind::TestGenerator | Kind::Jds6600 => transport::serial_ports().into_iter().map(place).collect(),
+        // Its USB device files; on the LAN it is searched for.
+        Kind::Siglent => {
+            let files = std::fs::read_dir("/dev").into_iter().flatten().flatten();
+            let mut found: Vec<String> = files
+                .filter(|f| f.file_name().to_string_lossy().starts_with("usbtmc"))
+                .map(|f| f.path().to_string_lossy().into_owned())
+                .collect();
+            found.sort();
+            found.into_iter().map(|key| place((key, "USB".into()))).collect()
+        }
+        Kind::Sound => sound_outputs(),
+    }
+}
+
+/// The Siglent generators that answer on the LAN. Takes some seconds.
+pub fn search_siglents() -> Vec<SoundOutput> {
+    lan::search(&lan::Options::lan(lan::SEARCH))
+        .into_iter()
+        .filter_map(|f| {
+            let id = f.identity.as_ref().filter(|id| id.model.to_uppercase().contains("SDG"))?;
+            // As the generator is opened: an address, a raw socket.
+            Some(SoundOutput { key: f.host.to_string(), name: format!("{} {}", id.maker, id.model) })
+        })
+        .fold(Vec::new(), |mut all, f| {
+            if !all.iter().any(|g: &SoundOutput| g.key == f.key) {
+                all.push(f);
+            }
+            all
+        })
 }
 
 /// Open the source at `port`, which may be empty where it can be found. With `both`

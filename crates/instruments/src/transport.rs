@@ -410,6 +410,39 @@ pub fn open_serial(
     Ok(StreamLink::new(port, clock, name))
 }
 
+/// The USB maker of the CP210x serial adapters, as the test generator's board has.
+const CP210X: u16 = 0x10C4;
+
+/// The serial ports there are and what the system says of each, without opening any
+/// (opening resets some boards): CP210x first, then other USB adapters. On FreeBSD
+/// only the names are known.
+pub fn serial_ports() -> Vec<(String, String)> {
+    let ports = serialport::available_ports().unwrap_or_default();
+    let mut all: Vec<(u8, String, String)> =
+        ports.into_iter().filter_map(|p| port_choice(p.port_name, p.port_type)).collect();
+    all.sort();
+    all.into_iter().map(|(_, path, name)| (path, name)).collect()
+}
+
+/// Where a port comes in the list, its path and its name; `None` if it is not listed.
+fn port_choice(path: String, kind: serialport::SerialPortType) -> Option<(u8, String, String)> {
+    use serialport::SerialPortType::UsbPort;
+    // macOS lists each twice; the one to call out on is `cu`.
+    if path.starts_with("/dev/tty.") {
+        return None;
+    }
+    Some(match kind {
+        UsbPort(usb) => {
+            let name = [usb.manufacturer, usb.product].into_iter().flatten().collect::<Vec<_>>().join(" ");
+            let name = if name.is_empty() { format!("USB {:04x}:{:04x}", usb.vid, usb.pid) } else { name };
+            (u8::from(usb.vid != CP210X), path, name)
+        }
+        // A PC's own ports, mostly with nothing behind them.
+        _ if path.starts_with("/dev/ttyS") => return None,
+        _ => (2, path, String::new()),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -419,6 +452,28 @@ mod tests {
 
     fn parse(text: &str) -> Address {
         Address::parse(text, SCPI_PORT).unwrap()
+    }
+
+    #[test]
+    fn serial_ports_are_listed_with_their_usb_names_the_generator_s_kind_first() {
+        let usb = |vid, product: Option<&str>| {
+            serialport::SerialPortType::UsbPort(serialport::UsbPortInfo {
+                vid,
+                pid: 0xEA60,
+                serial_number: None,
+                manufacturer: None,
+                product: product.map(Into::into),
+            })
+        };
+        let choice = |path: &str, kind| port_choice(path.into(), kind);
+        let cp = choice("/dev/ttyUSB1", usb(CP210X, Some("CP2102 Bridge"))).unwrap();
+        let other = choice("/dev/ttyUSB0", usb(0x1A86, None)).unwrap();
+        assert!(cp < other);
+        assert_eq!(cp.2, "CP2102 Bridge");
+        assert_eq!(other.2, "USB 1a86:ea60");
+        assert_eq!(choice("/dev/ttyS0", serialport::SerialPortType::Unknown), None);
+        assert_eq!(choice("/dev/tty.usbserial-1", usb(CP210X, None)), None);
+        assert!(choice("COM3", serialport::SerialPortType::Unknown).is_some());
     }
 
     #[test]
