@@ -138,11 +138,16 @@ window and the other front ends). Paths below are given in full.
   its own; standard and connection handling only, no vendor's peculiarity;
   docs/development.md, "SCPI instruments"). The older client `scpi.rs`, with quirks and
   recovery built in, went in run 84
-- `generators.rs`, `generators/`: the test generator (`siggen.rs`, serial; the app
+- `generators.rs`, `generators/`: `Signal` carries `burst` and `modulation` (run 89),
+  `Source` has `fire` and `sequence` beside `set`; the card's new controls show only where
+  `Kind::modes()` (test generator, sound output). The test generator (`siggen.rs`, serial; the app
   names it `crate::generator`), Siglent SDG (SCPI), JDS6600 (serial), behind `Source`,
   which takes a `Signal` (only the test generator tried on hardware). Its DAC waves go
   out by DMA (run 88): the chip converts twice as fast as told, and one stream takes
-  both DACs (a cosine beside it would repeat the wave)
+  both DACs (a cosine beside it would repeat the wave). A block of 256 samples lasts
+  640 µs and can take 570 µs to make (run 89): `tools/siggen/lib/siggen/wave.cpp` works in
+  short passes over it, one job each; a new feature there is a pass or a loop of its own,
+  timed on the board with everything on for both channels
 
 ### Core (`crates/core/src/`)
 The app names each of its modules at its own root (`use ownoscope_core::{…}` in
@@ -325,6 +330,7 @@ commands over USB serial; commands in its README. In that folder: `pio test -e n
 - Uploaded and checked 2026-11-29; uploaded again 2026-11-30 with the `can`, `lin` and
   `onewire` commands, on 2026-12-03 with room for patterns of 4000 changes, and on
   2026-12-08 with `wave`, `ramp` and `float`.
+- Run 89 added "bursts", "modulations" and "sequences" (182 in all)
 - `--bench` has 179 tests (about 14 min; all passed after run 65 on 2026-12-08,
   "jitter parts", "decoded log" and "trigger hunt", added since, on 2026-12-09, and
   "couplings" on 2026-12-10; "generator card", 2026-12-17). 178 of 179 passed on

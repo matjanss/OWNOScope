@@ -4,6 +4,19 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 89: the port list, bursts, modulation and sequences (G4; 2026-12-17, branch `run-89`)
+Discussed first: all four parts; the new controls for the test generator and the sound
+output only (the Siglent SDG and JDS6600 have never met a device); the port list opens
+nothing; sequences timed by the program or by the generator; one **Mode** row on the card,
+the steps in a window; a step holds frequency, level and dwell.
+- [x] **Where** typed or picked: serial ports with their USB names, CP210x first; the LAN
+      searched for a Siglent only when asked
+- [x] Burst (cycles), gate, one burst when fired, single edges
+- [x] AM, FM, FSK, PSK, ASK
+- [x] Sequences
+- [x] The generator's firmware makes its samples in passes over each block: with everything
+      in one loop it no longer kept up (bench cases "bursts", "modulations", "sequences")
+
 ## Run 88: waveforms and the sound output (G3; 2026-12-17, branch `run-88`)
 Discussed first: all five items; the sound output through `cpal` on every system; DC
 offset the only output setting (load, DC blocking and shutdown left out); no cable to the

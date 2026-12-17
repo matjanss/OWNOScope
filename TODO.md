@@ -36,7 +36,8 @@ The items of BACKLOG.md can go between them; the user picks.
 - Run 87 (generator parts and the Signal generator card, G1 and G2) is merged into `main`,
   still to be tried by the user ([DONE.md](DONE.md), TESTPLAN.md).
 - Run 88 (G3: waveforms, the sound output through `cpal`) is done and merged; its "Your
-  tests" are in TESTPLAN.md. Run 89 (G4) is being built on `run-89` (discussed; below).
+  tests" are in TESTPLAN.md. Run 89 (G4: the port list, burst, modulation, sequences) is done and merged
+  ([DONE.md](DONE.md)); its "Your tests" are in TESTPLAN.md. Next: run 90 (G5), to be discussed.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
@@ -69,7 +70,7 @@ development.md says that is Vulkan, then OpenGL — DX12 is only used if asked f
 - [ ] Decide the default once the above is known: prefer DX12 on Windows outright, or skip
       Vulkan only for this Intel driver and keep it the default elsewhere
 
-## Signal generator and test-signal applications — proposed runs 88 to 99 (numbered, not discussed yet; from the "OWNOScope" claude.ai Project chat, 2026-12-17)
+## Signal generator and test-signal applications — proposed runs 90 to 99 (numbered, not discussed yet; from the "OWNOScope" claude.ai Project chat, 2026-12-17)
 
 **Not started, not agreed as runs.** Written up here (rather than BACKLOG.md) because the
 user asked for it to go in TODO.md directly, as a logical progression; it still needs
@@ -112,28 +113,14 @@ is nothing new to build there.
 
 | Run | Adds | Builds on / touches |
 | --- | --- | --- |
-| 89 (G4) | Sequences and modulation: list/step mode (frequency, level and dwell per point, no sweep math), AM, FM, FSK, PSK, ASK, burst/gate and single edge | the backend and the window |
 | 90 (G5) | Arbitrary waveforms and digital patterns: WAV or an OWNO Scope capture played back, the test generator's protocol patterns in the window and on the sound output, its standalone replay | the backend, `tools/siggen`, the window |
 | 91 (G6) | Self-calibration of each source against the open scope: measure actual frequency with the frequency counter and store a correction (replaces the hand-measured `EXACT`/`COARSE` constants with a per-unit, per-session measurement), a one-point or swept amplitude check, and — needed before A2 — a measured playback-to-capture latency for the sound output. Flag a calibration as stale after some time or a reconnect. A trust order when more than one source is connected: an external generator outranks the sound output and the ESP32 | `sweep.rs`, `stimulus.rs`, `calibration.rs` (pattern already used for the scope's own zero/gain calibration) |
 | 92 (G7) | The generator and a sweep run over the existing remote-control layer, the way acquisition settings already go through `Core::send(Command)`; reverse-direction triggering (the scope's trigger fires the generator) | `src/scpi.rs`, `src/mcp.rs` |
 | 93 (G8) | Tracking-generator mode: sweep a source in step with the spectrum view instead of Bode's gain/phase view, so a device's response shows directly on the FFT/SA display; click a peak there to tune the generator to it; a fine sweep around one frequency (the generator's side of zoom FFT) | `sweep.rs` (reused state machine), `crates/core/src/spectrum.rs`, `src/app/spectrum_settings.rs` |
 
-#### Run 89, as discussed with the user (2026-12-17), branch `run-89`
-All on the Signal generator card; new controls for the test generator (ESP32) and the sound
-output only (the Siglent SDG and JDS6600 have never met a device and do not show them).
-- [x] **Where** is a box typed into with an arrow (`ui_kit::type_or_pick`): the serial ports
-      with their USB names, CP210x first; nothing is opened or sent. The Siglent SDG gets a
-      "Search the network" entry, run only when pressed
-- [x] A **Mode** row: Steady, Modulated, Burst, Sequence; only that mode's rows show
-- [x] Burst (cycles), gate and single edge
-- [x] AM, FM, FSK, PSK, ASK
-- [x] Sequences: steps of frequency, level and dwell (shape and offset as on the card), edited
-      in a floating window; timed by the program (any source, 0.1 s or more) or by the
-      generator (ESP32 and sound output)
-
 #### Waveforms, and the run that brings each
 
-Run 88 built the rows marked 88: what each source has now is in
+Runs 88 and 89 built the rows marked 88 and 89: what each source has now is in
 docs/features/generator.md; the table is kept for the later runs.
 
 | Waveform | Run | ESP32 | Siglent SDG | JDS6600 | Sound output |
@@ -187,6 +174,6 @@ jig) and audio measurements (A2, A3).
 | 99 (E3) | Needs G5. A PRBS7/15/23 command in `tools/siggen` (today's patterns are protocol frames, not a pseudo-random bit sequence), used with the jitter and eye-diagram windows: a known, repeatable digital stimulus makes an eye diagram mean something | `tools/siggen/lib/siggen`, `src/player.cpp` (`pio test -e native` and `--bench` need new cases); `crates/core/src/eye.rs`, `jitter.rs` |
 
 ### Logical order
-G4 → G5 → G6, then G7, G8, A and E independently of each other (A2 before
+G5 → G6, then G7, G8, A and E independently of each other (A2 before
 A3). A1 and E2 need no more than G3, which is done. Not sequenced further than that; the user picks what moves into a real, numbered run, same as
 everything in BACKLOG.md.
