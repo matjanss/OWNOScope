@@ -1923,7 +1923,7 @@ fn nothing_widens_the_inspector() {
     for language in [Language::English, Language::German, Language::French] {
         app.s.language = language;
         crate::lang::choose(language);
-        app.s.panel.channels_folded = true;
+        app.s.panel.rows_folded = [true; 2];
         widest(&mut app, &format!("{language:?} folded channels"));
         (app.s.panel.timebase_folded, app.s.panel.trigger_folded) = (true, true);
         for kind in [TrigKind::Edge, TrigKind::Pulse, TrigKind::Slope, TrigKind::Video] {
@@ -1932,7 +1932,10 @@ fn nothing_widens_the_inspector() {
         }
         app.s.settings.trigger.kind = TrigKind::Edge;
         (app.s.panel.timebase_folded, app.s.panel.trigger_folded) = (false, false);
-        app.s.panel.channels_folded = false;
+        app.s.panel.rows_folded = [false; 2];
+        app.s.panel.rows_closed = [true; 2];
+        widest(&mut app, &format!("{language:?} closed channels"));
+        app.s.panel.rows_closed = [false; 2];
     }
     crate::lang::choose(Language::English);
     app.close();
@@ -1970,7 +1973,7 @@ fn the_panel_fits_the_window() {
     app.close();
 }
 
-/// The arrow under either channel folds both cards, and unfolds them.
+/// The arrow under either channel folds both cards of its row, and unfolds them.
 #[test]
 fn a_channel_cards_arrow_folds_both_of_them() {
     let ctx = egui::Context::default();
@@ -1984,11 +1987,57 @@ fn a_channel_cards_arrow_folds_both_of_them() {
     assert!(!ui.at("Probe").is_empty());
     ui.click_nth(&mut app, "Show less of the channels", 1);
     ui.frame(&mut app, Vec::new());
-    assert!(app.s.panel.channels_folded);
+    assert_eq!(app.s.panel.rows_folded, [true, false]);
     assert!(ui.at("Probe").is_empty());
     assert_eq!(ui.at("AC").len(), 2);
     ui.click_nth(&mut app, "Show more of the channels", 0);
-    assert!(!app.s.panel.channels_folded);
+    assert_eq!(app.s.panel.rows_folded, [false, false]);
+    app.close();
+}
+
+/// The arrow in either channel card's head folds both cards of its row to one line.
+#[test]
+fn a_channel_cards_head_closes_both_of_them() {
+    let ctx = egui::Context::default();
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::Demo;
+    let mut app = OscApp::build(&ctx, s, None);
+    draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+    let mut ui = Clicker::new(ctx);
+    ui.frame(&mut app, Vec::new());
+    ui.frame(&mut app, Vec::new());
+    ui.click_nth(&mut app, "CH2", 0);
+    ui.frame(&mut app, Vec::new());
+    assert_eq!(app.s.panel.rows_closed, [true, false]);
+    assert!(ui.at("AC").is_empty());
+    assert!(ui.at("Show less of the channels").is_empty());
+    ui.click_nth(&mut app, "CH1", 0);
+    ui.frame(&mut app, Vec::new());
+    assert_eq!(app.s.panel.rows_closed, [false, false]);
+    assert_eq!(ui.at("AC").len(), 2);
+    app.close();
+}
+
+/// With four channels, CH1 and CH2 fold apart from CH3 and CH4.
+#[test]
+fn each_row_of_channel_cards_folds_on_its_own() {
+    use ownoscope_instruments::clock::System;
+    let fake = ownoscope_instruments::sds1104xe::fake::FakeScope::new(std::sync::Arc::new(System));
+    let port = fake.serve("127.0.0.1", 0).unwrap();
+    let ctx = egui::Context::default();
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::parse(&format!("scpi:tcp:127.0.0.1:{port}")).unwrap();
+    let mut app = OscApp::build(&ctx, s, None);
+    draw_within(&mut app, &ctx, 180, "a capture", |a| a.frame.is_some());
+    let mut ui = Clicker::new(ctx);
+    ui.frame(&mut app, Vec::new());
+    ui.frame(&mut app, Vec::new());
+    ui.click_nth(&mut app, "CH3", 0);
+    ui.frame(&mut app, Vec::new());
+    assert_eq!(app.s.panel.rows_closed, [false, true]);
+    ui.click_nth(&mut app, "Show less of the channels", 0);
+    ui.frame(&mut app, Vec::new());
+    assert_eq!(app.s.panel.rows_folded, [true, false]);
     app.close();
 }
 

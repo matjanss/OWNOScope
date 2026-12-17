@@ -4,6 +4,13 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Channel cards folding to one line (2026-12-17, branch `channel-fold`)
+Asked by the user, a run between the planned ones.
+- [x] A `>` in each channel card's head, as on the Trigger card: the channel cards fold
+      together to their number, name and switch. The half-fold arrow
+      at the bottom stays
+- [x] With four channels, the CH1/CH2 and CH3/CH4 rows fold on their own, either way
+
 ## Run 89: the port list, bursts, modulation and sequences (G4; 2026-12-17, branch `run-89`)
 Discussed first: all four parts; the new controls for the test generator and the sound
 output only (the Siglent SDG and JDS6600 have never met a device); the port list opens

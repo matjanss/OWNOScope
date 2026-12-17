@@ -33,8 +33,11 @@ impl Default for Parts {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct PanelState {
-    /// The channel cards without probe, filter and position.
-    pub channels_folded: bool,
+    /// The channel cards without probe, filter and position, a row of two at a time
+    /// (CH1 and CH2, CH3 and CH4).
+    pub rows_folded: [bool; MAX_CHANNELS / 2],
+    /// The channel cards as one line, by row too.
+    pub rows_closed: [bool; MAX_CHANNELS / 2],
     /// The Timebase and Trigger cards as one line.
     pub timebase_folded: bool,
     pub trigger_folded: bool,
