@@ -524,8 +524,8 @@ pub(super) fn sensitivity_box(ui: &mut Ui, c: usize, volts_per_amp: &mut f64) {
 
 impl OscApp {
     /// The card of one channel. The arrow at its bottom leaves its number, switch,
-    /// volts/div and coupling; the one in its head folds it to one line. The channel
-    /// cards fold together, either way.
+    /// volts/div and coupling; the one in its head folds it to one line. The two cards
+    /// of a row fold together, either way.
     pub(super) fn channel_box(&mut self, ui: &mut Ui, c: usize) {
         let pal = self.ui_pal();
         let color = self.ui_colours().ch(c);
@@ -535,9 +535,10 @@ impl OscApp {
         let before = self.s.settings.ch[c];
         let (limits, place) = (self.s.settings.limits, self.s.settings.range(c));
         let mut load = false;
-        let folded = self.s.panel.channels_folded;
+        let row = c / 2;
+        let folded = self.s.panel.rows_folded[row];
         let mut fold = false;
-        let mut closed = self.s.panel.channels_closed;
+        let mut closed = self.s.panel.rows_closed[row];
         ui_kit::plain_card(ui, pal, selected, 0.0, |ui| {
             let ch = &mut self.s.settings.ch[c];
             ui.horizontal(|ui| {
@@ -622,8 +623,8 @@ impl OscApp {
             });
             fold = fold_arrow(ui, pal, folded);
         });
-        self.s.panel.channels_folded ^= fold;
-        self.s.panel.channels_closed = closed;
+        self.s.panel.rows_folded[row] ^= fold;
+        self.s.panel.rows_closed[row] = closed;
         self.follow_scale(c, before);
         if load {
             self.load_correction(c);
