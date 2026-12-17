@@ -23,7 +23,7 @@ New results go below, under the heading of the run.
 
 ### Channel cards folding to one line (2026-12-17, branch `channel-fold`)
 Tried by automated tests and pictures of the demo signal.
-- [ ] `>` and the bottom arrow by hand; then say whether to merge
+- [ ] `>` and the bottom arrow by hand (merged 2026-12-17)
 - [ ] With four channels: each row folds on its own
 
 ### Run 89 (2026-12-17): the port list, bursts, modulation and sequences (branch `run-89`)
