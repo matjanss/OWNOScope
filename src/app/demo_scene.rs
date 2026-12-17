@@ -194,7 +194,7 @@ mod tests {
         let (ctx, mut app) = app();
         app.open.counter = true;
         until(&mut app, &ctx, "the counter", |a| {
-            a.counter.counted.counter.total().is_some_and(|t| (t.hz - 12_500.0).abs() < 5.0)
+            a.counter.counted[0].counter.total().is_some_and(|t| (t.hz - 12_500.0).abs() < 5.0)
         });
         app.open.counter = false;
         app.open.eye = true;

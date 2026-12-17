@@ -213,10 +213,10 @@ The other decoders have no demo signal.
 | Drag the orange marker on the right | Sets the trigger level |
 | Drag the triangle on top | Moves the trigger point left or right |
 | Turn the wheel over the screen | Changes time/div (away from you: faster) |
-| Shift + wheel over the screen | Changes volts/div of the trace nearest the pointer (away from you: a larger trace). With no trace there, of the channel whose zero line is nearest |
+| Shift + wheel over the screen, or drag with the right button | [Looks along](features/display.md#looking-along-a-capture) a capture that holds more than the screen shows. Volts/div is changed with the arrow keys or the channel cards |
 | Ctrl (⌘) + wheel over the screen | Moves the trigger point, a fifth of a division a notch (away from you: to the right) |
 | Drag over an area of the screen | [Zooms](features/display.md#zoom) into it (a flat drag zooms in time only) |
-| Double click | Goes back one zoom step |
+| Double click | Puts a moved view back; otherwise goes back one zoom step |
 | Drag a cursor line | Moves the cursor, on the scope screen or in the zoom window |
 | Drag a box of text on a graph | [Moves it](features/display.md#moving-the-boxes-of-text) out of the way; a double click on it puts it back |
 | Drag the border between the screen and the zoom window or spectrum below it | Gives the one more height and the other less; the program remembers it |
@@ -248,7 +248,8 @@ F1, or **Help** → **Keyboard shortcuts**, shows this list.
 | PgUp PgDn | Scrollback: one capture back / forth |
 | Shift PgUp PgDn | Scrollback: a screen's width back / forth |
 | End | Scrollback: to the oldest kept |
-| Home, Esc | Back to the live signal ([moving about the scrollback](features/history-testing.md#moving-about)) |
+| Home | Back to the live signal, and a [moved view](features/display.md#looking-along-a-capture) back to its place ([moving about the scrollback](features/history-testing.md#moving-about)) |
+| Esc | Closes what was opened last in the main window: the zoom window, the spectrum, the XY plot, the settings panel, the measurements, the scrollback strip, the settings of cursors and math or of decoding. What was there from the start stays, and so do separate windows. With a menu or dialog open, Esc closes that |
 | N / Shift N | Search: next / previous match |
 | F1 | The list of keys, and what the mouse wheel does |
 

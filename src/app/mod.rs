@@ -45,6 +45,7 @@ mod demo_scene;
 mod digital;
 mod display;
 mod editing;
+mod escape;
 mod eye_window;
 mod files;
 mod firmware_dialog;
@@ -59,6 +60,7 @@ mod log_question;
 mod logger_window;
 mod mask_window;
 mod outputs;
+mod pan;
 mod panes;
 mod power_window;
 mod probe_window;
@@ -467,7 +469,7 @@ impl Default for Saved {
 }
 
 /// The version of the form settings and setups are saved in.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 impl Saved {
     /// Read a setup file written by "Save setup". Missing entries get their defaults.
@@ -492,6 +494,10 @@ impl Saved {
     fn migrate(mut self) -> Option<Saved> {
         if self.version < 1 {
             return None;
+        }
+        // Version 2: the channels' colours follow the usual order, for everyone.
+        if self.version < 2 {
+            (self.colours, self.light_colours) = (display::Colours::default(), display::Colours::light());
         }
         self.version = VERSION;
         Some(self)
@@ -599,6 +605,8 @@ enum Drag {
     Area(Pos2),
     /// Drawing a zone of the mask test, from this corner.
     Zone(Pos2),
+    /// Moving the view along the capture, with the right button.
+    Pan,
 }
 
 /// A saved capture shown in place of the live signal.
@@ -693,6 +701,8 @@ pub struct OscApp {
     scenes: demo_scene::Scenes,
     /// The channel number key held down, and whether an arrow was used with it.
     number_held: Option<(usize, bool)>,
+    pan: pan::State,
+    escape: escape::State,
     identified: identify_window::Identified,
     /// A popup of settings to open at the next frame, for pictures.
     open_popup: Option<corner::Corner>,
@@ -996,6 +1006,8 @@ impl OscApp {
             meas_stats: Default::default(),
             math_stats: Default::default(),
             number_held: None,
+            pan: Default::default(),
+            escape: Default::default(),
             identified: Default::default(),
             open_popup: None,
             drag: None,
@@ -1294,7 +1306,7 @@ impl OscApp {
     /// The part of the signal that readings and spectrum are about: what the screen
     /// shows, or the part of it between the cursors.
     fn span(&self) -> (f64, f64) {
-        let (left, right) = (self.st().t_left(), self.st().t_right());
+        let (left, right) = self.view_times();
         match self.gate() {
             Some((a, b)) => {
                 let from = a.clamp(left, right);
@@ -1401,6 +1413,7 @@ impl OscApp {
         self.check_generator(&ctx);
         self.check_hunt();
         self.take_frame();
+        self.follow_pan();
         self.force_for_level();
         self.rescale_frame();
         self.play_captures(&ctx);

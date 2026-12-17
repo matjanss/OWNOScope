@@ -128,6 +128,9 @@ steady result.
 line through the times of all rising and falling edges of a capture, and takes the mean
 over the captures of the **gate** time (0.1 to 100 s).
 
+All channels are counted at the same time, each with its own reading; the switch beside a
+channel's name leaves it out. The gate and "Reset" count for all of them.
+
 - More periods on screen and a longer gate give more digits.
 - "±" is the scatter of what was measured. The accuracy is that of the scope's clock
   (a few tens of parts in a million against the test generator's).

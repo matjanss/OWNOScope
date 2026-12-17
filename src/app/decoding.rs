@@ -437,7 +437,8 @@ impl OscApp {
     fn visible(&self, c: usize) -> Option<(&[f32], f64, &Frame)> {
         let f = self.frame.as_deref()?;
         let d = f.ch[c].as_ref()?;
-        let r = f.range(self.st().t_left(), self.st().t_right(), d.len());
+        let (tl, t_right) = self.view_times();
+        let r = f.range(tl, t_right, d.len());
         let t0 = f.t0 + r.start as f64 * f.dt;
         Some((&d[r], t0, f))
     }
@@ -771,7 +772,7 @@ impl OscApp {
     /// bottom of the screen.
     pub(super) fn decode_annotations(&self, ui: &Ui, painter: &egui::Painter, panes: &[Pane]) {
         let st = *self.st();
-        let (tl, t_right) = (st.t_left(), st.t_right());
+        let (tl, t_right) = self.view_times();
         let colours = self.screen_colours();
         let pal = self.screen_pal();
         if self.frame.is_none() {

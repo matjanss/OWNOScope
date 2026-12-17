@@ -49,14 +49,14 @@ fn colours_from_file<'de, D: serde::Deserializer<'de>>(d: D) -> Result<[[u8; 3];
 
 impl Default for Colours {
     fn default() -> Self {
-        Colours { channels: [[245, 212, 66], [62, 199, 240], [120, 226, 110], [255, 128, 96]], math: [232, 106, 216] }
+        Colours { channels: [[245, 212, 66], [62, 199, 240], [232, 106, 216], [120, 226, 110]], math: [225, 228, 232] }
     }
 }
 
 impl Colours {
     /// Dark enough to read on a light background.
     pub fn light() -> Self {
-        Colours { channels: [[130, 90, 0], [0, 98, 158], [26, 120, 40], [172, 48, 18]], math: [172, 30, 156] }
+        Colours { channels: [[130, 90, 0], [0, 112, 132], [172, 30, 156], [26, 120, 40]], math: [70, 74, 82] }
     }
 
     pub fn ch(&self, c: usize) -> Color32 {
@@ -121,6 +121,8 @@ pub(super) struct View {
     ch: [ChannelSettings; MAX_CHANNELS],
     time_per_div: f64,
     hpos: f64,
+    /// How far the view is moved along the capture.
+    panned: f64,
     traces: TraceStyle,
     persist: Persist,
     source: SourceKind,
@@ -311,6 +313,7 @@ impl OscApp {
             ch: st.ch,
             time_per_div: st.time_per_div,
             hpos: st.hpos,
+            panned: self.panned(),
             traces: self.s.traces,
             persist: self.s.persist,
             source: f.source,
@@ -329,7 +332,7 @@ impl OscApp {
     /// The cells of the picture that a trace of channel `c` covers.
     fn spans(&self, f: &Frame, d: &[f32], c: usize) -> Vec<persistence::Span> {
         let st = self.st();
-        let (tl, t_right) = (st.t_left(), st.t_right());
+        let (tl, t_right) = self.view_times();
         let area = Rect::from_min_size(Pos2::ZERO, vec2(COLS as f32, ROWS as f32));
         let t_to_x = |t: f64| ((t - tl) / (t_right - tl)) as f32 * area.width();
         let cs = st.ch[c];

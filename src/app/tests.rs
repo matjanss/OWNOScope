@@ -172,7 +172,7 @@ fn roll_mode_with_captures_only_offers_to_keep_its_trace() {
 }
 
 #[test]
-fn the_wheel_over_the_screen_changes_time_volts_and_trigger_position() {
+fn the_wheel_over_the_screen_changes_time_and_trigger_position_and_moves_the_view() {
     let parts = layout::Parts { measurements: false, pointer: false, strip: false, inspector: false, rail: false };
     let mut app = draw(Saved { parts, ..Default::default() }, [1360.0, 820.0]);
     app.s.settings.running = false;
@@ -203,11 +203,13 @@ fn the_wheel_over_the_screen_changes_time_volts_and_trigger_position() {
     wheel(&mut app, 400.0, egui::Modifiers::NONE, -0.5);
     wheel(&mut app, 400.0, egui::Modifiers::NONE, -0.5);
     assert_eq!(app.s.settings.timebase(), before.timebase());
-    // CH1's trace is in the upper part of the screen, CH2's in the lower.
-    wheel(&mut app, 790.0, egui::Modifiers::SHIFT, -1.0);
-    assert_eq!((app.s.settings.range(0), app.s.settings.range(1)), (before.range(0), before.range(1) + 1));
-    wheel(&mut app, 80.0, egui::Modifiers::SHIFT, 1.0);
-    assert_eq!(app.s.settings.range(0) + 1, before.range(0));
+    // The demo's record reaches beyond the screen: Shift moves the view along it, a
+    // division a notch, and leaves the volts.
+    wheel(&mut app, 400.0, egui::Modifiers::SHIFT, -1.0);
+    assert!((app.panned() - before.tdiv()).abs() < 1e-9, "{}", app.panned());
+    wheel(&mut app, 400.0, egui::Modifiers::SHIFT, 1.0);
+    assert!(app.panned().abs() < 1e-9);
+    assert_eq!((app.s.settings.range(0), app.s.settings.range(1)), (before.range(0), before.range(1)));
     wheel(&mut app, 400.0, egui::Modifiers::COMMAND, 2.0);
     assert!((app.s.settings.hpos - before.hpos - 0.04).abs() < 1e-9, "{}", app.s.settings.hpos);
     assert_eq!(app.s.settings.timebase(), before.timebase());
@@ -707,6 +709,18 @@ fn settings_from_before_the_version_number_are_not_read() {
 }
 
 #[test]
+fn settings_with_the_old_colours_get_the_new_ones() {
+    let own: display::Colours =
+        serde_json::from_str(r#"{"channels": [[1, 2, 3], [4, 5, 6]], "math": [7, 8, 9]}"#).unwrap();
+    let old = Saved { version: 1, colours: own, light_colours: own, ..Saved::default() };
+    let new = old.migrate().unwrap();
+    assert_eq!((new.colours, new.light_colours), (display::Colours::default(), display::Colours::light()));
+    // From then on a picked colour stays.
+    let picked = Saved { colours: own, ..Saved::default() };
+    assert_eq!(picked.migrate().unwrap().colours, own);
+}
+
+#[test]
 fn eight_named_references_draw_and_save() {
     let mut app = draw(Saved::default(), [1360.0, 820.0]);
     let frame = app.frame.clone().unwrap();
@@ -1182,13 +1196,13 @@ fn the_counter_counts_the_demo_signal() {
     let mut app = OscApp::build(&ctx, s, None);
     app.open.counter = true;
     let started = Instant::now();
-    while app.counter.counted.counter.total().is_none_or(|t| t.captures < 3) {
+    while app.counter.counted[0].counter.total().is_none_or(|t| t.captures < 3) {
         assert!(started.elapsed().as_secs() < 20, "no reading");
         let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
         output.textures_delta.clear();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    let t = app.counter.counted.counter.total().unwrap();
+    let t = app.counter.counted[0].counter.total().unwrap();
     assert!((t.hz - 1000.0).abs() < 1.0, "{t:?}");
     app.close();
 }

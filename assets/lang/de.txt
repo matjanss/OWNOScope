@@ -2882,9 +2882,6 @@ Strg Mausrad
 Over the screen: time/div
 Über dem Bildschirm: Zeit/div
 
-Over the screen: volts/div of the trace nearest the pointer
-Über dem Bildschirm: Volt/div der Spur, die dem Mauszeiger am nächsten ist
-
 Over the screen: trigger position
 Über dem Bildschirm: Triggerposition
 
@@ -2900,11 +2897,14 @@ Ende
 Scrollback: to the oldest kept
 Rücklauf: zum Ältesten, das behalten ist
 
-Home  Esc
-Pos1  Esc
+Home
+Pos1
 
-Home or Esc
-Pos1 oder Esc
+Esc
+Esc
+
+Close the panel opened last
+Das zuletzt geöffnete Feld schließen
 
 Always on top: keep this window above the others
 Immer im Vordergrund: dieses Fenster über den anderen halten
@@ -3814,3 +3814,12 @@ Der Generator hält die Zeit genau, ab 1 ms; dieses Programm braucht mindestens 
 
 Repeat
 Wiederholen
+
+Right drag
+Rechts ziehen
+
+Over the screen: along a capture that holds more than it shows
+Über dem Bildschirm: entlang einer Aufnahme, die mehr enthält als er zeigt
+
+Part of the capture shown
+Gezeigter Teil der Aufnahme

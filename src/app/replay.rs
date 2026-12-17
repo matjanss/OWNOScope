@@ -22,7 +22,7 @@ pub(super) struct Replay {
     /// When the screen last faded.
     faded: Instant,
     /// The capture last drawn, and the view it was drawn in.
-    drawn: Option<(u64, crate::settings::Settings)>,
+    drawn: Option<(u64, crate::settings::Settings, (f64, f64))>,
     texture: Option<egui::TextureHandle>,
 }
 
@@ -84,6 +84,7 @@ impl OscApp {
     /// Bring the phosphor screen up to date and paint it into `plot`.
     pub(super) fn paint_phosphor(&mut self, ui: &Ui, plot: Rect) {
         let st = *self.st();
+        let times = self.view_times();
         let pal = self.screen_pal();
         let look = self.xy_look();
         let lit = look.colour(pal.dark);
@@ -116,17 +117,17 @@ impl OscApp {
                 r.at = Some((at + wanted) % len as f64);
             }
             ui.ctx().request_repaint();
-        } else if r.drawn != Some((f.seq, st)) {
+        } else if r.drawn != Some((f.seq, st, times)) {
             // A view that changed starts the picture afresh.
             if r.drawn.is_some_and(|d| d.1.ch != st.ch) {
                 r.screen.fade(0.0);
             }
             let since = r.faded.elapsed().as_secs_f64();
             fade(r, since);
-            let range = f.range(st.t_left(), st.t_right(), len);
+            let range = f.range(times.0, times.1, len);
             let count = range.len().clamp(1, MOST);
             r.screen.trace(range.take(MOST).map(place), ENERGY / count as f32);
-            r.drawn = Some((f.seq, st));
+            r.drawn = Some((f.seq, st, times));
         }
         let colour = |c: Color32| [c.r(), c.g(), c.b()];
         let rgb = r.screen.picture(self.s.xy_bright, colour(pal.background), colour(lit));

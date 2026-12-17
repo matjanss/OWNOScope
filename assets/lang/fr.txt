@@ -2882,9 +2882,6 @@ Ctrl molette
 Over the screen: time/div
 Sur l’écran : temps/div
 
-Over the screen: volts/div of the trace nearest the pointer
-Sur l’écran : volts/div de la trace la plus proche du pointeur
-
 Over the screen: trigger position
 Sur l’écran : position du déclenchement
 
@@ -2900,11 +2897,14 @@ Fin
 Scrollback: to the oldest kept
 Retour en arrière : au plus ancien gardé
 
-Home  Esc
-Origine  Échap
+Home
+Origine
 
-Home or Esc
-Origine ou Échap
+Esc
+Échap
+
+Close the panel opened last
+Fermer le panneau ouvert en dernier
 
 Always on top: keep this window above the others
 Toujours au premier plan : garder cette fenêtre au-dessus des autres
@@ -3814,3 +3814,12 @@ Le générateur tient le temps exactement, dès 1 ms ; ce programme demande au m
 
 Repeat
 Répéter
+
+Right drag
+Glisser à droite
+
+Over the screen: along a capture that holds more than it shows
+Sur l’écran : le long d’une capture qui contient plus qu’il ne montre
+
+Part of the capture shown
+Partie de la capture affichée
