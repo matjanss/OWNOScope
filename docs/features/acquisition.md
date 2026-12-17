@@ -21,8 +21,7 @@ readings are then wrong and are left out of the statistics.
 
 Each channel has its own card in the inspector (**CH1**, **CH2**). The arrow at the bottom
 of a card folds both cards to their number, volts/div and coupling, and unfolds them.
-The `>` beside the channel's number folds both to one line: number, volts/div and coupling
-as text, and the switch. A channel that is off keeps its card, greyed.
+The `>` beside the channel's number folds both to one line: number, name and switch. A channel that is off keeps its card, greyed.
 
 | Setting | What it does |
 | --- | --- |

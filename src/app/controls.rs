@@ -391,14 +391,6 @@ fn filter_rows(ui: &mut Ui, pal: &theme::Palette, c: usize, ch: &mut ChannelSett
     }
 }
 
-fn coupling_name(way: Coupling) -> &'static str {
-    match way {
-        Coupling::AC => tr("AC"),
-        Coupling::DC => tr("DC"),
-        Coupling::GND => tr("GND"),
-    }
-}
-
 /// The arrow, mark and name of a card that folds to one line; a click turns it.
 pub(super) fn fold_head(
     ui: &mut Ui,
@@ -407,8 +399,6 @@ pub(super) fn fold_head(
     mark: impl FnOnce(&mut Ui),
     title: &str,
     ink: Option<egui::Color32>,
-    // False where the mark says enough and the name takes room from what follows.
-    named: bool,
 ) {
     let head = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
@@ -420,9 +410,7 @@ pub(super) fn fold_head(
             Some(ink) => text.color(ink),
             None => text,
         };
-        if named {
-            ui.add(egui::Label::new(text).selectable(false));
-        }
+        ui.add(egui::Label::new(text).selectable(false));
     });
     let click = ui.interact(head.response.rect, ui.scope_id().with(("fold", title)), Sense::click());
     click.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
@@ -553,29 +541,14 @@ impl OscApp {
         ui_kit::plain_card(ui, pal, selected, 0.0, |ui| {
             let ch = &mut self.s.settings.ch[c];
             ui.horizontal(|ui| {
-                if closed {
-                    ui.spacing_mut().item_spacing.x = 3.0;
-                }
-                let named = !closed;
                 let mark = |ui: &mut Ui| ui_kit::badge(ui, &(c + 1).to_string(), if ch.on { color } else { pal.ink2 });
                 let ink = if ch.on { pal.ink } else { pal.ink2 };
-                fold_head(ui, pal, &mut closed, mark, &format!("CH{}", c + 1), Some(ink), named);
+                fold_head(ui, pal, &mut closed, mark, &format!("CH{}", c + 1), Some(ink));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui_kit::toggle(ui, pal, &mut ch.on).on_hover_text(tr(
                         "Off: the scope stops sampling this channel and nothing of it is shown or measured",
                     ));
                     if closed {
-                        // One line, cut off where the card is too narrow (all of it on hover).
-                        let summary = format!(
-                            "{} {}",
-                            fmt_knob(ch.volts_per_div * ch.scale(), ch.unit()),
-                            coupling_name(ch.coupling)
-                        );
-                        let summary = RichText::new(summary).size(11.0).color(pal.ink2);
-                        // From the left, beside the badge, in what the switch leaves.
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            ui.add(egui::Label::new(summary).truncate());
-                        });
                         return;
                     }
                     let dots = ui_kit::dots_button(ui, pal, tr("More settings"));
@@ -621,7 +594,7 @@ impl OscApp {
                 if at != place {
                     ch.volts_per_div = volts[at];
                 }
-                let couplings = [Coupling::AC, Coupling::DC, Coupling::GND].map(|way| (way, coupling_name(way)));
+                let couplings = [(Coupling::AC, tr("AC")), (Coupling::DC, tr("DC")), (Coupling::GND, tr("GND"))];
                 let offered = couplings.map(|(way, _)| limits.couples(way));
                 let hints = offered.map(|there| if there { "" } else { not_here() });
                 let options = couplings.map(|(way, name)| (way, RichText::new(name)));
@@ -766,7 +739,7 @@ impl OscApp {
                 let clock = |ui: &mut Ui| {
                     ui.label(icons::text(icons::CLOCK, 15.0).color(pal.ink2));
                 };
-                fold_head(ui, pal, folded, clock, tr("Timebase"), None, true);
+                fold_head(ui, pal, folded, clock, tr("Timebase"), None);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let mut how = fmt_si(rate, "S/s");
                     let mut about = None;
@@ -1028,7 +1001,7 @@ impl OscApp {
             let mut folded = self.s.panel.trigger_folded;
             ui.horizontal(|ui| {
                 let badge = |ui: &mut Ui| ui_kit::badge(ui, "T", pal.trigger);
-                fold_head(ui, pal, &mut folded, badge, tr("Trigger"), None, true);
+                fold_head(ui, pal, &mut folded, badge, tr("Trigger"), None);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if !folded {
                         let dots = ui_kit::dots_button(ui, pal, tr("More settings"));

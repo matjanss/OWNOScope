@@ -42,7 +42,7 @@ coupling (AC, DC or GND), the probe's ratio, the software filter with its cut-of
 typed into their box, or picked from its list), and the position of the 0 V line (**0**
 centres it). The arrow at the bottom of a card folds both cards: the switch, volts per
 division and coupling stay. The `>` beside the channel's number folds them further, to
-one line with the number, volts per division, coupling and the switch. A channel that is switched off keeps its card, greyed. The
+one line with the channel's number, name and switch. A channel that is switched off keeps its card, greyed. The
 name you give a channel shows on the screen, not on its card. The card of the trigger's
 source channel has an accent outline. The
 **Timebase** card holds time per division, the place of the trigger point, the acquire
