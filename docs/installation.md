@@ -372,7 +372,9 @@ Install Rust with [rustup](https://rustup.rs), then in the source folder:
     cargo build --release
     ./target/release/ownoscope
 
-- On FreeBSD, `pkg install rust pkgconf` brings all that building needs. Rust 1.95 or
+- On Linux, the sound output needs ALSA's headers: `libasound2-dev` (Debian, Ubuntu),
+  `alsa-lib-devel` (Fedora).
+- On FreeBSD, `pkg install rust pkgconf alsa-lib` brings all that building needs. Rust 1.95 or
   newer is needed (tried with 1.98 on FreeBSD 15.1).
 - On Linux, `cargo build --release --features libusb` uses the system's libusb
   (`libusb-1.0-0-dev`) in place of the built-in USB code. It is there for testing; the
