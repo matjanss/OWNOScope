@@ -640,6 +640,8 @@ pub(super) struct Open {
     pub(super) power: bool,
     pub(super) spectrogram: bool,
     pub(super) counter: bool,
+    /// The signal generator's steps.
+    pub(super) sequence: bool,
 }
 
 pub struct ScreenshotJob {
@@ -1089,6 +1091,7 @@ impl OscApp {
                 "power" => &mut self.open.power,
                 "spectrogram" => &mut self.open.spectrogram,
                 "counter" => &mut self.open.counter,
+                "sequence" => &mut self.open.sequence,
                 // Opens its window and names the first capture that comes.
                 "identify" => {
                     self.open.identify = true;
@@ -1500,6 +1503,7 @@ impl OscApp {
         self.probe_window(&ctx);
         self.spectrogram_window(&ctx);
         self.counter_window(&ctx);
+        self.sequence_window(&ctx);
         self.eye_window(&ctx);
         self.jitter_window(&ctx);
         self.power_window(&ctx);

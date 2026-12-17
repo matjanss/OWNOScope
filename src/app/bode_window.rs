@@ -279,7 +279,7 @@ impl OscApp {
         }
         let Some(answer) = self.outputs.answer(User::Bode) else { return };
         match answer {
-            Ok(hz) => {
+            Ok(outputs::Reply { hz, .. }) => {
                 let Some(sweep) = &mut self.bode.running else { return };
                 let step = sweep.generated(hz, now);
                 self.take_step(step);

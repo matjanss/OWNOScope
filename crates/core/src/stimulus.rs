@@ -12,7 +12,9 @@ use ownoscope_instruments::generators::siglent::Siglent;
 use ownoscope_instruments::{lan, transport};
 
 /// A source that can be set (the generators are the instrument layer's).
-pub use ownoscope_instruments::generators::{Burst, BurstKind, ModKind, Modulation, Shape, Signal, Source as Stimulus};
+pub use ownoscope_instruments::generators::{
+    Burst, BurstKind, MOST_STEPS, ModKind, Modulation, Shape, Signal, Source as Stimulus, Step,
+};
 
 mod sound;
 pub use sound::{

@@ -16,6 +16,9 @@ constexpr const char* NAME = "owonscope-siggen 1";
 constexpr size_t MAX_LINE = 1000;
 
 siggen::Pattern pattern;
+// The steps a `wave` with `seq=` goes through.
+siggen::SeqStep sequence[siggen::MAX_STEPS];
+size_t sequenceLength = 0;
 std::string line;
 bool overflow = false;
 
@@ -29,7 +32,8 @@ const char* HELP =
     "wave <ch> <square|sine|flat|triangle|up|down> <hz> <vpp> [offset=1.65] [duty=50] [phase=0] [noise=0] [pink=0]\n"
     "     [hum=0] [humhz=50] [spike=0] [every=1s]\n"
     "     [burst=n | gate=t] [period=t] [once=0]; shape step: an edge at each fire\n"
-    "     [mod=am|fm|fsk|psk|ask rate=10 depth=50 dev=100 to=2k shift=180]\n"
+    "     [mod=am|fm|fsk|psk|ask rate=10 depth=50 dev=100 to=2k shift=180] [seq=once|loop]\n"
+    "seq clear | seq add <hz> <vpp> <time>\n"
     "ramp <ch> <vpp> [time=0ms]\n"
     "fire\n"
     "float <ch>\n"
@@ -145,6 +149,11 @@ std::string handle(const siggen::Command& c) {
         Wave w;
         const std::string error = parseWave(c, ch, w);
         if (!error.empty()) return "ERR " + error;
+        if (c.options.count("seq")) {
+            if (sequenceLength == 0) return "ERR no steps: seq add first";
+            w.steps = sequence;
+            w.stepCount = sequenceLength;
+        }
         takePins();
         return outputs::wave(ch, w);
     }
@@ -155,6 +164,18 @@ std::string handle(const siggen::Command& c) {
         return outputs::ramp(ch, vpp, seconds);
     }
     if (c.name == "fire") return outputs::fire();
+    if (c.name == "seq") {
+        if (c.args.size() == 1 && c.args[0] == "clear" && c.options.empty()) {
+            sequenceLength = 0;
+            return "OK seq cleared";
+        }
+        SeqStep step;
+        const std::string error = parseStep(c, step);
+        if (!error.empty()) return "ERR " + error;
+        if (sequenceLength >= MAX_STEPS) return "ERR 64 steps at most";
+        sequence[sequenceLength++] = step;
+        return ok("seq steps=%u", static_cast<unsigned>(sequenceLength));
+    }
     if (c.name == "float") {
         if (a.size() != 1 || !parseChannel(a[0], ch) || !c.options.empty()) return "ERR use: float <1|2>";
         takePins();

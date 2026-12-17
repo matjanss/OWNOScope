@@ -3,10 +3,11 @@
 //! settings panel is hidden, the source is changed or the program ends.
 
 use super::controls::fold_head;
-use super::outputs::{self, Command, Device, User, frequency_field, level_field};
+use super::outputs::{self, Command, Device, Program, User, frequency_field, level_field};
+use super::tool_window::{contents, tool_window};
 use super::*;
 use crate::lang::{fill, tr};
-use crate::stimulus::{self, Burst, BurstKind, Kind, ModKind, Modulation, Shape, Signal};
+use crate::stimulus::{self, Burst, BurstKind, Kind, MOST_STEPS, ModKind, Modulation, Shape, Signal, Step};
 
 /// Most presets kept.
 const MOST_PRESETS: usize = 32;
@@ -20,16 +21,18 @@ pub(super) enum Mode {
     Steady,
     Modulated,
     Burst,
+    Sequence,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 3] = [Mode::Steady, Mode::Modulated, Mode::Burst];
+    pub const ALL: [Mode; 4] = [Mode::Steady, Mode::Modulated, Mode::Burst, Mode::Sequence];
 
     pub fn label(self) -> &'static str {
         match self {
             Mode::Steady => "Steady",
             Mode::Modulated => "Modulated",
             Mode::Burst => "Burst",
+            Mode::Sequence => "Sequence",
         }
     }
 }
@@ -52,6 +55,30 @@ pub(super) struct GeneratorSetup {
     /// Used in `Mode::Burst` and `Mode::Modulated`; `signal`'s own stay empty.
     pub burst: Burst,
     pub modulation: Modulation,
+    /// Used in `Mode::Sequence`.
+    pub sequence: Sequence,
+}
+
+/// The steps of a sequence and how they are gone through.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct Sequence {
+    pub steps: Vec<Step>,
+    pub repeat: bool,
+    /// The generator keeps the time, not this program.
+    pub by_generator: bool,
+}
+
+impl Default for Sequence {
+    fn default() -> Self {
+        let step = |hz| Step { hz, level: Kind::default().default_level(), dwell: 1.0 };
+        Sequence { steps: vec![step(200.0), step(1000.0), step(5000.0)], repeat: true, by_generator: false }
+    }
+}
+
+/// The shortest step, and the longest.
+fn dwells(by_generator: bool) -> std::ops::RangeInclusive<f64> {
+    (if by_generator { 1e-3 } else { 0.1 })..=600.0
 }
 
 impl Default for GeneratorSetup {
@@ -67,6 +94,7 @@ impl Default for GeneratorSetup {
             mode: Mode::default(),
             burst: Burst::default(),
             modulation: Modulation::default(),
+            sequence: Sequence::default(),
         }
     }
 }
@@ -124,6 +152,48 @@ impl GeneratorSetup {
         let m = &mut self.modulation;
         keep(&mut m.other, range, fallback.other);
         keep(&mut m.deviation, (0.0, (hz - range.0).min(range.1 - hz).max(0.0)), 0.0);
+        self.sanitize_steps();
+    }
+
+    fn sanitize_steps(&mut self) {
+        let sequencing = self.mode == Mode::Sequence && self.source.modes();
+        if sequencing && !self.signal.shape.periodic() {
+            self.signal.shape = Shape::default();
+        }
+        let steps = &mut self.sequence.steps;
+        steps.truncate(MOST_STEPS);
+        if steps.is_empty() {
+            steps.push(Step { level: self.source.default_level(), ..Step::default() });
+        }
+        let dwell = dwells(self.sequence.by_generator);
+        for i in 0..self.sequence.steps.len() {
+            let mut step = self.sequence.steps[i];
+            let (_, levels) = self.source.level();
+            step.level = step.level.clamp(*levels.start(), *levels.end());
+            let (low, high) = self.step_range(step.level);
+            step.hz = step.hz.clamp(low, high);
+            step.dwell = step.dwell.clamp(*dwell.start(), *dwell.end());
+            self.sequence.steps[i] = step;
+        }
+    }
+
+    /// The frequencies a step of this level can have.
+    fn step_range(&self, level: f64) -> (f64, f64) {
+        // Timed by the test generator, every step comes out of its converter.
+        if self.sequence.by_generator && self.source == Kind::TestGenerator {
+            return (0.05, 50e3);
+        }
+        self.source.range(&Signal { level, ..self.composed() }, self.rate)
+    }
+
+    /// What the source is to be asked to do.
+    fn command(&self) -> Command {
+        let signal = self.wanted();
+        if self.mode != Mode::Sequence || !self.source.modes() {
+            return Command::Set(signal);
+        }
+        let Sequence { ref steps, repeat, by_generator } = self.sequence;
+        Command::Run(Program { signal, steps: steps.clone(), repeat, by_generator })
     }
 
     /// The signal with what the mode does to it.
@@ -165,7 +235,7 @@ impl GeneratorSetup {
         if !kind.adds() {
             (s.noise, s.hum, s.spike) = (0.0, 0.0, 0.0);
         }
-        if !kind.glides() || s.burst.is_some() || s.modulation.is_some() {
+        if !kind.glides() || s.burst.is_some() || s.modulation.is_some() || self.mode == Mode::Sequence {
             s.glide = 0.0;
         }
         if kind.offsets().is_none() {
@@ -208,6 +278,8 @@ pub(super) struct GeneratorState {
     pub(super) note: String,
     /// How often it was fired since it was last set.
     fired: u32,
+    /// The step of a sequence the program is at.
+    step: Option<usize>,
 }
 
 impl OscApp {
@@ -252,15 +324,19 @@ impl OscApp {
                 self.generator.sent = None;
             }
         }
-        let wanted = Command::Set(self.s.generator.wanted());
-        if self.generator.sent != Some(wanted) {
-            self.outputs.send(User::Card, wanted);
+        let wanted = self.s.generator.command();
+        if self.generator.sent.as_ref() != Some(&wanted) {
+            self.outputs.send(User::Card, wanted.clone());
             self.generator.sent = Some(wanted);
             self.generator.fired = 0;
+            self.generator.step = None;
         }
         while let Some(answer) = self.outputs.answer(User::Card) {
             match answer {
-                Ok(hz) => self.generator.got = Some(hz),
+                Ok(reply) => {
+                    self.generator.got = Some(reply.hz);
+                    self.generator.step = reply.step.or(self.generator.step);
+                }
                 Err(e) => {
                     self.generator_off(fill(tr("Switched off: {}"), &[&e]));
                     return;
@@ -330,7 +406,9 @@ impl OscApp {
         let more = [tr("Rise"), tr("Fall"), tr("Phase"), tr("Glide"), tr("Preset")];
         let burst_names = [tr("Mode"), tr("Burst"), tr("Cycles"), tr("Open"), tr("Every")];
         let mod_names = [tr("Type"), tr("Rate"), tr("Depth"), tr("Deviation"), tr("Other"), tr("Shift")];
-        let column = ui_kit::column(ui, &[&names[..], &more[..], &burst_names[..], &mod_names[..]].concat());
+        let step_names = [tr("Steps"), tr("Timed by")];
+        let column =
+            ui_kit::column(ui, &[&names[..], &more[..], &burst_names[..], &mod_names[..], &step_names[..]].concat());
         let g = &mut self.s.generator;
         let kind = g.source;
         let shape = g.signal.shape;
@@ -338,15 +416,21 @@ impl OscApp {
         // A single edge has no shape of its own.
         let edge = bursting == Some(BurstKind::Edge);
         let modulated = g.composed().modulation.is_some();
+        // The steps give their own frequencies and levels.
+        let stepped = g.mode == Mode::Sequence && kind.modes();
         if !edge {
-            let shapes: Vec<Shape> =
-                kind.shapes().iter().copied().filter(|s| (bursting.is_none() && !modulated) || s.periodic()).collect();
+            let shapes: Vec<Shape> = kind
+                .shapes()
+                .iter()
+                .copied()
+                .filter(|s| (bursting.is_none() && !modulated && !stepped) || s.periodic())
+                .collect();
             ui_kit::line(ui, pal, column, tr("Shape"), |ui| {
                 let width = ui.available_width().min(170.0);
                 ui_kit::pick(ui, "generator shape", width, &mut g.signal.shape, &shapes, |s| tr(s.label()).into());
             });
         }
-        if shape.periodic() && !edge {
+        if shape.periodic() && !edge && !stepped {
             ui_kit::line(ui, pal, column, tr("Frequency"), |ui| {
                 let (lowest, highest) = kind.range(&g.signal, g.rate);
                 ui_kit::value_box(ui, 80.0, frequency_field(&mut g.signal.hz).range(lowest..=highest));
@@ -357,7 +441,7 @@ impl OscApp {
                 }
             });
         }
-        if shape.sized() || edge {
+        if (shape.sized() || edge) && !stepped {
             ui_kit::line(ui, pal, column, tr("Level"), |ui| {
                 let hint = match kind {
                     Kind::TestGenerator => tr("Peak to peak. A 3.3 V square about 1.65 V comes from the pin itself: \
@@ -406,15 +490,20 @@ impl OscApp {
         if kind.adds() && shape != Shape::Floating {
             ui_kit::line(ui, pal, column, tr("Added"), |ui| added(ui, pal, kind, &mut g.signal));
         }
-        if kind.glides() && shape.sized() && bursting.is_none() && !modulated {
+        if kind.glides() && shape.sized() && bursting.is_none() && !modulated && !stepped {
             ui_kit::line(ui, pal, column, tr("Glide"), |ui| {
                 let field = egui::DragValue::new(&mut g.signal.glide).speed(0.05).range(0.0..=600.0).suffix(" s");
                 ui_kit::value_box(ui, 80.0, field).on_hover_text(tr("The time a change of level takes"));
             });
         }
+        let mut edit = false;
         if kind.modes() {
             mode_rows(ui, pal, column, g);
+            if g.mode == Mode::Sequence {
+                sequence_rows(ui, pal, column, &mut g.sequence, &mut edit);
+            }
         }
+        self.open.sequence |= edit;
         ui_kit::line(ui, pal, column, tr("Preset"), |ui| self.preset_box(ui));
         ui_kit::toggle_row(ui, pal, on, tr("Output"));
         self.fire_button(ui);
@@ -422,7 +511,11 @@ impl OscApp {
             ui.add(egui::Label::new(RichText::new(text).weak().small()).wrap());
         };
         let asked = &self.s.generator;
+        if let Some(at) = self.generator.step.filter(|_| self.generator.on) {
+            weak(ui, &fill(tr("Step {} of {}"), &[&(at + 1), &asked.sequence.steps.len()]));
+        }
         if let Some(got) = self.generator.got
+            && asked.mode != Mode::Sequence
             && asked.signal.shape.periodic()
             && (got - asked.signal.hz).abs() > asked.signal.hz * 5e-4
         {
@@ -437,6 +530,64 @@ impl OscApp {
         if !self.generator.note.is_empty() {
             weak(ui, &self.generator.note);
         }
+    }
+
+    /// The window the steps are edited in.
+    pub(super) fn sequence_window(&mut self, ctx: &egui::Context) {
+        if !self.open.sequence {
+            return;
+        }
+        tool_window("Sequence").default_pos([420.0, 110.0]).default_size([400.0, 320.0]).show(
+            self,
+            ctx,
+            |app| &mut app.open.sequence,
+            Self::sequence_body,
+        );
+    }
+
+    fn sequence_body(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
+        let now = self.generator.step.filter(|_| self.generator.on);
+        contents(ui, |ui| {
+            let g = &mut self.s.generator;
+            if g.mode != Mode::Sequence || !g.source.modes() {
+                ui.label(RichText::new(tr("The card's Mode is not Sequence: these steps are not put out.")).weak());
+            }
+            let kind = g.source;
+            let dwell = dwells(g.sequence.by_generator);
+            let ranges: Vec<_> = g.sequence.steps.iter().map(|p| g.step_range(p.level)).collect();
+            let count = g.sequence.steps.len();
+            let mut gone = None;
+            ui_kit::group(ui, pal, |ui| {
+                egui::Grid::new("sequence steps").num_columns(5).spacing([10.0, 4.0]).show(ui, |ui| {
+                    for name in ["#", tr("Frequency"), tr("Level"), tr("Dwell")] {
+                        ui_kit::name(ui, pal, name);
+                    }
+                    ui.end_row();
+                    for (i, step) in g.sequence.steps.iter_mut().enumerate() {
+                        let number = RichText::new(format!("{}", i + 1));
+                        ui.label(if now == Some(i) { number.color(pal.accent).strong() } else { number });
+                        let (low, high) = ranges[i];
+                        ui_kit::value_box(ui, 90.0, frequency_field(&mut step.hz).range(low..=high));
+                        ui_kit::value_box(ui, 80.0, level_field(&mut step.level, kind));
+                        let field = egui::DragValue::new(&mut step.dwell).speed(0.01).range(dwell.clone()).suffix(" s");
+                        ui_kit::value_box(ui, 70.0, field);
+                        if ui.add_enabled(count > 1, egui::Button::new("×")).on_hover_text(tr("Remove")).clicked() {
+                            gone = Some(i);
+                        }
+                        ui.end_row();
+                    }
+                });
+            });
+            if let Some(i) = gone {
+                g.sequence.steps.remove(i);
+            }
+            if ui.add_enabled(count < MOST_STEPS, egui::Button::new(tr("Add step"))).clicked() {
+                let next = g.sequence.steps.last().copied().unwrap_or_default();
+                g.sequence.steps.push(next);
+            }
+        });
+        self.s.generator.sanitize();
     }
 
     /// Under the output switch, where a burst or an edge waits for it.
@@ -583,6 +734,20 @@ fn modulation_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, m: &mut Modul
         ModKind::Psk => ui_kit::line(ui, pal, column, tr("Shift"), |ui| number(ui, &mut m.shift, 360.0, "°")),
         ModKind::Ask => {}
     }
+}
+
+fn sequence_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, q: &mut Sequence, edit: &mut bool) {
+    ui_kit::line(ui, pal, column, tr("Steps"), |ui| {
+        let text = fill(tr("{} steps · Edit…"), &[&q.steps.len()]);
+        *edit = ui.button(text).on_hover_text(tr("The frequency, level and time of each step")).clicked();
+    });
+    ui_kit::line(ui, pal, column, tr("Timed by"), |ui| {
+        let width = ui.available_width().min(170.0);
+        let name = |by: &bool| if *by { tr("Generator") } else { tr("This program") };
+        ui_kit::pick(ui, "sequence timing", width, &mut q.by_generator, &[false, true], |b| name(b).into())
+            .on_hover_text(tr("The generator keeps exact time, down to 1 ms; this program takes 0.1 s at least"));
+    });
+    ui_kit::toggle_row(ui, pal, &mut q.repeat, tr("Repeat"));
 }
 
 /// A time typed in a unit of `unit` seconds.

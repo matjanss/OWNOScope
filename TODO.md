@@ -127,7 +127,7 @@ output only (the Siglent SDG and JDS6600 have never met a device and do not show
 - [x] A **Mode** row: Steady, Modulated, Burst, Sequence; only that mode's rows show
 - [x] Burst (cycles), gate and single edge
 - [x] AM, FM, FSK, PSK, ASK
-- [ ] Sequences: steps of frequency, level and dwell (shape and offset as on the card), edited
+- [x] Sequences: steps of frequency, level and dwell (shape and offset as on the card), edited
       in a floating window; timed by the program (any source, 0.1 s or more) or by the
       generator (ESP32 and sound output)
 

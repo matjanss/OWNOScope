@@ -20,6 +20,14 @@ enum class Burst { None, Cycles, Gate };
 // keyed there and back between two frequencies, two phases or on and off.
 enum class Mod { None, Am, Fm, Fsk, Psk, Ask };
 
+// One step of a sequence: a frequency and a size for so long.
+struct SeqStep {
+    float hz;
+    float vpp;
+    float seconds;
+};
+constexpr size_t MAX_STEPS = 64;
+
 struct Wave {
     Shape shape = Shape::Flat;
     float hz = 1000;
@@ -55,6 +63,11 @@ struct Wave {
     float dev = 100;
     float to = 2000;
     float shift = 180;
+    // Steps gone through in turn, each with its own `hz` and `vpp`. Not owned: they
+    // stay as long as the wave runs.
+    const SeqStep* steps = nullptr;
+    size_t stepCount = 0;
+    bool repeat = false;
 };
 
 // Where a running wave is. Phases are in parts of 2^64 of a period.
@@ -78,6 +91,9 @@ struct WaveState {
     uint32_t burstAt = 0;
     bool running = false;
     uint64_t modPhase = 0;
+    // The step of a sequence, and the samples gone by in it.
+    size_t stepAt = 0;
+    uint32_t stepSamples = 0;
     // Where a Step is.
     bool high = false;
 };
@@ -87,6 +103,8 @@ constexpr float SPIKE_SECONDS = 50e-6f;
 
 // Read "wave <ch> <square|sine|flat|triangle|up|down> <hz> <vpp> [...]". Returns why it was refused, or "".
 std::string parseWave(const Command& c, int& ch, Wave& wave);
+// Read "seq add <hz> <vpp> <time>" into a step.
+std::string parseStep(const Command& c, SeqStep& step);
 // Read "ramp <ch> <vpp> [time=0ms]".
 std::string parseRamp(const Command& c, int& ch, float& vpp, float& seconds);
 

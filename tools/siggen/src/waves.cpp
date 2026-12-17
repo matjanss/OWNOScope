@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <atomic>
+#include <cstring>
 
 #include "driver/dac_continuous.h"
 #include "wave.h"
@@ -14,6 +15,8 @@ constexpr size_t BLOCK = 256;
 
 siggen::Wave wave[2];
 siggen::WaveState state[2];
+// Each channel's own copy of its sequence.
+siggen::SeqStep steps[2][siggen::MAX_STEPS];
 bool active[2] = {false, false};
 // Held while a block is made and written, and while a wave is changed.
 SemaphoreHandle_t lock = nullptr;
@@ -119,6 +122,8 @@ esp_err_t start(int ch, const siggen::Wave& w) {
         wave[ch] = w;
         state[ch] = siggen::startWave(w);
         firing = false;
+        for (size_t i = 0; i < w.stepCount; i++) steps[ch][i] = w.steps[i];
+        wave[ch].steps = steps[ch];
         // In step with the other channel where the frequencies are the same, so that
         // `phase` means something.
         const int other = 1 - ch;
@@ -129,6 +134,13 @@ esp_err_t start(int ch, const siggen::Wave& w) {
         }
         if (active[other] && wave[other].mod == w.mod && wave[other].rate == w.rate) {
             state[ch].modPhase = state[other].modPhase;
+        }
+        // The same sequence on the other channel: go on where it is.
+        if (w.stepCount > 0 && active[other] && wave[other].stepCount == w.stepCount && wave[other].repeat == w.repeat &&
+            memcmp(steps[other], steps[ch], w.stepCount * sizeof(siggen::SeqStep)) == 0) {
+            state[ch].stepAt = state[other].stepAt;
+            state[ch].stepSamples = state[other].stepSamples;
+            state[ch].phase = state[other].phase;
         }
         active[ch] = true;
         e = rebuild();

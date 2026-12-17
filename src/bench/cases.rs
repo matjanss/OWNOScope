@@ -39,13 +39,13 @@ use crate::settings::{
 use crate::softtrig::{self, Condition, Decoding, Field, Kind as SoftKind, Lasts, TrigZone, Want};
 use crate::spectrogram::{self, Waterfall};
 use crate::spectrum::{self, ChannelSetup, Hold, TraceMode, Window};
-use crate::stimulus::{Burst, BurstKind, ModKind, Modulation, Shape, Signal as Generated};
+use crate::stimulus::{Burst, BurstKind, ModKind, Modulation, Shape, Signal as Generated, Step};
 use crate::sweep;
 use crate::timeline_search;
 use serde_json::{Value, json};
 
 use super::Rig;
-use crate::generator::{field, lines};
+use crate::generator::{field, lines, sequence_lines};
 
 /// High level of the generator.
 const HIGH: f64 = 3.3;
@@ -235,7 +235,18 @@ fn bursts(rig: &mut Rig) -> Check {
 fn crossing_rate(f: &Frame, c: usize, from: f64, to: f64) -> Result<f64, String> {
     let d = f.ch[c].as_ref().ok_or("no samples")?;
     let r = f.range(from, to, d.len());
-    let ups: Vec<usize> = r.clone().skip(1).filter(|&i| d[i - 1] < 1.65 && d[i] >= 1.65).collect();
+    // Counted once it is well above after having been well below: noise on a slow
+    // slope crosses the middle more than once.
+    let mut below = false;
+    let mut ups = Vec::new();
+    for i in r {
+        if d[i] < 1.55 {
+            below = true;
+        } else if d[i] > 1.75 && below {
+            below = false;
+            ups.push(i);
+        }
+    }
     match ups.as_slice() {
         [first, .., last] => Ok((ups.len() - 1) as f64 / ((last - first) as f64 * f.dt)),
         _ => Ok(0.0),
@@ -295,6 +306,42 @@ fn modulations(rig: &mut Rig) -> Check {
         }
         seen.push(kind.label().to_string());
     }
+    Ok(seen.join(", "))
+}
+
+/// A sequence the generator times, on both channels: three steps of 4 ms, over and over.
+fn sequences(rig: &mut Rig) -> Check {
+    let step = |hz, level| Step { hz, level, dwell: 4e-3 };
+    let steps = [step(2e3, 2.0), step(5e3, 1.0), step(10e3, 2.0)];
+    let sine = Generated { shape: Shape::Sine, level: 2.0, offset: 1.65, ..Generated::default() };
+    let lines = sequence_lines(&sine, &steps, true, true);
+    rig.signal(&lines.iter().map(String::as_str).collect::<Vec<_>>())?;
+    // Triggered on the start of nothing in particular: each step is looked for in 20 ms.
+    let mut s = base(2e-3);
+    s.trigger.mode = TrigMode::Auto;
+    let mut seen = Vec::new();
+    for f in rig.capture(s, CAPTURES)? {
+        let (left, right) = (f.settings.t_left(), f.settings.t_right());
+        for c in 0..2 {
+            // Looks of 1.5 ms every 0.5 ms; those within one step read it.
+            let mut count = [0; 3];
+            let mut t = left;
+            while t + 1.5e-3 < right {
+                let (hz, size) = (crossing_rate(&f, c, t, t + 1.5e-3)?, reach(&f, c, t, t + 1.5e-3)?);
+                for (i, p) in steps.iter().enumerate() {
+                    if (hz - p.hz).abs() < p.hz * 0.05 && (size - p.level / 2.0).abs() < 0.2 {
+                        count[i] += 1;
+                    }
+                }
+                t += 0.5e-3;
+            }
+            // A step of 4 ms has about five whole looks in it.
+            if count.iter().any(|&n| n < 3) {
+                return Err(format!("CH{}: the steps were seen {count:?} times", c + 1));
+            }
+        }
+    }
+    seen.push("three steps on both channels".to_string());
     Ok(seen.join(", "))
 }
 
@@ -4045,6 +4092,7 @@ pub(super) fn all() -> Vec<Case> {
     cases.push(case("generator card", generator_card));
     cases.push(case("bursts", bursts));
     cases.push(case("modulations", modulations));
+    cases.push(case("sequences", sequences));
     cases.push(case("scpi over tcp", scpi_over_tcp));
     cases.push(case("scpi pass fail", scpi_pass_fail));
     cases.push(case("mcp tools", mcp_tools));

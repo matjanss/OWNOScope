@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
 
-use ownoscope_instruments::generators::{BurstKind, ModKind, Shape, Signal, Source};
+use ownoscope_instruments::generators::{BurstKind, ModKind, Shape, Signal, Source, Step};
 use ownoscope_instruments::lock::Locked;
 
 /// Samples a second unless another rate is chosen.
@@ -126,6 +126,13 @@ pub fn hardware_rate(name: &str) -> Option<u32> {
 /// Rows of noise for the pink kind, each changed half as often as the one before.
 const ROWS: usize = 12;
 
+/// The steps being gone through by the samples themselves.
+#[derive(Clone, Default)]
+struct Steps {
+    steps: Vec<Step>,
+    repeat: bool,
+}
+
 /// Makes the samples: where it is in the signal.
 struct Voice {
     rate: f64,
@@ -152,6 +159,9 @@ struct Voice {
     high: bool,
     /// The signal the three above belong to: another starts them over.
     last: Option<Signal>,
+    /// The step of a sequence, and the samples gone by in it.
+    step_at: usize,
+    step_made: u64,
 }
 
 impl Voice {
@@ -174,7 +184,21 @@ impl Voice {
             high: false,
             mod_phase: 0.0,
             last: None,
+            step_at: 0,
+            step_made: 0,
         }
+    }
+
+    /// The signal of the step the sequence is at, and one sample on.
+    fn stepped(&mut self, signal: &Signal, steps: &Steps) -> Signal {
+        let Some(step) = steps.steps.get(self.step_at).or(steps.steps.last()) else { return *signal };
+        self.step_made += 1;
+        let last = self.step_at + 1 >= steps.steps.len();
+        if self.step_made >= (step.dwell * self.rate).round() as u64 && (!last || steps.repeat) {
+            self.step_made = 0;
+            self.step_at = if last { 0 } else { self.step_at + 1 };
+        }
+        Signal { hz: step.hz, level: step.level, ..*signal }
     }
 
     /// Start the burst that waits, or make the edge.
@@ -325,11 +349,13 @@ fn stream<T: SizedSample + FromSample<f32>>(
     wanted: Arc<Mutex<Signal>>,
     failed: Arc<Mutex<Option<String>>>,
     fired: Arc<AtomicU32>,
+    sequence: Arc<Mutex<(u32, Steps)>>,
 ) -> Result<cpal::Stream, cpal::Error> {
     let channels = config.channels.max(1) as usize;
     let mut voice = Voice::new(config.sample_rate);
     let mut signal = *wanted.locked();
     let mut seen = fired.load(Ordering::Relaxed);
+    let (mut serial, mut steps) = sequence.locked().clone();
     device.build_output_stream(
         config,
         move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
@@ -337,13 +363,21 @@ fn stream<T: SizedSample + FromSample<f32>>(
             if let Ok(new) = wanted.try_lock() {
                 signal = *new;
             }
+            // Another sequence starts from its first step.
+            if let Ok(new) = sequence.try_lock()
+                && new.0 != serial
+            {
+                (serial, steps) = new.clone();
+                (voice.step_at, voice.step_made) = (0, 0);
+            }
             let count = fired.load(Ordering::Relaxed);
             if count != seen {
                 seen = count;
                 voice.fire();
             }
             for frame in data.chunks_mut(channels) {
-                let [left, right] = voice.frame(&signal);
+                let now = voice.stepped(&signal, &steps);
+                let [left, right] = voice.frame(&now);
                 for (i, sample) in frame.iter_mut().enumerate() {
                     *sample = T::from_sample(match i {
                         0 => left,
@@ -373,6 +407,8 @@ pub struct Sound {
     stream: Option<cpal::Stream>,
     /// How often it has been fired.
     fired: Arc<AtomicU32>,
+    /// Counted up with every change.
+    sequence: Arc<Mutex<(u32, Steps)>>,
 }
 
 impl Sound {
@@ -385,6 +421,7 @@ impl Sound {
             failed: Default::default(),
             stream: None,
             fired: Default::default(),
+            sequence: Default::default(),
         })
     }
 
@@ -407,11 +444,12 @@ impl Sound {
         let config =
             cpal::StreamConfig { channels: best.channels(), sample_rate: rate, buffer_size: cpal::BufferSize::Default };
         let (wanted, failed, fired) = (self.wanted.clone(), self.failed.clone(), self.fired.clone());
+        let sequence = self.sequence.clone();
         let built = match best.sample_format() {
-            SampleFormat::F32 => stream::<f32>(&device, config, wanted, failed, fired),
-            SampleFormat::I32 => stream::<i32>(&device, config, wanted, failed, fired),
-            SampleFormat::I24 => stream::<cpal::I24>(&device, config, wanted, failed, fired),
-            _ => stream::<i16>(&device, config, wanted, failed, fired),
+            SampleFormat::F32 => stream::<f32>(&device, config, wanted, failed, fired, sequence),
+            SampleFormat::I32 => stream::<i32>(&device, config, wanted, failed, fired, sequence),
+            SampleFormat::I24 => stream::<cpal::I24>(&device, config, wanted, failed, fired, sequence),
+            _ => stream::<i16>(&device, config, wanted, failed, fired, sequence),
         };
         let built = built.map_err(|e| format!("could not open the sound output: {e}"))?;
         built.play().map_err(|e| format!("could not start the sound output: {e}"))?;
@@ -419,8 +457,8 @@ impl Sound {
     }
 }
 
-impl Source for Sound {
-    fn set(&mut self, signal: &Signal) -> Result<f64, String> {
+impl Sound {
+    fn play(&mut self, signal: &Signal, steps: Steps) -> Result<(), String> {
         if matches!(signal.shape, Shape::Dc | Shape::Floating) {
             return Err("a sound output cannot hold a voltage".into());
         }
@@ -429,10 +467,25 @@ impl Source for Sound {
             return Err(format!("the sound output failed: {why}"));
         }
         *self.wanted.locked() = *signal;
+        {
+            let mut sequence = self.sequence.locked();
+            *sequence = (sequence.0.wrapping_add(1), steps);
+        }
         if self.stream.is_none() {
             self.stream = Some(self.start()?);
         }
+        Ok(())
+    }
+}
+
+impl Source for Sound {
+    fn set(&mut self, signal: &Signal) -> Result<f64, String> {
+        self.play(signal, Steps::default())?;
         Ok(signal.hz)
+    }
+
+    fn sequence(&mut self, signal: &Signal, steps: &[Step], repeat: bool) -> Result<(), String> {
+        self.play(signal, Steps { steps: steps.to_vec(), repeat })
     }
 
     fn off(&mut self) -> Result<(), String> {
@@ -555,6 +608,20 @@ mod tests {
         assert!(psk[12] > 0.4 && psk[492] < -0.4);
         let am = with(ModKind::Am);
         assert!(top(&am[200..280]) > 0.48 && top(&am[700..740]) < 0.02);
+    }
+
+    #[test]
+    fn steps_follow_the_samples() {
+        let step = |hz, dwell| Step { hz, level: 50.0, dwell };
+        let mut steps = Steps { steps: vec![step(1000.0, 0.01), step(3000.0, 0.005)], repeat: true };
+        let s = signal(Shape::Sine);
+        let at = |v: &mut Voice, steps: &Steps, n: usize| (0..n).map(|_| v.stepped(&s, steps).hz).collect::<Vec<_>>();
+        let mut v = Voice::new(RATE);
+        let all = at(&mut v, &steps, 1200);
+        assert_eq!((all[0], all[479], all[480], all[719], all[720]), (1000.0, 1000.0, 3000.0, 3000.0, 1000.0));
+        steps.repeat = false;
+        let mut v = Voice::new(RATE);
+        assert_eq!(at(&mut v, &steps, 2000).last(), Some(&3000.0));
     }
 
     #[test]

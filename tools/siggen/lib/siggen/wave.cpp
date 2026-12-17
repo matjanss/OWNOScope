@@ -66,10 +66,10 @@ std::string parseWave(const Command& c, int& ch, Wave& wave) {
     const char* use =
         "use: wave <1|2> <square|sine|flat|triangle|up|down> <hz> <vpp> [offset=1.65] [duty=50] [phase=0] "
         "[noise=0] [pink=0] [hum=0] [humhz=50] [spike=0] [every=1s] [burst=n | gate=t] [period=t] [once=0] "
-        "[mod=am|fm|fsk|psk|ask rate=10 depth=50 dev=100 to=2k shift=180]";
+        "[mod=am|fm|fsk|psk|ask rate=10 depth=50 dev=100 to=2k shift=180] [seq=once|loop]";
     const std::string unknown = c.unknownOption(
         {"offset", "duty", "phase", "noise", "pink", "hum", "humhz", "spike", "every", "burst", "gate", "period", "once",
-         "mod", "rate", "depth", "dev", "to", "shift"});
+         "mod", "rate", "depth", "dev", "to", "shift", "seq"});
     if (!unknown.empty()) return "unknown option " + unknown;
     if (c.args.size() != 4 || !parseChannel(c.args[0], ch)) return use;
     wave = Wave();
@@ -141,11 +141,20 @@ std::string parseWave(const Command& c, int& ch, Wave& wave) {
             fine = parseFrequency(value, f) && f <= FASTEST_HZ && (key == "dev" || f >= 0.05);
             (key == "rate" ? wave.rate : key == "dev" ? wave.dev : wave.to) = static_cast<float>(f);
         }
+        // The steps themselves are given to the wave by the caller.
+        if (key == "seq") {
+            fine = value == "once" || value == "loop";
+            wave.repeat = value == "loop";
+        }
         if (key == "depth") fine = within(value, 0, 100, wave.depth);
         if (key == "shift") fine = within(value, 0, 360, wave.shift);
         if (!fine) return "bad value for " + key;
     }
     if (c.options.count("burst") && c.options.count("gate")) return "burst or gate, not both";
+    if (c.options.count("seq")) {
+        if (wave.burst != Burst::None || wave.mod != Mod::None) return "a sequence or a burst or modulation";
+        if (wave.shape == Shape::Flat || wave.shape == Shape::Step) return "nothing to step";
+    }
     if (wave.mod != Mod::None) {
         if (wave.burst != Burst::None) return "a burst or modulation, not both";
         if (wave.shape == Shape::Flat || wave.shape == Shape::Step) return "nothing to modulate";
@@ -153,6 +162,18 @@ std::string parseWave(const Command& c, int& ch, Wave& wave) {
             return "the deviation leaves 0 Hz to 50 kHz";
         }
     }
+    return "";
+}
+
+std::string parseStep(const Command& c, SeqStep& step) {
+    double hz = 0;
+    float vpp = 0;
+    uint64_t ns = 0;
+    if (c.args.size() != 4 || c.args[0] != "add" || !c.options.empty()) return "use: seq add <hz> <vpp> <time>";
+    if (!parseFrequency(c.args[1], hz) || hz < 0.05 || hz > FASTEST_HZ) return "0.05 Hz to 50 kHz";
+    if (!within(c.args[2], 0, FULL, vpp)) return "vpp from 0 to 3.3";
+    if (!parseTime(c.args[3], ns) || ns < 1000000 || ns > 600000000000ULL) return "a time from 1ms to 600s";
+    step = {static_cast<float>(hz), vpp, static_cast<float>(ns * 1e-9)};
     return "";
 }
 
@@ -404,11 +425,27 @@ void IRAM_ATTR fill(const Wave& wave, WaveState& state, float dt, uint8_t* out, 
     if (state.vpp < state.target) state.vpp = std::fmin(state.vpp + state.rate * block, state.target);
     if (state.vpp > state.target) state.vpp = std::fmax(state.vpp - state.rate * block, state.target);
 
-    const uint64_t step = turns(static_cast<double>(wave.hz) * dt);
+    uint64_t step = turns(static_cast<double>(wave.hz) * dt);
     const int32_t offset = codes(wave.offset);
-    const int32_t half = codes(state.vpp) / 2;
+    int32_t half = codes(state.vpp) / 2;
     while (count > 0) {
-        const size_t n = count < PIECE ? count : PIECE;
+        size_t n = count < PIECE ? count : PIECE;
+        if (wave.stepCount > 0) {
+            // Up to where the step ends; the last one is held unless they repeat.
+            const SeqStep& now = wave.steps[state.stepAt];
+            const uint32_t lasts = static_cast<uint32_t>(now.seconds / dt + 0.5f);
+            step = turns(static_cast<double>(now.hz) * dt);
+            half = codes(now.vpp) / 2;
+            if (state.stepAt + 1 < wave.stepCount || wave.repeat) {
+                const uint32_t left = lasts > state.stepSamples ? lasts - state.stepSamples : 1;
+                if (left < n) n = left;
+                state.stepSamples += n;
+                if (state.stepSamples >= lasts) {
+                    state.stepSamples = 0;
+                    state.stepAt = state.stepAt + 1 < wave.stepCount ? state.stepAt + 1 : 0;
+                }
+            }
+        }
         if (wave.burst != Burst::None) {
             burst(wave, state, dt, step, n);
         } else if (wave.mod != Mod::None) {

@@ -162,6 +162,25 @@ impl Default for Modulation {
     }
 }
 
+/// One step of a sequence; shape and offset are the signal's.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Step {
+    pub hz: f64,
+    pub level: f64,
+    /// Seconds it lasts.
+    pub dwell: f64,
+}
+
+impl Default for Step {
+    fn default() -> Self {
+        Step { hz: 1000.0, level: 1.0, dwell: 1.0 }
+    }
+}
+
+/// Most steps a generator takes.
+pub const MOST_STEPS: usize = 64;
+
 /// What a source is to put out. Voltages are in the unit of the source (volts peak to
 /// peak; for the sound output, parts of full scale in percent); what a shape or a
 /// source has not got is left alone.
@@ -240,6 +259,11 @@ pub trait Source {
     /// shape has none.
     fn set(&mut self, signal: &Signal) -> Result<f64, String>;
     fn off(&mut self) -> Result<(), String>;
+    /// Go through the steps by its own clock, over and over with `repeat`, else holding
+    /// the last. `signal` gives the shape and the rest.
+    fn sequence(&mut self, _signal: &Signal, _steps: &[Step], _repeat: bool) -> Result<(), String> {
+        Err("this generator cannot time steps itself".into())
+    }
     /// Start the burst that waits, or make the edge.
     fn fire(&mut self) -> Result<(), String> {
         Err("this generator cannot be fired".into())

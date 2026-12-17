@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::{BurstKind, ModKind, Shape, Signal, Source};
+use super::{BurstKind, ModKind, Shape, Signal, Source, Step};
 use crate::clock::{self, Clock};
 use crate::link::{Fault, MessageLink};
 use crate::transport;
@@ -235,6 +235,20 @@ pub fn lines(s: &Signal, both: bool) -> Vec<String> {
     }
 }
 
+/// The lines that put out a sequence: the steps, then a wave on each output.
+pub fn sequence_lines(s: &Signal, steps: &[Step], repeat: bool, both: bool) -> Vec<String> {
+    let n = |v: f64| format!("{}", (v * 1000.0).round() / 1000.0);
+    let mut lines = vec!["seq clear".to_string()];
+    lines.extend(steps.iter().map(|p| format!("seq add {} {} {}ms", n(p.hz), n(p.level), n(p.dwell * 1000.0))));
+    if let Some(first) = steps.first() {
+        let signal = Signal { hz: first.hz, level: first.level, ..*s };
+        let channels: &[u32] = if both { &[2, 1] } else { &[1] };
+        let how = if repeat { "loop" } else { "once" };
+        lines.extend(channels.iter().map(|&c| format!("{} seq={how}", wave_line(c, &signal))));
+    }
+    lines
+}
+
 impl<L: MessageLink> Source for Swept<L> {
     fn set(&mut self, s: &Signal) -> Result<f64, String> {
         let wave = |s: &Signal| {
@@ -269,6 +283,14 @@ impl<L: MessageLink> Source for Swept<L> {
 
     fn fire(&mut self) -> Result<(), String> {
         self.generator.command("fire").map(drop)
+    }
+
+    fn sequence(&mut self, signal: &Signal, steps: &[Step], repeat: bool) -> Result<(), String> {
+        self.last = None;
+        for line in sequence_lines(signal, steps, repeat, self.both) {
+            self.generator.command(&line)?;
+        }
+        Ok(())
     }
 }
 
@@ -391,6 +413,22 @@ mod tests {
         assert_eq!(one(ModKind::Fsk), format!("{head}fsk rate=100 to=2000"));
         assert_eq!(one(ModKind::Psk), format!("{head}psk rate=100 shift=180"));
         assert_eq!(one(ModKind::Ask), format!("{head}ask rate=100"));
+    }
+
+    #[test]
+    fn a_sequence_is_listed_and_then_played() {
+        let steps = [Step { hz: 500.0, level: 2.0, dwell: 0.25 }, Step { hz: 2000.0, level: 1.0, dwell: 0.001 }];
+        let signal = signal(Shape::Square, 1000.0, 3.3);
+        assert_eq!(
+            sequence_lines(&signal, &steps, true, true),
+            [
+                "seq clear",
+                "seq add 500 2 250ms",
+                "seq add 2000 1 1ms",
+                "wave 2 square 500 2 offset=1.65 seq=loop",
+                "wave 1 square 500 2 offset=1.65 seq=loop",
+            ]
+        );
     }
 
     #[test]

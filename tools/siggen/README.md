@@ -68,6 +68,10 @@ the wave for that long, each every `period=<time>` (10 µs to 60 s), or once aft
 `fire` with `once=1`; between bursts the output holds the middle. The shape `step` (any
 frequency) holds the low end of `vpp` and goes to the other at each `fire`.
 
+**Sequences**: `seq clear`, then `seq add <hz> <vpp> <time>` for each step (64 at most,
+1 ms to 600 s), then `wave … seq=loop` or `seq=once` (the last step is then held). The
+generator keeps the time and the phase runs on from step to step.
+
 **Modulation** (options of `wave`): `mod=am|fm|fsk|psk|ask` with `rate=<hz>` (10), and
 `depth=<percent>` (AM, 50; `vpp` is the peak), `dev=<hz>` (FM, 100), `to=<hz>` (FSK,
 2k) or `shift=<degrees>` (PSK, 180). AM and FM follow a sine; FSK, PSK and ASK switch in
