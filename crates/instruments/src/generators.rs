@@ -24,6 +24,8 @@ pub enum Shape {
     RampDown,
     /// A steady voltage: the offset.
     Dc,
+    /// A recorded wave, played over and over (`Source::arbitrary`).
+    Arbitrary,
     Noise,
     /// Noise with most of it low.
     PinkNoise,
@@ -41,6 +43,7 @@ impl Shape {
             Shape::RampUp => "Ramp up",
             Shape::RampDown => "Ramp down",
             Shape::Dc => "DC",
+            Shape::Arbitrary => "Arbitrary",
             Shape::Noise => "White noise",
             Shape::PinkNoise => "Pink noise",
             Shape::Floating => "Floating",
@@ -49,12 +52,72 @@ impl Shape {
 
     /// It repeats at a frequency.
     pub fn periodic(self) -> bool {
-        matches!(self, Shape::Sine | Shape::Square | Shape::Pulse | Shape::Triangle | Shape::RampUp | Shape::RampDown)
+        matches!(
+            self,
+            Shape::Sine
+                | Shape::Square
+                | Shape::Pulse
+                | Shape::Triangle
+                | Shape::RampUp
+                | Shape::RampDown
+                | Shape::Arbitrary
+        )
     }
 
     /// It has a size.
     pub fn sized(self) -> bool {
         !matches!(self, Shape::Dc | Shape::Floating)
+    }
+}
+
+/// One period of a recorded signal, to be played over and over: from a sound file, a
+/// capture or a drawing. Its samples are scaled to fill -1 to 1 about their middle.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Wave {
+    pub samples: Vec<f32>,
+    /// Seconds from one sample to the next as it was recorded.
+    pub dt: f64,
+}
+
+impl Wave {
+    /// The fewest samples a wave has.
+    pub const LEAST: usize = 2;
+
+    /// A wave from `samples` taken `dt` seconds apart. Not-numbers are left out.
+    pub fn new(samples: &[f32], dt: f64) -> Result<Wave, String> {
+        let samples: Vec<f32> = samples.iter().copied().filter(|v| v.is_finite()).collect();
+        if samples.len() < Wave::LEAST || !(dt > 0.0 && dt.is_finite()) {
+            return Err("there is no signal to play".into());
+        }
+        let (lo, hi) = samples.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+        let (middle, half) = ((hi + lo) / 2.0, (hi - lo) / 2.0);
+        if half <= 0.0 {
+            return Err("the signal is flat: use DC for a steady voltage".into());
+        }
+        Ok(Wave { samples: samples.iter().map(|v| (v - middle) / half).collect(), dt })
+    }
+
+    /// Seconds it lasts: the period it repeats at by default.
+    pub fn seconds(&self) -> f64 {
+        self.samples.len() as f64 * self.dt
+    }
+
+    /// The value `at` parts of a period (any number: it wraps), between its samples
+    /// in a straight line.
+    pub fn at(&self, at: f64) -> f32 {
+        let n = self.samples.len();
+        if n == 0 {
+            return 0.0;
+        }
+        let x = (at - at.floor()) * n as f64;
+        let i = (x as usize).min(n - 1);
+        let (a, b) = (self.samples[i], self.samples[(i + 1) % n]);
+        a + (b - a) * (x - i as f64) as f32
+    }
+
+    /// The period in `n` samples, evenly spaced.
+    pub fn points(&self, n: usize) -> Vec<f32> {
+        (0..n).map(|i| self.at(i as f64 / n as f64)).collect()
     }
 }
 
@@ -264,6 +327,11 @@ pub trait Source {
     fn sequence(&mut self, _signal: &Signal, _steps: &[Step], _repeat: bool) -> Result<(), String> {
         Err("this generator cannot time steps itself".into())
     }
+    /// Play `wave` over and over, `signal.hz` times a second, with the signal's level
+    /// and offset. Returns the frequency set.
+    fn arbitrary(&mut self, _signal: &Signal, _wave: &Wave) -> Result<f64, String> {
+        Err("this generator cannot play a wave of your own".into())
+    }
     /// Start the burst that waits, or make the edge.
     fn fire(&mut self) -> Result<(), String> {
         Err("this generator cannot be fired".into())
@@ -322,5 +390,27 @@ mod fake {
         fn flush(&mut self) -> std::io::Result<()> {
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod wave_tests {
+    use super::*;
+
+    #[test]
+    fn a_wave_fills_minus_one_to_one_and_wraps() {
+        let w = Wave::new(&[2.0, 4.0, 6.0, 4.0], 1e-3).unwrap();
+        assert_eq!(w.samples, [-1.0, 0.0, 1.0, 0.0]);
+        assert!((w.seconds() - 4e-3).abs() < 1e-12);
+        assert_eq!(w.at(0.5), 1.0);
+        assert_eq!(w.at(1.5), 1.0);
+        assert_eq!(w.at(0.125), -0.5);
+        // Between the last sample and the first.
+        assert_eq!(w.at(0.875), -0.5);
+        assert_eq!(w.points(8), [-1.0, -0.5, 0.0, 0.5, 1.0, 0.5, 0.0, -0.5]);
+        assert!(Wave::new(&[1.0, 1.0, 1.0], 1.0).is_err());
+        assert!(Wave::new(&[1.0], 1.0).is_err());
+        assert!(Wave::new(&[1.0, 2.0], 0.0).is_err());
+        assert_eq!(Wave::new(&[0.0, f32::NAN, 1.0], 1.0).unwrap().samples.len(), 2);
     }
 }

@@ -7,7 +7,7 @@ use super::outputs::{self, Command, Device, Program, User, frequency_field, leve
 use super::tool_window::{contents, tool_window};
 use super::*;
 use crate::lang::{fill, tr};
-use crate::stimulus::{self, Burst, BurstKind, Kind, MOST_STEPS, ModKind, Modulation, Shape, Signal, Step};
+use crate::stimulus::{self, Burst, BurstKind, Kind, MOST_STEPS, ModKind, Modulation, Shape, Signal, Step, Wave};
 
 /// Most presets kept.
 const MOST_PRESETS: usize = 32;
@@ -57,6 +57,13 @@ pub(super) struct GeneratorSetup {
     pub modulation: Modulation,
     /// Used in `Mode::Sequence`.
     pub sequence: Sequence,
+    /// The file the wave of `Shape::Arbitrary` is from.
+    pub wave_file: String,
+    /// The wave read from it, and why not.
+    #[serde(skip)]
+    pub wave: Option<std::sync::Arc<Wave>>,
+    #[serde(skip)]
+    pub wave_note: String,
 }
 
 /// The steps of a sequence and how they are gone through.
@@ -95,6 +102,9 @@ impl Default for GeneratorSetup {
             burst: Burst::default(),
             modulation: Modulation::default(),
             sequence: Sequence::default(),
+            wave_file: String::new(),
+            wave: None,
+            wave_note: String::new(),
         }
     }
 }
@@ -189,6 +199,12 @@ impl GeneratorSetup {
     /// What the source is to be asked to do.
     fn command(&self) -> Command {
         let signal = self.wanted();
+        if signal.shape == Shape::Arbitrary {
+            return match &self.wave {
+                Some(wave) => Command::Play(signal, wave.clone()),
+                None => Command::Off,
+            };
+        }
         if self.mode != Mode::Sequence || !self.source.modes() {
             return Command::Set(signal);
         }
@@ -221,6 +237,19 @@ impl GeneratorSetup {
         }
         if let Some(burst) = signal.burst {
             self.burst = burst;
+        }
+    }
+
+    /// Read the wave from the file named, and play it once a second if it is the
+    /// shape's first time.
+    fn load_wave(&mut self) {
+        match stimulus::wave_from_file(std::path::Path::new(&self.wave_file)) {
+            Ok(wave) => {
+                self.signal.hz = (1.0 / wave.seconds()).clamp(0.05, 1e6);
+                self.wave = Some(std::sync::Arc::new(wave));
+                self.wave_note.clear();
+            }
+            Err(e) => (self.wave, self.wave_note) = (None, e),
         }
     }
 
@@ -402,6 +431,7 @@ impl OscApp {
             tr("Duty"),
             tr("Width"),
             tr("Added"),
+            tr("File"),
         ];
         let more = [tr("Rise"), tr("Fall"), tr("Phase"), tr("Glide"), tr("Preset")];
         let burst_names = [tr("Mode"), tr("Burst"), tr("Cycles"), tr("Open"), tr("Every")];
@@ -429,6 +459,30 @@ impl OscApp {
                 let width = ui.available_width().min(170.0);
                 ui_kit::pick(ui, "generator shape", width, &mut g.signal.shape, &shapes, |s| tr(s.label()).into());
             });
+        }
+        if shape == Shape::Arbitrary {
+            if g.wave.is_none() && g.wave_note.is_empty() && !g.wave_file.is_empty() {
+                g.load_wave();
+            }
+            ui_kit::line(ui, pal, column, tr("File"), |ui| {
+                let name = std::path::Path::new(&g.wave_file).file_name().map(|n| n.to_string_lossy().into_owned());
+                let shown = name.unwrap_or_else(|| tr("Choose…").into());
+                let hint = tr(
+                    "A sound file (WAV), an .oszi file or a capture (CSV): its first channel, all of it, is played over and over",
+                );
+                if ui.button(shown).on_hover_text(hint).clicked()
+                    && let Some(path) = rfd::FileDialog::new().add_filter("Signal", &["wav", "oszi", "csv"]).pick_file()
+                {
+                    g.wave_file = path.to_string_lossy().into_owned();
+                    g.load_wave();
+                }
+            });
+            if let Some(wave) = &g.wave {
+                let text = fill(tr("{} samples, {} long"), &[&wave.samples.len(), &fmt_si(wave.seconds(), "s")]);
+                ui.add(egui::Label::new(RichText::new(text).weak().small()).wrap());
+            } else if !g.wave_note.is_empty() {
+                ui.add(egui::Label::new(RichText::new(&g.wave_note).weak().small()).wrap());
+            }
         }
         if shape.periodic() && !edge && !stepped {
             ui_kit::line(ui, pal, column, tr("Frequency"), |ui| {

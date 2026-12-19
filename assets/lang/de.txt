@@ -3704,6 +3704,15 @@ Sägezahn steigend
 Ramp down
 Sägezahn fallend
 
+Arbitrary
+Beliebig
+
+A sound file (WAV), an .oszi file or a capture (CSV): its first channel, all of it, is played over and over
+Eine Tondatei (WAV), eine .oszi-Datei oder eine Aufnahme (CSV): ihr erster Kanal, ganz, wird immer wieder abgespielt
+
+{} samples, {} long
+{} Abtastwerte, {} lang
+
 White noise
 Weißes Rauschen
 

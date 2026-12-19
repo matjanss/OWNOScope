@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use super::{Shape, Signal, Source};
+use super::{Shape, Signal, Source, Wave};
 use crate::clock;
 use crate::link::MessageLink;
 use crate::transport;
@@ -66,7 +66,34 @@ fn waveform(shape: Shape) -> u32 {
     }
 }
 
+/// Points in a wave of its own, each from 0 to 16383.
+pub const WAVE_POINTS: usize = 2048;
+/// The number of the first wave of its own.
+const FIRST_OWN: u32 = 36;
+
+/// The line that stores a wave in the first place of its own. From users' descriptions
+/// of the protocol; not tried on one.
+fn wave_line(wave: &Wave) -> String {
+    let points: Vec<String> =
+        wave.points(WAVE_POINTS).iter().map(|v| format!("{:.0}", (v.clamp(-1.0, 1.0) + 1.0) * 8191.5)).collect();
+    format!(":a01={}.", points.join(","))
+}
+
 impl<L: MessageLink> Source for Jds6600<L> {
+    fn arbitrary(&mut self, s: &Signal, wave: &Wave) -> Result<f64, String> {
+        self.write(&wave_line(wave))?;
+        let hundredths = (s.hz * 100.0).round();
+        let channels: &[u32] = if self.both { &[0, 1] } else { &[0] };
+        for &c in channels {
+            self.write(&format!(":w{}={FIRST_OWN}.", 21 + c))?;
+            self.write(&format!(":w{}={:.0}.", 25 + c, s.level * 1000.0))?;
+            self.write(&format!(":w{}={:.0}.", 27 + c, 1000.0 + s.offset * 100.0))?;
+            self.write(&format!(":w{}={hundredths:.0},0.", 23 + c))?;
+        }
+        self.write(&format!(":w20=1,{}.", u8::from(self.both)))?;
+        Ok(hundredths / 100.0)
+    }
+
     fn set(&mut self, s: &Signal) -> Result<f64, String> {
         // Registers in pairs, the first for channel 1: waveform, frequency in hundredths
         // of a hertz, amplitude in millivolts, offset (1000 is none, a volt is 100),
@@ -124,5 +151,15 @@ mod tests {
         );
         let (silent, _) = fake::link(&["hello\r\n"], false, Stepping::new(0.0));
         assert!(Jds6600::new(silent, false).is_err());
+    }
+
+    #[test]
+    fn a_wave_of_its_own_is_stored_and_chosen() {
+        let wave = Wave::new(&[0.0, 1.0], 1.0).unwrap();
+        let line = wave_line(&wave);
+        assert!(line.starts_with(":a01=0,"));
+        // Down from the top by one step of the 2048, at the end of the period.
+        assert!(line.ends_with(",16."), "{line}");
+        assert_eq!(line.matches(',').count(), WAVE_POINTS - 1);
     }
 }

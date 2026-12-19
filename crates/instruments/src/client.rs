@@ -122,6 +122,12 @@ impl Client {
         self.on_link(|link| link.send(command.as_bytes(), timeout))
     }
 
+    /// Send a command with binary data in it, which is not answered.
+    pub fn send_bytes(&mut self, command: &[u8]) -> Result<(), Fault> {
+        let timeout = self.timeout;
+        self.on_link(|link| link.send(command, timeout))
+    }
+
     /// Ask, and give the answer as it came, without its end. Empty messages are passed
     /// over: some instruments end a waveform with a line feed more than needed.
     pub fn ask_bytes(&mut self, question: &str, timeout: Duration) -> Result<Vec<u8>, Fault> {

@@ -3704,6 +3704,15 @@ Rampe montante
 Ramp down
 Rampe descendante
 
+Arbitrary
+Arbitraire
+
+A sound file (WAV), an .oszi file or a capture (CSV): its first channel, all of it, is played over and over
+Un fichier son (WAV), un fichier .oszi ou une capture (CSV) : son premier canal, en entier, est joué en boucle
+
+{} samples, {} long
+{} échantillons, {} de long
+
 White noise
 Bruit blanc
 

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
 
-use ownoscope_instruments::generators::{BurstKind, ModKind, Shape, Signal, Source, Step};
+use ownoscope_instruments::generators::{BurstKind, ModKind, Shape, Signal, Source, Step, Wave};
 use ownoscope_instruments::lock::Locked;
 
 /// Samples a second unless another rate is chosen.
@@ -162,6 +162,8 @@ struct Voice {
     /// The step of a sequence, and the samples gone by in it.
     step_at: usize,
     step_made: u64,
+    /// The wave of `Shape::Arbitrary`.
+    wave: Option<Arc<Wave>>,
 }
 
 impl Voice {
@@ -186,6 +188,7 @@ impl Voice {
             last: None,
             step_at: 0,
             step_made: 0,
+            wave: None,
         }
     }
 
@@ -257,7 +260,7 @@ impl Voice {
     }
 
     /// -1 to 1 at `at` parts of a period.
-    fn shape(s: &Signal, at: f64) -> f64 {
+    fn shape(s: &Signal, wave: Option<&Wave>, at: f64) -> f64 {
         let at = at - at.floor();
         match s.shape {
             Shape::Sine => (std::f64::consts::TAU * at).sin(),
@@ -272,6 +275,7 @@ impl Voice {
             Shape::Triangle => 1.0 - 4.0 * ((at + 0.25).fract() - 0.5).abs(),
             Shape::RampUp => 2.0 * at - 1.0,
             Shape::RampDown => 1.0 - 2.0 * at,
+            Shape::Arbitrary => wave.map_or(0.0, |w| f64::from(w.at(at))),
             Shape::Dc | Shape::Noise | Shape::PinkNoise | Shape::Floating => 0.0,
         }
     }
@@ -333,7 +337,8 @@ impl Voice {
             }
         }
         let out = [0.0, s.phase / 360.0].map(|ahead| {
-            let v = noise.map_or_else(|| gain * Self::shape(s, self.phase + ahead + shift), |n| n as f64);
+            let v = noise
+                .map_or_else(|| gain * Self::shape(s, self.wave.as_deref(), self.phase + ahead + shift), |n| n as f64);
             let v = edge.unwrap_or(if sounding { v } else { 0.0 });
             (self.level * v + added).clamp(-1.0, 1.0) as f32
         });
@@ -350,6 +355,7 @@ fn stream<T: SizedSample + FromSample<f32>>(
     failed: Arc<Mutex<Option<String>>>,
     fired: Arc<AtomicU32>,
     sequence: Arc<Mutex<(u32, Steps)>>,
+    wave: Arc<Mutex<Option<Arc<Wave>>>>,
 ) -> Result<cpal::Stream, cpal::Error> {
     let channels = config.channels.max(1) as usize;
     let mut voice = Voice::new(config.sample_rate);
@@ -369,6 +375,9 @@ fn stream<T: SizedSample + FromSample<f32>>(
             {
                 (serial, steps) = new.clone();
                 (voice.step_at, voice.step_made) = (0, 0);
+            }
+            if let Ok(new) = wave.try_lock() {
+                voice.wave = new.clone();
             }
             let count = fired.load(Ordering::Relaxed);
             if count != seen {
@@ -409,6 +418,8 @@ pub struct Sound {
     fired: Arc<AtomicU32>,
     /// Counted up with every change.
     sequence: Arc<Mutex<(u32, Steps)>>,
+    /// The wave being played.
+    wave: Arc<Mutex<Option<Arc<Wave>>>>,
 }
 
 impl Sound {
@@ -422,6 +433,7 @@ impl Sound {
             stream: None,
             fired: Default::default(),
             sequence: Default::default(),
+            wave: Default::default(),
         })
     }
 
@@ -444,12 +456,12 @@ impl Sound {
         let config =
             cpal::StreamConfig { channels: best.channels(), sample_rate: rate, buffer_size: cpal::BufferSize::Default };
         let (wanted, failed, fired) = (self.wanted.clone(), self.failed.clone(), self.fired.clone());
-        let sequence = self.sequence.clone();
+        let (sequence, wave) = (self.sequence.clone(), self.wave.clone());
         let built = match best.sample_format() {
-            SampleFormat::F32 => stream::<f32>(&device, config, wanted, failed, fired, sequence),
-            SampleFormat::I32 => stream::<i32>(&device, config, wanted, failed, fired, sequence),
-            SampleFormat::I24 => stream::<cpal::I24>(&device, config, wanted, failed, fired, sequence),
-            _ => stream::<i16>(&device, config, wanted, failed, fired, sequence),
+            SampleFormat::F32 => stream::<f32>(&device, config, wanted, failed, fired, sequence, wave),
+            SampleFormat::I32 => stream::<i32>(&device, config, wanted, failed, fired, sequence, wave),
+            SampleFormat::I24 => stream::<cpal::I24>(&device, config, wanted, failed, fired, sequence, wave),
+            _ => stream::<i16>(&device, config, wanted, failed, fired, sequence, wave),
         };
         let built = built.map_err(|e| format!("could not open the sound output: {e}"))?;
         built.play().map_err(|e| format!("could not start the sound output: {e}"))?;
@@ -481,6 +493,13 @@ impl Sound {
 impl Source for Sound {
     fn set(&mut self, signal: &Signal) -> Result<f64, String> {
         self.play(signal, Steps::default())?;
+        Ok(signal.hz)
+    }
+
+    fn arbitrary(&mut self, signal: &Signal, wave: &Wave) -> Result<f64, String> {
+        *self.wave.locked() = Some(Arc::new(wave.clone()));
+        let signal = Signal { shape: Shape::Arbitrary, ..*signal };
+        self.play(&signal, Steps::default())?;
         Ok(signal.hz)
     }
 
@@ -622,6 +641,21 @@ mod tests {
         steps.repeat = false;
         let mut v = Voice::new(RATE);
         assert_eq!(at(&mut v, &steps, 2000).last(), Some(&3000.0));
+    }
+
+    #[test]
+    fn a_wave_is_played_over_and_over() {
+        let mut v = Voice::new(RATE);
+        v.wave = Some(Arc::new(Wave::new(&[0.0, 1.0, 0.0, -1.0], 1.0).unwrap()));
+        // Twelve samples to a period of the wave; past the soft start.
+        let s = Signal { shape: Shape::Arbitrary, hz: RATE as f64 / 12.0, level: 100.0, ..signal(Shape::Sine) };
+        let out: Vec<f32> = (0..2400).map(|_| v.frame(&s)[0]).collect();
+        let one = &out[1200..1212];
+        assert!((one[3] - 1.0).abs() < 1e-4, "{one:?}");
+        assert!((one[9] + 1.0).abs() < 1e-4);
+        for (a, b) in one.iter().zip(&out[1212..1224]) {
+            assert!((a - b).abs() < 1e-4);
+        }
     }
 
     #[test]
