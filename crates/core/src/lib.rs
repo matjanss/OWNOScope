@@ -26,6 +26,7 @@ pub mod eye;
 pub mod firmware;
 pub mod formula;
 pub mod hunt;
+pub mod impedance;
 pub mod identify;
 pub mod jitter;
 pub mod levels;

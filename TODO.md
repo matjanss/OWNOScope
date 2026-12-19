@@ -161,12 +161,13 @@ UART at 9600 baud is 5 samples a bit, about the top. None of this is tried.
 
 ### A — Audio/acoustic test applications (A2 and A3 need G6)
 
-Two windows, each with its own source and signal settings: impedance (A1, needs a resistor
-jig) and audio measurements (A2, A3).
+One window, "Audio tests" (user, 2026-12-19), with a tab per test: Impedance (A1, needs a resistor
+jig), then Sweep (A2) and Multitone (A3) as tabs of the same window, each tab with its own signal
+settings; source, channel pair and status are shared.
 
 | Run | Adds | Builds on / touches |
 | --- | --- | --- |
-| 95 (A1) | Thiele-Small / impedance window: sweep (or step) frequency through a reference-resistor jig, computing complex impedance magnitude and phase from the same two-channel capture math Bode already uses, then curve-fitting the result to Fs, Qms, Qes, Qts, Vas and Re | new `crates/core/src/ts_params.rs` or similar, alongside `bode.rs`/`sweep.rs`; new window under `src/app/` |
+| 95 (A1) | The "Audio tests" window (tabs; runs 96 and 97 add tabs) and its Impedance tab, Thiele-Small / impedance: sweep (or step) frequency through a reference-resistor jig, computing complex impedance magnitude and phase from the same two-channel capture math Bode already uses, then curve-fitting the result to Fs, Qms, Qes, Qts, Vas and Re | new `crates/core/src/ts_params.rs` or similar, alongside `bode.rs`/`sweep.rs`; new window under `src/app/` |
 | 96 (A2) | Audio window with exponential sine sweep (ESS / Farina method): a logarithmically swept tone played once, deconvolved against its own inverse filter to recover the impulse response with the harmonic-distortion orders separated out. Needs waveform playback on the sound output (brought by G5) | new window under `src/app/`; `stimulus.rs`; reuses the FFT engine (`spectrum.rs`), analysis likely alongside `bode.rs` |
 | 97 (A3) | In the audio window, multitone/IMD test signals (e.g. the standard SMPTE/DIN pairs) and noise with a chosen crest factor (peak-to-RMS, rather than just white/pink), on the sound output and the ESP32 `wave` | A2's window and playback, `tools/siggen` `wave` command |
 
