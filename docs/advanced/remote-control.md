@@ -133,6 +133,9 @@ The output stays as it is when the connection ends.
 | `:GENerator:IMPedance:RUN rref,from,to,per decade[,CH<a>,CH<b>]` | The [impedance sweep](../features/audio-tests.md#impedance): a sweep like the one above through the reference resistor `rref` (ohms), CH<a> at the source's side of it (CH1 unless named), CH<b> across the device (CH2). With `?` it answers how it went, ending with the driver parameters (`Re=…,Fs=…,Zmax=…,Qms=…,Qes=…,Qts=…`) or that there is no resonance peak to read them from |
 | `:GENerator:IMPedance:DATA?` | The points of the last impedance sweep: `hz,ohms,phase degrees` separated by `;` |
 | `:GENerator:IMPedance:RESult?` | The parameters of that curve as a driver in free air, or `none` |
+| `:GENerator:ESS:RUN from,to,seconds[,gate ms[,highest harmonic[,CH<input>]]]` | An [exponential sine sweep](../features/audio-tests.md#sweep): the sound output (`:GENerator:SOURce SOUNd`; any other source is refused) plays it once at the held level and the scope records it on one channel (CH1 unless named). It waits until it is over (about the sweep's length plus ten seconds), puts the scope's settings back and switches the source off. With `?` it answers the delay and the response and THD at 1 kHz. The recording passes through a file of the temporary folder, removed after |
+| `:GENerator:ESS:DATA?` | The last sweep's rows separated by `;`: `hz,response dB,H2 dB,H3 dB,…,THD per cent` (the harmonics are in dB against the fundamental; empty where there is none) |
+| `:GENerator:ESS:STATus?` | The summary of the last sweep, or `none` |
 
 ### Pass or fail (the mask test)
 

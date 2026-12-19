@@ -17,6 +17,8 @@ use crate::ts_params;
 pub(super) enum Tab {
     #[default]
     Impedance,
+    /// An exponential sine sweep: response and distortion (`ess_tab.rs`).
+    Sweep,
 }
 
 /// What the driver is loaded with for the second measurement, which gives Vas.
@@ -51,6 +53,9 @@ pub(super) struct AudioSetup {
     pub added_grams: f64,
     /// The cone's effective diameter, centimetres, for Vas from a mass.
     pub diameter_cm: f64,
+    /// The Sweep tab: what is swept, and which sound output plays it.
+    pub ess: crate::ess_run::Setup,
+    pub ess_port: String,
 }
 
 impl Default for AudioSetup {
@@ -64,6 +69,8 @@ impl Default for AudioSetup {
             box_litres: 20.0,
             added_grams: 10.0,
             diameter_cm: 16.0,
+            ess: Default::default(),
+            ess_port: String::new(),
         }
     }
 }
@@ -76,6 +83,7 @@ impl AudioSetup {
         self.box_litres = fit(self.box_litres, 20.0, 10_000.0);
         self.added_grams = fit(self.added_grams, 10.0, 10_000.0);
         self.diameter_cm = fit(self.diameter_cm, 16.0, 200.0);
+        self.ess.sanitize();
     }
 }
 
@@ -144,6 +152,7 @@ impl OscApp {
             if self.bode.owner == Owner::Audio {
                 self.stop_sweep(tr("Sweep stopped.").into());
             }
+            self.stop_ess(tr("Sweep stopped.").into());
             return;
         }
         if self.bode.running.is_some() && self.bode.owner == Owner::Audio {
@@ -166,12 +175,18 @@ impl OscApp {
         let sweeping = self.audio_sweeping();
         contents(ui, |ui| {
             let mut tab = self.s.audio.tab;
-            ui.add_enabled_ui(!sweeping, |ui| {
-                ui_kit::segmented(ui, pal, &mut tab, &[(Tab::Impedance, RichText::new(tr("Impedance")))]);
+            ui.add_enabled_ui(!sweeping && !self.ess_busy(), |ui| {
+                ui_kit::segmented(
+                    ui,
+                    pal,
+                    &mut tab,
+                    &[(Tab::Impedance, RichText::new(tr("Impedance"))), (Tab::Sweep, RichText::new(tr("Sweep")))],
+                );
             });
             self.s.audio.tab = tab;
             match tab {
                 Tab::Impedance => self.impedance_tab(ui),
+                Tab::Sweep => self.sweep_tab(ui),
             }
         });
     }

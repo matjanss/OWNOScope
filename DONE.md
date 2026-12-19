@@ -4,6 +4,29 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 96: Audio tests, the Sweep tab (A2; 2026-12-19, branch `run-96`)
+Agreed with the user: the sweep is played once on the sound output and **recorded every sample** (the
+stream recorder, at most 100 kS/s, to a temporary WAV file) rather than captured in screens; and remote
+control included. `crates/core/src/ess.rs` is Farina's method, pure: the sweep, its inverse filter
+(its start faded: left sharp it answered with a false second harmonic 40 dB down at half the top
+frequency), the deconvolution by FFT, the linear impulse response (gated, started 3 periods of the
+lowest frequency before its peak: shorter cut off the band edge's ringing and left 0.5 dB too little
+below 100 Hz), and each harmonic order in a window of its own at L·ln k seconds ahead of it, read
+against the fundamental it comes from; THD from them; CSV. Tested on simulated gain, low-pass and
+added second and third harmonics (and one made by a real cube). `ess_run.rs` is the run's state
+machine (settings, arm the source, record, fire, wait, read), driven by both the window
+(`src/app/ess_tab.rs`) and remote control. The sound output plays the sweep as an arbitrary wave
+with a burst of one cycle that waits to be fired (nothing new in the source; a test shows it plays
+through sample for sample). Window: the Sweep tab of the Audio tests window, three views (response,
+distortion, impulse response), Save CSV; `Chart::draw_all` draws several curves. Remote:
+`:GENerator:ESS:RUN`, `:DATA?`, `:STATus?` and the MCP tool `generator_sine_sweep` (the recording
+passes through a temporary file, unlike the other `:GENerator` commands). Manual:
+docs/features/audio-tests.md ("Sweep"). **Nothing recorded on the scope; the sound output through a
+system under test not tried.** The latency measured in run 92 is not used: the linear response is
+found as the strongest pulse after the sweep, so the delay need not be known. Not built: a reference
+channel to take the sound output's own response out (it is in the result), a log-time view of the
+impulse response, a phase curve, a button to keep a sweep as a reference trace.
+
 ## Run 95: Audio tests, the Impedance tab (A1; 2026-12-19, branch `run-95`)
 Agreed with the user: one window "Audio tests" with a tab per test (runs 96 and 97 add tabs), not
 a window each. `crates/core/src/impedance.rs` (Z = Rref · H / (1 − H) from the Bode reading) and

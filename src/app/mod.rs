@@ -47,6 +47,7 @@ mod digital;
 mod display;
 mod editing;
 mod escape;
+mod ess_tab;
 mod eye_window;
 mod files;
 mod firmware_dialog;
@@ -771,6 +772,7 @@ pub struct OscApp {
     probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
     audio: audio_window::AudioState,
+    ess: ess_tab::EssState,
     generator: generator_card::GeneratorState,
     track: tracking::TrackState,
     /// The signal sources in use.
@@ -927,8 +929,10 @@ impl OscApp {
             app.open_views(&views);
         }
         // For pictures: a simulated driver's two measurements in the Audio tests window.
-        if std::env::var_os("OWNOSCOPE_AUDIO_DEMO").is_some() {
-            app.audio_demo();
+        match std::env::var("OWNOSCOPE_AUDIO_DEMO").as_deref() {
+            Ok("sweep") => app.ess_demo(),
+            Ok(_) => app.audio_demo(),
+            Err(_) => {}
         }
         // For pictures: the spectrum zoomed in, as `from,width` in hertz.
         if let Ok(span) = std::env::var("OWNOSCOPE_FFT_SPAN")
@@ -1076,6 +1080,7 @@ impl OscApp {
             probe_help: Default::default(),
             bode: Default::default(),
             audio: Default::default(),
+            ess: Default::default(),
             generator: Default::default(),
             track: Default::default(),
             outputs: Default::default(),
@@ -1445,6 +1450,7 @@ impl OscApp {
         self.keep_screen_on();
         self.keep_awake_for_recording();
         self.check_sweep();
+        self.check_ess(&ctx);
         self.check_tracking();
         self.check_calibration();
         self.check_generator(&ctx);

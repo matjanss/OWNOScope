@@ -203,6 +203,22 @@ fn tools() -> Value {
             }), &["resistor_ohms", "from_hz", "to_hz"]),
         ),
         tool(
+            "generator_sine_sweep",
+            "Play an exponential sine sweep once on the sound output, record it on one channel and return the \
+             response in dB, the harmonic distortion by order (dB below the fundamental) and THD per frequency, \
+             and the delay. The sound output is the source: choose it first with `:GENerator:SOURce SOUNd` \
+             through scope_command. Connect what comes out of the system under test to the input channel. \
+             Takes about as long as the sweep plus ten seconds; the scope's settings are put back after.",
+            object(json!({
+                "from_hz": number("lowest frequency, from 1 Hz"),
+                "to_hz": number("highest frequency, up to 0.45 of the sound output's sample rate"),
+                "seconds": { "type": "number", "minimum": 0.5, "maximum": 10, "default": 5 },
+                "impulse_response_ms": { "type": "number", "default": 100, "description": "how much of the impulse response counts" },
+                "highest_harmonic": { "type": "integer", "minimum": 2, "maximum": 9, "default": 5 },
+                "input_channel": { "type": "integer", "enum": [1, 2, 3, 4], "description": "default 1" },
+            }), &["from_hz", "to_hz"]),
+        ),
+        tool(
             "scope_command",
             "Send SCPI-style commands (separated by ;) for what the other tools do not cover, such as \
              :TRIGger:STATus? or :CAPTure? 30. See the remote control page of the program's manual.",
@@ -514,6 +530,34 @@ fn call(link: &mut Link, name: &str, args: &Map<String, Value>) -> Result<String
                 .collect();
             Ok(json!({ "summary": summary, "points": points }).to_string())
         }
+        "generator_sine_sweep" => {
+            check(&["from_hz", "to_hz", "seconds", "impulse_response_ms", "highest_harmonic", "input_channel"], args)?;
+            let get = |key: &str| args.get(key).map(text_of).transpose();
+            let (from, to) = (get("from_hz")?.ok_or("from_hz")?, get("to_hz")?.ok_or("to_hz")?);
+            let seconds = get("seconds")?.unwrap_or_else(|| "5".into());
+            let gate = get("impulse_response_ms")?.unwrap_or_else(|| "100".into());
+            let orders = get("highest_harmonic")?.unwrap_or_else(|| "5".into());
+            let channel = get("input_channel")?.unwrap_or_else(|| "1".into());
+            let summary =
+                link.ask(&format!(":GENerator:ESS:RUN? {from},{to},{seconds},{gate},{orders},CH{channel}"))?;
+            let data = link.ask(":GENerator:ESS:DATA?")?;
+            let rows: Vec<Value> = data
+                .split(';')
+                .filter_map(|row| {
+                    let v: Vec<&str> = row.split(',').collect();
+                    let n = |i: usize| v.get(i).and_then(|x| x.parse::<f64>().ok());
+                    let last = v.len().checked_sub(1)?;
+                    let harmonics: Vec<Value> = (2..last).map(|i| json!(n(i))).collect();
+                    Some(json!({
+                        "frequency_hz": n(0)?,
+                        "response_db": n(1)?,
+                        "harmonics_db_from_2nd": harmonics,
+                        "thd_percent": n(last),
+                    }))
+                })
+                .collect();
+            Ok(json!({ "summary": summary, "points": rows }).to_string())
+        }
         "scope_command" => {
             check(&["commands"], args)?;
             let commands = args.get("commands").and_then(Value::as_str).ok_or("commands is a text")?;
@@ -626,7 +670,7 @@ mod tests {
         assert_eq!(replies.len(), 4);
         assert_eq!(replies[0]["result"]["protocolVersion"], "2025-03-26");
         let tools = replies[1]["result"]["tools"].as_array().unwrap();
-        assert!(tools.iter().all(|t| t["inputSchema"]["type"] == "object") && tools.len() == 9);
+        assert!(tools.iter().all(|t| t["inputSchema"]["type"] == "object") && tools.len() == 10);
         assert_eq!(replies[2]["error"]["code"], -32601);
         assert_eq!(replies[3]["result"]["protocolVersion"], "2025-06-18");
         let mut out = Vec::new();

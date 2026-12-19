@@ -35,6 +35,7 @@ Other MCP clients take the same program and arguments in their configuration.
 | `scope_waveform` | One capture's samples |
 | `generator_set` | Chooses a [signal source](../features/generator.md) and sets its shape, frequency, level and output |
 | `generator_impedance` | A sweep through a reference resistor in series with a device: its impedance and phase per point, and a driver's Thiele-Small parameters where the curve has a resonance peak |
+| `generator_sine_sweep` | An [exponential sine sweep](../features/audio-tests.md#sweep) played by the sound output and recorded on one channel: the response, each harmonic and THD per frequency |
 | `generator_sweep` | A stepped sweep through something wired from the source to CH1 and its output to CH2: frequency, gain and phase per point |
 | `scope_command` | Any [remote control command](remote-control.md#commands), for what the other tools do not cover |
 

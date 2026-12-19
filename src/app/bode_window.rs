@@ -241,6 +241,7 @@ impl OscApp {
     pub(super) fn start_sweep_as(&mut self, ctx: &egui::Context, owner: Owner) {
         // Another's sweep ends first, giving back what it kept.
         self.stop_sweep(tr("Sweep stopped: another one started.").into());
+        self.stop_ess(tr("Sweep stopped: another one started.").into());
         self.bode.owner = owner;
         if owner == Owner::Audio {
             self.bode.stash = std::mem::take(&mut self.bode.swept);
@@ -273,6 +274,9 @@ impl OscApp {
         let both = b.both;
         if self.outputs.other(User::Bode, &device) == Some(User::Card) {
             self.generator_off(tr("Switched off: the Bode sweep uses this generator.").into());
+        }
+        if self.outputs.other(User::Bode, &device) == Some(User::Audio) {
+            self.stop_ess(tr("Sweep stopped: the Bode sweep took the generator.").into());
         }
         self.outputs.open(User::Bode, device, both, ctx.clone());
         self.bode.swept.clear();
@@ -807,23 +811,36 @@ impl Chart<'_> {
         range: Option<(f64, f64)>,
         color: Color32,
     ) -> Rect {
+        self.draw_all(ui, pal, size, &[(curve, color)], range)
+    }
+
+    /// The same with several curves on the same axes.
+    pub(super) fn draw_all(
+        &self,
+        ui: &mut Ui,
+        pal: &theme::Palette,
+        size: egui::Vec2,
+        curves: &[(&[(f64, f64)], Color32)],
+        range: Option<(f64, f64)>,
+    ) -> Rect {
         let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 3.0, pal.background);
         let font = FontId::monospace(11.0);
         p.text(rect.right_top() + vec2(-6.0, 3.0), Align2::RIGHT_TOP, self.name, font.clone(), pal.label);
-        if curve.is_empty() {
+        let points = || curves.iter().flat_map(|(c, _)| c.iter());
+        if points().next().is_none() {
             return rect;
         }
         // Frequencies: the sweep's range, or the points' with a little room.
-        let first = curve.first().map_or(1.0, |p| p.0);
-        let last = curve.last().map_or(1.0, |p| p.0);
+        let first = points().fold(f64::MAX, |a, p| a.min(p.0));
+        let last = points().fold(f64::MIN, |a, p| a.max(p.0));
         let (mut from, mut to) = range.unwrap_or((first, last));
         (from, to) = (from.min(first), to.max(last));
         if to / from < 1.5 {
             (from, to) = (from / 1.25, to * 1.25);
         }
-        let (mut lo, mut hi) = curve.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.1), b.max(p.1)));
+        let (mut lo, mut hi) = points().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.1), b.max(p.1)));
         if let Some(level) = self.level {
             (lo, hi) = (lo.min(level), hi.max(level));
         }
@@ -883,19 +900,24 @@ impl Chart<'_> {
             let x = x_of(hz);
             clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.2, color));
         }
-        let line: Vec<Pos2> = curve.iter().map(|&(hz, v)| pos2(x_of(hz), y_of(v))).collect();
-        // Dots while there are few enough to tell apart.
-        if line.len() < plot.width() as usize / 8 {
-            for &at in &line {
-                clip.circle_filled(at, 2.5, color);
+        for &(curve, color) in curves {
+            let line: Vec<Pos2> = curve.iter().map(|&(hz, v)| pos2(x_of(hz), y_of(v))).collect();
+            // Dots while there are few enough to tell apart.
+            if line.len() < plot.width() as usize / 8 {
+                for &at in &line {
+                    clip.circle_filled(at, 2.5, color);
+                }
             }
-        }
-        if line.len() > 1 {
-            clip.line(line, Stroke::new(1.4, color));
+            if line.len() > 1 {
+                clip.line(line, Stroke::new(1.4, color));
+            }
         }
         if let Some(at) = resp.hover_pos().filter(|p| plot.contains(*p)) {
             let hz = from * 10f64.powf(((at.x - plot.left()) / plot.width()) as f64 * span);
-            let nearest = curve.iter().min_by(|a, b| (a.0 / hz).ln().abs().total_cmp(&(b.0 / hz).ln().abs()));
+            let nearest = curves
+                .iter()
+                .flat_map(|(c, _)| c.iter())
+                .min_by(|a, b| (a.0 / hz).ln().abs().total_cmp(&(b.0 / hz).ln().abs()));
             if let Some(&(hz, v)) = nearest {
                 clip.circle_stroke(pos2(x_of(hz), y_of(v)), 4.0, Stroke::new(1.5, pal.cursor));
                 resp.on_hover_text_at_pointer(format!("{}\n{v:.2} {}", fmt_si(hz, "Hz"), self.unit));

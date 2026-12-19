@@ -355,6 +355,9 @@ impl OscApp {
         if self.outputs.other(User::Card, &self.s.generator.device()) == Some(User::Calibrate) {
             self.stop_calibration(tr("Calibration stopped: the signal generator card took the generator.").into());
         }
+        if self.outputs.other(User::Card, &self.s.generator.device()) == Some(User::Audio) {
+            self.stop_ess(tr("Sweep stopped: the signal generator card took the generator.").into());
+        }
         self.generator = GeneratorState { on: true, ..Default::default() };
     }
 

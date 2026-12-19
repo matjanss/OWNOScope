@@ -18,6 +18,8 @@ pub(super) enum User {
     Card,
     /// Measuring the source (`source_calibration.rs`).
     Calibrate,
+    /// The Sweep tab of the Audio tests window (`ess_tab.rs`).
+    Audio,
 }
 
 /// A source: what it is and where.
@@ -161,6 +163,7 @@ impl Outputs {
         self.close(User::Bode);
         self.close(User::Card);
         self.close(User::Calibrate);
+        self.close(User::Audio);
         for (_, thread) in self.closing.drain(..) {
             let _ = thread.join();
         }
@@ -413,7 +416,7 @@ fn khz(rate: u32) -> String {
 }
 
 /// The sound output's device and sample rate.
-fn sound_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, port: &mut String, rate: &mut u32) {
+pub(super) fn sound_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, port: &mut String, rate: &mut u32) {
     let (hint, help) = Kind::Sound.port_help();
     ui_kit::line(ui, pal, column, tr("Device"), |ui| {
         let width = (ui.available_width() - 8.0).min(170.0);
