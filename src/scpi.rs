@@ -2,6 +2,8 @@
 //! end on the core's API, so it drives the window and a scope without one alike. It
 //! sets the scope and reads captures; it never touches files.
 
+mod generator;
+
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -31,7 +33,7 @@ const MOST_ERRORS: usize = 20;
 pub const NOT_A_NUMBER: &str = "9.9E37";
 
 /// The words of the commands, with the short form in capitals.
-const WORDS: [&str; 58] = [
+const WORDS: [&str; 68] = [
     "RUN",
     "STOP",
     "SINGle",
@@ -90,6 +92,16 @@ const WORDS: [&str; 58] = [
     "RESult",
     "SETup",
     "NEXT",
+    "GENerator",
+    "SHAPe",
+    "OFFSet",
+    "OUTPut",
+    "FIRe",
+    "SWEep",
+    "POINts",
+    "LEVel",
+    "FREQuency",
+    "DUTY",
 ];
 
 /// The names of the readings in `:MEASure:<name>?`.
@@ -239,6 +251,7 @@ pub struct Instrument {
     /// Binary waveform data instead of text.
     binary: bool,
     source: usize,
+    generator: generator::Held,
     /// The capture the queries read, when one is held.
     held: Option<Arc<Frame>>,
     /// Captures from before this moment may show the scope as it was.
@@ -253,6 +266,7 @@ impl Instrument {
             errors: VecDeque::new(),
             binary: false,
             source: 0,
+            generator: generator::Held::default(),
             held: None,
             settled: None,
             timeout: TIMEOUT,
@@ -1000,6 +1014,7 @@ impl Instrument {
                     Reply::Text(d.iter().map(|v| format!("{v:e}")).collect::<Vec<_>>().join(","))
                 })
             }
+            (["GEN", rest @ ..], _) => return self.generator(rest, query, &args),
             _ => return Err(format!("unknown command {command:?}")),
         };
         Ok(reply)
@@ -1064,6 +1079,29 @@ mod tests {
             let error = ask(&mut i, ":SYSTem:ERRor?");
             assert!(!error.contains("unknown"), "{command}: {error}");
         }
+    }
+
+    #[test]
+    fn the_generator_is_chosen_set_and_asked_over_remote_control() {
+        let (_session, mut i) = demo();
+        assert_eq!(ask(&mut i, ":GENerator:SOURce?"), "Test generator (ESP32),,closed");
+        i.line(":GENerator:SOURce JDS6600");
+        i.line(":GENerator:SHAPe TRIangle;:GENerator:FREQuency 2.5k;:GENerator:LEVel 3");
+        assert_eq!(ask(&mut i, ":GEN:SHAP?"), "TRI");
+        assert_eq!(ask(&mut i, ":GEN:FREQ?"), "2.5e3");
+        assert_eq!(ask(&mut i, ":GEN:OUTP?"), "0");
+        assert_eq!(ask(&mut i, ":GEN:SOUR?"), "JDS6600,,closed");
+        no_error(&mut i);
+        // What the source has not got, and a source that is not there, are refused.
+        i.line(":GENerator:SHAPe PINK");
+        assert!(ask(&mut i, ":SYSTem:ERRor?").contains("has no"));
+        i.line(":GENerator:SOURce SIGlent,\"127.0.0.1:1\"");
+        i.line(":GENerator:OUTPut ON");
+        assert!(ask(&mut i, ":SYSTem:ERRor?").contains("refused the connection"));
+        assert_eq!(ask(&mut i, ":GEN:OUTP?"), "0", "a failed start leaves the output off");
+        assert_eq!(ask(&mut i, ":GEN:SWE:POIN?"), "0");
+        i.line(":GEN:SWE:RUN 100,1000");
+        assert!(ask(&mut i, ":SYSTem:ERRor?").contains("points per decade"));
     }
 
     #[test]

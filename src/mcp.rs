@@ -36,8 +36,8 @@ impl Link {
 
     pub fn there(address: &str) -> Result<Link, String> {
         let stream = TcpStream::connect(address).map_err(|e| format!("{address}: {e}"))?;
-        // Auto set at slow timebases is the longest wait.
-        stream.set_read_timeout(Some(Duration::from_secs(60))).map_err(|e| e.to_string())?;
+        // A sweep and auto set at slow timebases are the longest waits.
+        stream.set_read_timeout(Some(Duration::from_secs(300))).map_err(|e| e.to_string())?;
         Ok(Link::There(BufReader::new(stream)))
     }
 
@@ -157,6 +157,34 @@ fn tools() -> Value {
                 "channel": { "type": "integer", "enum": [1, 2], "description": "both if left out" },
                 "max_points": { "type": "integer", "minimum": 2, "maximum": MOST_POINTS, "default": POINTS },
             }), &[]),
+        ),
+        tool(
+            "generator_set",
+            "Choose a signal source and what it puts out (the test generator, a Siglent SDG, a JDS6600 or the \
+             computer's sound output). Only what is given changes. A source that the program's window holds is \
+             busy. Returns the generator's state.",
+            object(json!({
+                "source": one_of(&["test", "siglent", "jds6600", "sound"]),
+                "port": { "type": "string", "description": "serial port or network address; empty finds it" },
+                "shape": one_of(&["sine", "square", "pulse", "triangle", "ramp", "rdown", "dc", "noise", "pink"]),
+                "frequency_hz": number("hertz"),
+                "level": number("the source's own unit: volts peak to peak, percent of full scale for sound"),
+                "offset": number("volts, where the source has one"),
+                "output": { "type": "boolean", "description": "true puts the signal out, false switches the source off" },
+            }), &[]),
+        ),
+        tool(
+            "generator_sweep",
+            "Sweep the chosen source in steps through something wired from the source to CH1 and its output to \
+             CH2 (or the channels named), and return its frequency response: frequency, gain in dB and phase in \
+             degrees per point. Takes from seconds to minutes; the scope's settings are put back after.",
+            object(json!({
+                "from_hz": number("lowest frequency"),
+                "to_hz": number("highest frequency"),
+                "points_per_decade": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 10 },
+                "input_channel": { "type": "integer", "enum": [1, 2, 3, 4], "description": "default 1" },
+                "output_channel": { "type": "integer", "enum": [1, 2, 3, 4], "description": "default 2" },
+            }), &["from_hz", "to_hz"]),
         ),
         tool(
             "scope_command",
@@ -387,6 +415,55 @@ fn call(link: &mut Link, name: &str, args: &Map<String, Value>) -> Result<String
         }
         "scope_measure" => measure(link, args).map(|v| v.to_string()),
         "scope_waveform" => waveform(link, args).map(|v| v.to_string()),
+        "generator_set" => {
+            check(&["source", "port", "shape", "frequency_hz", "level", "offset", "output"], args)?;
+            let mut out = Vec::new();
+            if let Some(v) = args.get("source") {
+                let port = args.get("port").and_then(Value::as_str).unwrap_or_default();
+                if port.contains(['"', ';', '\n']) {
+                    return Err("port: no quotes, semicolons or line breaks".into());
+                }
+                let kind = v.as_str().filter(|k| k.chars().all(|c| c.is_ascii_alphanumeric())).ok_or("source: one word")?;
+                out.push(format!(":GENerator:SOURce {kind},\"{port}\""));
+            }
+            for (key, word) in [("shape", "SHAPe"), ("frequency_hz", "FREQuency"), ("level", "LEVel"), ("offset", "OFFSet")] {
+                if let Some(v) = args.get(key) {
+                    out.push(format!(":GENerator:{word} {}", text_of(v)?));
+                }
+            }
+            if let Some(v) = args.get("output") {
+                out.push(format!(":GENerator:OUTPut {}", text_of(v)?));
+            }
+            for command in &out {
+                link.ask(command)?;
+            }
+            let state = [("source", ":GENerator:SOURce?"), ("shape", ":GENerator:SHAPe?"), ("frequency_hz", ":GENerator:FREQuency?"), ("level", ":GENerator:LEVel?"), ("offset", ":GENerator:OFFSet?"), ("output", ":GENerator:OUTPut?")];
+            let mut now = Map::new();
+            for (key, query) in state {
+                now.insert(key.into(), json!(link.ask(query)?));
+            }
+            Ok(Value::Object(now).to_string())
+        }
+        "generator_sweep" => {
+            check(&["from_hz", "to_hz", "points_per_decade", "input_channel", "output_channel"], args)?;
+            let get = |key: &str| args.get(key).map(text_of).transpose();
+            let (from, to) = (get("from_hz")?.ok_or("from_hz")?, get("to_hz")?.ok_or("to_hz")?);
+            let per = get("points_per_decade")?.unwrap_or_else(|| "10".into());
+            let pair = match (get("input_channel")?, get("output_channel")?) {
+                (None, None) => String::new(),
+                (a, b) => format!(",CH{},CH{}", a.unwrap_or_else(|| "1".into()), b.unwrap_or_else(|| "2".into())),
+            };
+            let summary = link.ask(&format!(":GENerator:SWEep:RUN? {from},{to},{per}{pair}"))?;
+            let data = link.ask(":GENerator:SWEep:DATA?")?;
+            let points: Vec<Value> = data
+                .split(';')
+                .filter_map(|p| {
+                    let v: Vec<f64> = p.split(',').filter_map(|x| x.parse().ok()).collect();
+                    (v.len() == 3).then(|| json!({ "frequency_hz": v[0], "gain_db": v[1], "phase_deg": v[2] }))
+                })
+                .collect();
+            Ok(json!({ "summary": summary, "points": points }).to_string())
+        }
         "scope_command" => {
             check(&["commands"], args)?;
             let commands = args.get("commands").and_then(Value::as_str).ok_or("commands is a text")?;
@@ -499,7 +576,7 @@ mod tests {
         assert_eq!(replies.len(), 4);
         assert_eq!(replies[0]["result"]["protocolVersion"], "2025-03-26");
         let tools = replies[1]["result"]["tools"].as_array().unwrap();
-        assert!(tools.iter().all(|t| t["inputSchema"]["type"] == "object") && tools.len() == 6);
+        assert!(tools.iter().all(|t| t["inputSchema"]["type"] == "object") && tools.len() == 8);
         assert_eq!(replies[2]["error"]["code"], -32601);
         assert_eq!(replies[3]["result"]["protocolVersion"], "2025-06-18");
         let mut out = Vec::new();
@@ -588,6 +665,13 @@ mod tests {
             let said = call(&mut link, "scope_control", args.as_object().unwrap());
             assert!(!said.as_ref().is_err_and(|e| e.contains("unknown")), "{action}: {said:?}");
         }
+        // The generator's tool, without a source to open.
+        let set = json!({ "source": "jds6600", "shape": "triangle", "frequency_hz": 2500, "level": 3, "offset": 0 });
+        let said = call(&mut link, "generator_set", set.as_object().unwrap()).unwrap();
+        assert!(said.contains("\"shape\":\"TRI\"") && said.contains("\"output\":\"0\""), "{said}");
+        let bad = json!({ "from_hz": 100, "to_hz": 10, "points_per_decade": 5 });
+        let said = call(&mut link, "generator_sweep", bad.as_object().unwrap());
+        assert!(said.is_err_and(|e| e.contains("sweep from")));
         link.ask(":RUN").unwrap();
         for tool in ["scope_status", "scope_measure", "scope_waveform"] {
             let said = call(&mut link, tool, &Map::new());
