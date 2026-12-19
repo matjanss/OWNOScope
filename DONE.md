@@ -4,6 +4,13 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 92b: the Calibrate button (G6b; 2026-12-19, branch `run-92b`)
+The procedure moved into the core as a state machine (`source_cal::Calibrator`, steps like the
+sweep's), driven by `--calibrate-source` and by the Calibrate row of the generator card
+(`src/app/source_calibration.rs`, a third user of a device, `User::Calibrate`). Age and stale
+flag on the card and in the Bode window; a failed connection marks the calibration stale
+(`mark_lost`); the sweep asks for the level that gives the size wanted. The trust order is gone.
+
 ## Run 92: calibrating the sources (G6; 2026-12-19, branch `run-92`)
 Built, with the user's agreement to leave out the trust order and to apply the correction
 automatically: `source_cal.rs` (frequency table asked/measured, size, delay, stale after 30 days,

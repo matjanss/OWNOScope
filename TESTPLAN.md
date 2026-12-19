@@ -21,6 +21,22 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 92b (2026-12-19): the Calibrate button (branch `run-92b`, not merged)
+Unit tests (the procedure against simulated captures, the turns with the sweep, the age
+texts), and on the ESP32 and VDS1022i (GPIO25 to CH1, GPIO26 to CH2, 2026-12-19): `--calibrate-source
+test` through the new state machine gives the same table as run 92 (within 0.13 %, size -4 %, the
+30 kHz point skipped); `--bench bode` 5 of 6 ("bode sweep silent" once failed with the
+generator's "off: no answer" right after the previous case, and passed alone: the board's first
+answer after opening is sometimes missed, not from this run). The window's button was not
+clicked: no way to do it from here.
+- [ ] Signal generator card, test generator, GPIO25 to CH1: Calibrate shows progress, ends
+      with a line "frequency within … %", the scope's settings come back
+- [ ] Touching a control while it runs stops it, saying so; Stop does too
+- [ ] Bode window: the line under the sweep button says "Calibrated today"; a sweep then
+      says "with the source's calibration"; unplugging the ESP32 mid-sweep makes it "Stale, the
+      connection was lost since"
+- [ ] Sound output with the cable to CH1: Calibrate gives a delay
+
 ### Run 92 (2026-12-19): calibrating the sources (branch `run-92`, not merged)
 Tried on the ESP32 (macOS, `--port /dev/cu.usbserial-0001`) and the VDS1022i, GPIO25 to CH1:
 frequencies within 0.08 % from 20 Hz to 100 kHz, the sine 3.16 Vpp for 3.3 asked (-4 %); the

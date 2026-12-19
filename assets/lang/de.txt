@@ -3880,3 +3880,64 @@ Falsche Prüfsumme
 
 Wrong parity
 Falsche Parität
+
+Calibrate
+Kalibrieren
+
+Calibrated today: {}
+Heute kalibriert: {}
+
+Calibrated {} days ago: {}
+Vor {} Tagen kalibriert: {}
+
+Calibrated: {}
+Kalibriert: {}
+
+Calibrating, {} of {}
+Kalibrierung, {} von {}
+
+Calibrating…
+Kalibrierung läuft…
+
+Calibration failed: {}
+Kalibrierung fehlgeschlagen: {}
+
+Calibration stopped.
+Kalibrierung angehalten.
+
+Calibration stopped: no captures arrived. Is the output on CH1?
+Kalibrierung angehalten: Es kamen keine Aufnahmen. Liegt der Ausgang an CH1?
+
+Calibration stopped: the Bode sweep took the generator.
+Kalibrierung angehalten: Der Bode-Sweep hat den Generator übernommen.
+
+Calibration stopped: the settings were changed.
+Kalibrierung angehalten: Die Einstellungen wurden geändert.
+
+Calibration stopped: the signal generator card took the generator.
+Kalibrierung angehalten: Die Signalgenerator-Karte hat den Generator übernommen.
+
+Measured with the Calibrate button of the Signal generator card
+Gemessen mit der Schaltfläche Kalibrieren der Signalgenerator-Karte
+
+Measures what this source really puts out, with the scope that is open. Connect its output to CH1
+Misst, was diese Quelle wirklich ausgibt, mit dem geöffneten Oszilloskop. Ihren Ausgang an CH1 anschließen
+
+Not calibrated
+Nicht kalibriert
+
+Stale, from the future: {}
+Veraltet, aus der Zukunft: {}
+
+Stale, the connection was lost since: {}
+Veraltet, die Verbindung ging seitdem verloren: {}
+
+Stale, {} days old: {}
+Veraltet, {} Tage alt: {}
+
+Sweep stopped: the source is being calibrated.
+Sweep angehalten: Die Quelle wird kalibriert.
+
+Switched off: the source is being calibrated.
+Ausgeschaltet: Die Quelle wird kalibriert.
+

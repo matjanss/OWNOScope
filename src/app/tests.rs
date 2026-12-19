@@ -3639,3 +3639,48 @@ fn a_preset_keeps_the_signal_under_its_name() {
     assert_eq!((back.generator, back.generator_presets), (app.s.generator.clone(), app.s.generator_presets.clone()));
     app.close();
 }
+
+/// The Calibrate button's source is one device with one user, and a source that is not
+/// there ends the calibration, saying so.
+#[test]
+fn calibrating_a_source_takes_the_device_and_gives_up_when_it_is_not_there() {
+    let ctx = egui::Context::default();
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::Demo;
+    (s.bode.port, s.generator.port) = ("/nonexistent/port".into(), "/nonexistent/port".into());
+    let mut app = OscApp::build(&ctx, s, None);
+    draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+    let before = app.s.settings;
+
+    app.generator_on();
+    app.check_generator(&ctx);
+    app.start_calibration(&ctx);
+    assert!(app.source_cal.running() && !app.generator.on && app.generator.note.contains("calibrated"));
+    assert_ne!(app.s.settings, before);
+
+    // The sweep takes the device from it.
+    app.s.bode.source = super::bode_window::Source::Sweep;
+    app.start_sweep(&ctx);
+    assert!(!app.source_cal.running() && app.source_cal.note.contains("Bode"), "{}", app.source_cal.note);
+    app.stop_sweep(String::new());
+
+    // And the source is not there.
+    app.start_calibration(&ctx);
+    draw_until(&mut app, &ctx, "the calibration gave up", |a| !a.source_cal.running());
+    assert!(app.source_cal.note.contains("could not open"), "{}", app.source_cal.note);
+    assert_eq!(app.s.settings, before);
+    app.close();
+}
+
+#[test]
+fn a_calibration_is_described_by_its_age() {
+    use super::source_calibration::describe;
+    let mut cal = crate::source_cal::SourceCal::new("x", 1_000_000, &[(1e3, 1e3)]).unwrap();
+    let day = 86400;
+    assert_eq!(describe(None, 0), "Not calibrated");
+    assert!(describe(Some(&cal), 1_000_000 + 100).starts_with("Calibrated today"));
+    assert!(describe(Some(&cal), 1_000_000 + 3 * day).starts_with("Calibrated 3 days ago"));
+    assert!(describe(Some(&cal), 1_000_000 + 40 * day).starts_with("Stale, 40 days old"));
+    cal.lost = true;
+    assert!(describe(Some(&cal), 1_000_000 + 100).starts_with("Stale, the connection was lost"));
+}
