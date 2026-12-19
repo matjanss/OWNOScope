@@ -151,7 +151,14 @@ system's volume to a level the circuit can take.
 
 ## Calibrating a source
 
-A source puts out a little less or more than it is asked for. `ownoscope
+A source puts out a little less or more than it is asked for. The **Calibrate** button on the
+card (a row under the output switch) measures the source the card has chosen with the scope that
+is open: connect its first output to CH1 (the test generator's GPIO25). It switches the card's
+output off, sets the scope up for itself, shows how far it has got, and puts the scope's settings
+back at the end or when you touch a control; **Stop** ends it. The line under the button says
+how old the calibration is and what it found, and calls it **stale** after 30 days or when the
+connection to the source failed since. The same procedure runs from the command line:
+`ownoscope
 --calibrate-source <test|siglent|jds6600|sound> [--port <port>]` measures it with the
 scope that is open: connect the source's first output to CH1, then it sets eight frequencies
 across the source's range, reads each with the frequency counter and the size of the
@@ -159,11 +166,11 @@ signal, and keeps the result in the data folder, per source and port. The sound 
 gets its delay from command to signal (a rough figure, to a capture or so).
 
 The [Bode sweep](bode.md#sweep) uses it: it asks the source for the frequency that gives the
-one wanted, and, for the test generator's coarse sine, takes the measured table in place of
-the wide tolerance it has otherwise. A sweep says so when it does. A calibration older than 30 days is
-not used. A point whose capture the counter cannot read (the test generator's DAC sine
-around 30 kHz has too few steps a period) is left out and the others are kept. There is no
-button in the window yet; run the command again after changing the wiring or the port.
+one wanted, and for the size that gives the level wanted (within a factor of two), and, for the test generator's coarse sine, takes the measured table in place of
+the wide tolerance it has otherwise. A sweep says so when it does. A stale calibration is
+not used, and the Bode window says how old the one it has is. A point whose capture the counter cannot read (the test generator's DAC sine
+around 30 kHz has too few steps a period) is left out and the others are kept. Calibrate
+again after changing the wiring or the port.
 
 ## When the output goes off
 
@@ -171,5 +178,5 @@ The output is never on when the program starts. It goes off when the program is 
 the settings panel is hidden or another source is chosen. Folding the card leaves it on.
 
 A device has one user at a time: switching the output on stops a
-[Bode sweep](bode.md#sweep) running on the same generator, and starting a sweep switches
-the card off. Either says why. Two different devices can run at once.
+[Bode sweep](bode.md#sweep) or a calibration running on the same generator, and starting a sweep or
+a calibration switches the card off. Either says why. Two different devices can run at once.
