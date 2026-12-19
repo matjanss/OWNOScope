@@ -74,7 +74,7 @@ pub fn free_air(z: &[Impedance]) -> Option<FreeAir> {
     // resonance still carries the motional branch's reactance.
     let re = z.iter().map(|p| p.real()).fold(f64::INFINITY, f64::min);
     let r0 = zmax / re;
-    if !(re > 0.0 && r0 > 1.2) {
+    if re.is_nan() || re <= 0.0 || r0.is_nan() || r0 <= 1.2 {
         return None;
     }
     let level = re * r0.sqrt();
@@ -89,7 +89,7 @@ pub fn free_air(z: &[Impedance]) -> Option<FreeAir> {
 /// `boxed`: Vas = Vb · (Fc · Qec / (Fs · Qes) − 1).
 pub fn vas_from_box(free: &FreeAir, boxed: &[Impedance], box_litres: f64) -> Option<f64> {
     let b = self::free_air(boxed)?;
-    if !(box_litres > 0.0) {
+    if box_litres.is_nan() || box_litres <= 0.0 {
         return None;
     }
     // Qec of the boxed driver: its electrical Q with the box's stiffness in.
@@ -102,7 +102,7 @@ pub fn vas_from_box(free: &FreeAir, boxed: &[Impedance], box_litres: f64) -> Opt
 /// to its cone, whose curve is `loaded`; `diameter_cm` is the cone's effective diameter.
 pub fn vas_from_mass(free: &FreeAir, loaded: &[Impedance], added_grams: f64, diameter_cm: f64) -> Option<(f64, f64)> {
     let l = self::free_air(loaded)?;
-    if !(added_grams > 0.0 && diameter_cm > 0.0 && l.fs < free.fs) {
+    if added_grams.is_nan() || added_grams <= 0.0 || diameter_cm.is_nan() || diameter_cm <= 0.0 || l.fs >= free.fs {
         return None;
     }
     let mms = added_grams / 1000.0 / ((free.fs / l.fs).powi(2) - 1.0);
@@ -165,7 +165,7 @@ mod tests {
         // A box stiffens the driver: Fc = Fs·√(1 + Vas/Vb), and Qec scales the same way.
         let (fs, qms, qes, vas) = (45.0, 4.0, 0.5, 60.0);
         let vb = 30.0;
-        let k = (1.0 + vas / vb as f64).sqrt();
+        let k = (1.0 + vas / vb).sqrt();
         let free = free_air(&curve(|hz| driver(6.4, 0.0, fs, qms, qes, hz))).unwrap();
         let boxed = curve(|hz| driver(6.4, 0.0, fs * k, qms * k, qes * k, hz));
         let v = vas_from_box(&free, &boxed, vb).unwrap();

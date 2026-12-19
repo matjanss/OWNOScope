@@ -37,7 +37,7 @@ pub fn from_point(p: &Point, rref: f64) -> Option<Impedance> {
     // Z = rref · H / (1 − H)
     let (dr, di) = (1.0 - hr, -hi);
     let d = dr * dr + di * di;
-    if !(d > 1e-12) || !gain.is_finite() {
+    if d.is_nan() || d <= 1e-12 || !gain.is_finite() {
         return None;
     }
     let (zr, zi) = (rref * (hr * dr + hi * di) / d, rref * (hi * dr - hr * di) / d);
