@@ -22,9 +22,10 @@ eighth power and a clip-and-project both stop near 10 dB, as do random phases at
 of the textbook give 12.4 dB for log-spaced tones. **The ESP32** plays the three fixed pairs: the firmware already
 added a second sine (`hum`, `humhz`), so the only change there is `humhz` up to 50 kHz (it was 1000; a
 native test reads 250 Hz and 8 kHz in the ratio 4:1 out of the samples). The host sets `Signal{ hum, hum_hz }`
-(`Test::steady`, `Step::Set`: a source that stays on and has nothing to fire). **The firmware was not
-built for the board or uploaded**: PlatformIO core here is 6.1.19 and the pinned platform wants 6.2.0
-(see TODO.md). The swept pair, multitone and noise are not on the ESP32 (no arbitrary wave in its shapes;
+(`Test::steady`, `Step::Set`: a source that stays on and has nothing to fire). The firmware was built and uploaded to the board on
+2026-12-19 (PlatformIO core on this Mac raised from the IDE's patched 6.1.19 to the official 6.2.0, which the
+pinned platform needs); `wave 1 sine 250 2 hum=0.5 humhz=8000` read on CH1 as 250 Hz and 8 kHz in the ratio
+3.9:1 (fitted), the sizes about 0.8 of what was asked (not looked into). The swept pair, multitone and noise are not on the ESP32 (no arbitrary wave in its shapes;
 the TODO table was ahead of the code) nor on the SDG and JDS6600. Nothing recorded on the scope.
 
 ## Run 96: Audio tests, the Sweep tab (A2; 2026-12-19, branch `run-96`)
