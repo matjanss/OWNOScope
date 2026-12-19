@@ -7,6 +7,7 @@ mod output;
 mod app;
 mod awake;
 mod bench;
+mod cal_source;
 mod capture;
 mod headless;
 mod lang;
@@ -29,7 +30,8 @@ use ownoscope_core::{
     acquisition, analysis, autorange, autoset, bode, calibration, charge, convert, correction, counter, declog, decode,
     demo, devices, edit, export, eye, firmware, formula, hunt, identify, jitter, levels, limits, logger, mask, measure,
     persistence, phosphor, picture, power, probecomp, report, search, selftest, settings, setup, signal_files,
-    softtrig, spectrogram, spectrum, stimulus, stream, surface, sweep, timeline, timeline_search, vds1022, vendor,
+    softtrig, source_cal, spectrogram, spectrum, stimulus, stream, surface, sweep, timeline, timeline_search, vds1022,
+    vendor,
 };
 // The test generator, from the instrument layer since run 53.
 use ownoscope_instruments::generators::siggen as generator;
@@ -169,6 +171,14 @@ fn run_command(args: &[String]) -> Option<i32> {
         let result = match words.split_first() {
             Some((address, commands)) if !commands.is_empty() => scpi_query::run(address, commands),
             _ => Err("--scpi-query needs an address and a command, such as 192.168.1.5 \"*IDN?\"".into()),
+        };
+        return Some(finish(result, "FAILED"));
+    }
+    if let Some(at) = at(args, &["--calibrate-source"]) {
+        let port = args.iter().position(|a| a == "--port").and_then(|i| args.get(i + 1)).map_or("", String::as_str);
+        let result = match value(args, at).and_then(cal_source::kind_named) {
+            Some(kind) => cal_source::run(kind, port, has(args, "--both")),
+            None => Err("--calibrate-source needs test, siglent, jds6600 or sound".into()),
         };
         return Some(finish(result, "FAILED"));
     }

@@ -21,6 +21,16 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 92 (2026-12-19): calibrating the sources (branch `run-92`, not merged)
+Tried on the ESP32 (macOS, `--port /dev/cu.usbserial-0001`) and the VDS1022i, GPIO25 to CH1:
+frequencies within 0.08 % from 20 Hz to 100 kHz, the sine 3.16 Vpp for 3.3 asked (-4 %); the
+point near 30 kHz is skipped (counter: edges uneven). Not tried: a Bode sweep using it in the
+window, the sound output (no cable), the SDG and JDS6600.
+- [ ] Bode sweep on the test generator, sine to 100 kHz, after `--calibrate-source test --port …`:
+      the note says "with the source's calibration" and the curve of a known filter is right
+- [ ] `--calibrate-source sound` with the cable to CH1: eight frequencies read, a delay printed
+      (expect 50 to 300 ms)
+
 ### Run 91 (2026-12-19): arbitrary waves and patterns (branch `run-91`, not merged)
 By unit tests only (the encoders' bits, the commands' text, the sound voice's samples);
 no scope, generator or sound cable here, and the SDG and JDS6600 commands are from

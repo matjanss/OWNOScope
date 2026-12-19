@@ -87,7 +87,7 @@ pub struct Sweep {
 }
 
 /// The fastest timebase of the scope whose screen holds `PERIODS` periods.
-fn timebase(hz: f64, limits: &Limits) -> f64 {
+pub fn timebase(hz: f64, limits: &Limits) -> f64 {
     limits.time_at_least((PERIODS / hz / HDIVS).min(SLOWEST))
 }
 
@@ -99,7 +99,7 @@ fn heard(t: &Tone, s: &Settings, pair: Pair) -> bool {
 
 /// The settings a sweep starts from: the two channels alone, AC coupled around the middle
 /// of the screen, triggered on the input at 0 V without waiting for it.
-fn prepared(current: Settings, pair: Pair) -> Settings {
+pub fn prepared(current: Settings, pair: Pair) -> Settings {
     let mut s = current;
     s.running = true;
     s.average = 1;

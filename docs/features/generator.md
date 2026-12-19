@@ -149,6 +149,22 @@ A sound output is AC coupled: it swings about 0 V by a volt or so, the edges of 
 ring and its flat tops sag, and slow signals are lost below about 20 Hz. Turn the
 system's volume to a level the circuit can take.
 
+## Calibrating a source
+
+A source puts out a little less or more than it is asked for. `ownoscope
+--calibrate-source <test|siglent|jds6600|sound> [--port <port>]` measures it with the
+scope that is open: connect the source's first output to CH1, then it sets eight frequencies
+across the source's range, reads each with the frequency counter and the size of the
+signal, and keeps the result in the data folder, per source and port. The sound output also
+gets its delay from command to signal (a rough figure, to a capture or so).
+
+The [Bode sweep](bode.md#sweep) uses it: it asks the source for the frequency that gives the
+one wanted, and, for the test generator's coarse sine, takes the measured table in place of
+the wide tolerance it has otherwise. A sweep says so when it does. A calibration older than 30 days is
+not used. A point whose capture the counter cannot read (the test generator's DAC sine
+around 30 kHz has too few steps a period) is left out and the others are kept. There is no
+button in the window yet; run the command again after changing the wiring or the port.
+
 ## When the output goes off
 
 The output is never on when the program starts. It goes off when the program is closed,

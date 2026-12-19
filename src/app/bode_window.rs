@@ -110,6 +110,8 @@ pub(super) struct BodeState {
     /// The newest reading of a sweep by hand, and why there is none.
     reading: Result<Tone, String>,
     pub(super) note: String,
+    /// What the source was measured to put out (`--calibrate-source`), for this sweep.
+    cal: Option<crate::source_cal::SourceCal>,
 }
 
 impl Default for BodeState {
@@ -124,6 +126,7 @@ impl Default for BodeState {
             steady: Steady::default(),
             reading: Err(tr("Waiting for a capture.").into()),
             note: String::new(),
+            cal: None,
         }
     }
 }
@@ -220,7 +223,11 @@ impl OscApp {
         let frequencies = bode::frequencies(b.from.max(lowest), b.to.min(highest), b.per_decade);
         let (mut sweep, step) = Sweep::start(self.s.settings, b.pair, frequencies, self.started.elapsed());
         // Only the DAC's cosine generator, above its waves, knows its frequency badly.
-        sweep.coarse = sine && b.generator == Kind::TestGenerator && b.to > crate::generator::FASTEST_WAVE;
+        // Measured, it is known better than the constants say.
+        let key = crate::source_cal::key(&format!("{:?}", b.generator), &b.port);
+        let cal = crate::source_cal::SourceCal::load(&key).filter(|c| !c.stale(crate::source_cal::now()));
+        sweep.coarse =
+            sine && b.generator == Kind::TestGenerator && b.to > crate::generator::FASTEST_WAVE && cal.is_none();
         sweep.settle = b.generator.settle();
         if b.sync {
             sweep.use_sync();
@@ -234,7 +241,9 @@ impl OscApp {
         }
         self.outputs.open(User::Bode, device, both, ctx.clone());
         self.bode.swept.clear();
-        self.bode.note = tr("Sweeping…").into();
+        self.bode.note =
+            if cal.is_some() { tr("Sweeping, with the source's calibration…") } else { tr("Sweeping…") }.into();
+        self.bode.cal = cal;
         self.take_step(step);
     }
 
@@ -253,7 +262,9 @@ impl OscApp {
             Step::Generate(hz) => {
                 let b = &self.s.bode;
                 let level = stimulus::level_at(b.level, &b.bands, hz);
-                self.outputs.send(User::Bode, Command::Set(b.generator.sweep_signal(hz, b.sine, level)));
+                // What the source gives for the frequency asked for is not always that.
+                let asked = self.bode.cal.as_ref().map_or(hz, |c| c.asked_for(hz));
+                self.outputs.send(User::Bode, Command::Set(b.generator.sweep_signal(asked, b.sine, level)));
             }
             Step::Apply(s) => self.s.settings = s,
             Step::Done(text) => self.stop_sweep(text),
