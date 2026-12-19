@@ -40,8 +40,9 @@ The items of BACKLOG.md can go between them; the user picks.
   ([DONE.md](DONE.md)); its "Your tests" are in TESTPLAN.md. Run 90 (the
   scope screen's view, Esc, the counter, channel colours) is done and merged ([DONE.md](DONE.md)).
   Run 90b (one
-  behaviour for the scope graph) is done and merged ([DONE.md](DONE.md)). Next: run 91
-  (G5), to be discussed.
+  behaviour for the scope graph) is done and merged ([DONE.md](DONE.md)). Run 91 (G5, arbitrary
+  waveforms and the patterns in the window) is done on branch `run-91` (not merged; [DONE.md](DONE.md),
+  TESTPLAN.md); 91b follows it.
 
 **Discuss a run's items with the user before starting it** (user, 2026-12-04): "do the
 next run" starts with that discussion.
@@ -117,7 +118,8 @@ is nothing new to build there.
 
 | Run | Adds | Builds on / touches |
 | --- | --- | --- |
-| 91 (G5) | Arbitrary waveforms and digital patterns: WAV or an OWNO Scope capture played back, the test generator's protocol patterns in the window and on the sound output, its standalone replay | the backend, `tools/siggen`, the window |
+| 91 (G5, agreed 2026-12-19) | Arbitrary waveforms and patterns in the window: WAV or an OWNO Scope capture played back (SDG, JDS6600, sound output; ESP32: a few hundred samples in RAM, played by the DMA path of run 88), the ESP32's protocol patterns on the Signal generator card and on the sound output (decoder testing only), a replay of a capture or pattern (form still to settle: `--play` or a button) | the backend, `tools/siggen`, the window |
+| 91b (G5b) | What run 91 left: the test generator's own arbitrary mode (a few hundred samples in RAM, DMA path), a replay of a capture or pattern outside the card (`--play` or a button: form not settled), a `--bench` case for patterns; and the new decoder-test patterns: quadrature, PS/2, Wiegand, infrared, magnetic stripe in `tools/siggen` (firmware upload, `pio test -e native`, `--bench` cases); the SDG and JDS6600 play them as arbitrary waves | `tools/siggen`, the window |
 | 92 (G6) | Self-calibration of each source against the open scope: measure actual frequency with the frequency counter and store a correction (replaces the hand-measured `EXACT`/`COARSE` constants with a per-unit, per-session measurement), a one-point or swept amplitude check, and — needed before A2 — a measured playback-to-capture latency for the sound output. Flag a calibration as stale after some time or a reconnect. A trust order when more than one source is connected: an external generator outranks the sound output and the ESP32 | `sweep.rs`, `stimulus.rs`, `calibration.rs` (pattern already used for the scope's own zero/gain calibration) |
 | 93 (G7) | The generator and a sweep run over the existing remote-control layer, the way acquisition settings already go through `Core::send(Command)`; reverse-direction triggering (the scope's trigger fires the generator) | `src/scpi.rs`, `src/mcp.rs` |
 | 94 (G8) | Tracking-generator mode: sweep a source in step with the spectrum view instead of Bode's gain/phase view, so a device's response shows directly on the FFT/SA display; click a peak there to tune the generator to it; a fine sweep around one frequency (the generator's side of zoom FFT) | `sweep.rs` (reused state machine), `crates/core/src/spectrum.rs`, `src/app/spectrum_settings.rs` |
@@ -145,7 +147,7 @@ docs/features/generator.md; the table is kept for the later runs.
 | Burst / gate, single edge | 89 (G4) | pattern `pulse` | yes | yes | to add |
 | Arbitrary (WAV, capture) | 91 (G5) | to add, small and slow | yes | yes | yes |
 | UART, I2C, SPI, CAN, LIN, 1-Wire, pulse trains, with faults | 91 (G5) | has it | no | no | to add, decoder testing only |
-| Quadrature, PS/2, Wiegand, infrared, magnetic stripe (for the decoders) | 91 (G5) | to add | through arbitrary | through arbitrary | to add, decoder testing only |
+| Quadrature, PS/2, Wiegand, infrared, magnetic stripe (for the decoders) | 91b (G5b) | to add | through arbitrary | through arbitrary | to add, decoder testing only |
 | PRBS7/15/23 | 100 (E3) | to add | yes | no | to add |
 | Exponential sine sweep | 95 (A2) | no | no | no | to add |
 | Multitone / IMD pairs, noise of a chosen crest factor | 96 (A3) | to add (`wave`) | through arbitrary | through arbitrary | to add |

@@ -3704,6 +3704,15 @@ Sägezahn steigend
 Ramp down
 Sägezahn fallend
 
+Arbitrary
+Beliebig
+
+A sound file (WAV), an .oszi file or a capture (CSV): its first channel, all of it, is played over and over
+Eine Tondatei (WAV), eine .oszi-Datei oder eine Aufnahme (CSV): ihr erster Kanal, ganz, wird immer wieder abgespielt
+
+{} samples, {} long
+{} Abtastwerte, {} lang
+
 White noise
 Weißes Rauschen
 
@@ -3823,3 +3832,48 @@ Over the screen: along a capture that holds more than it shows
 
 Part of the signal shown
 Gezeigter Teil des Signals
+
+Baud
+Baudrate
+
+Bits a second
+Bits pro Sekunde
+
+Clock polarity and phase, 0 to 3
+Taktpolarität und -phase, 0 bis 3
+
+Data bits, parity (N, E, O) and stop bits, such as 8N1
+Datenbits, Parität (N, E, O) und Stoppbits, etwa 8N1
+
+Fault
+Fehler
+
+Format
+Format
+
+Hexadecimal bytes, such as 48 65 6c 6c 6f
+Bytes in Hex, etwa 48 65 6c 6c 6f
+
+Missing stop bit
+Stoppbit fehlt
+
+No acknowledge
+Keine Bestätigung
+
+Rest
+Pause
+
+SPI mode
+SPI-Modus
+
+The sound output cannot play {}
+Der Tonausgang kann {} nicht abspielen
+
+Wrong CRC
+Falsche CRC
+
+Wrong checksum
+Falsche Prüfsumme
+
+Wrong parity
+Falsche Parität

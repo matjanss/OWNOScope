@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use super::bode_window::parse_frequency;
 use super::*;
 use crate::lang::{fill, tr};
-use crate::stimulus::{self, Kind, Signal, Step};
+use crate::stimulus::{self, Kind, Signal, Step, Wave};
 
 /// Who drives a source.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -39,6 +39,10 @@ impl Device {
 #[derive(Clone, PartialEq, Debug)]
 pub(super) enum Command {
     Set(Signal),
+    /// Play a wave over and over.
+    Play(Signal, std::sync::Arc<Wave>),
+    /// Put out a digital pattern.
+    Pattern(Signal, stimulus::pattern::Pattern),
     /// Go through steps.
     Run(Program),
     /// Start the burst that waits, or make the edge.
@@ -218,6 +222,14 @@ fn serve(
         let answer = match (&mut *open, command) {
             (Err(e), _) => Err(e.clone()),
             (Ok(g), Command::Set(signal)) => g.set(&signal).map(|got| {
+                hz = got;
+                Reply { hz, step: None }
+            }),
+            (Ok(g), Command::Play(signal, wave)) => g.arbitrary(&signal, &wave).map(|got| {
+                hz = got;
+                Reply { hz, step: None }
+            }),
+            (Ok(g), Command::Pattern(signal, pattern)) => g.pattern(&signal, &pattern).map(|got| {
                 hz = got;
                 Reply { hz, step: None }
             }),

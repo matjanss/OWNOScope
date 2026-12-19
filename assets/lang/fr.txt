@@ -3704,6 +3704,15 @@ Rampe montante
 Ramp down
 Rampe descendante
 
+Arbitrary
+Arbitraire
+
+A sound file (WAV), an .oszi file or a capture (CSV): its first channel, all of it, is played over and over
+Un fichier son (WAV), un fichier .oszi ou une capture (CSV) : son premier canal, en entier, est joué en boucle
+
+{} samples, {} long
+{} échantillons, {} de long
+
 White noise
 Bruit blanc
 
@@ -3823,3 +3832,48 @@ Sur l’écran : le long d’une capture qui contient plus qu’il ne montre
 
 Part of the signal shown
 Partie du signal affichée
+
+Baud
+Débit en bauds
+
+Bits a second
+Bits par seconde
+
+Clock polarity and phase, 0 to 3
+Polarité et phase de l'horloge, 0 à 3
+
+Data bits, parity (N, E, O) and stop bits, such as 8N1
+Bits de données, parité (N, E, O) et bits d'arrêt, par exemple 8N1
+
+Fault
+Défaut
+
+Format
+Format
+
+Hexadecimal bytes, such as 48 65 6c 6c 6f
+Octets en hexadécimal, par exemple 48 65 6c 6c 6f
+
+Missing stop bit
+Bit d'arrêt manquant
+
+No acknowledge
+Pas d'acquittement
+
+Rest
+Repos
+
+SPI mode
+Mode SPI
+
+The sound output cannot play {}
+La sortie son ne peut pas jouer {}
+
+Wrong CRC
+CRC erroné
+
+Wrong checksum
+Somme de contrôle erronée
+
+Wrong parity
+Parité erronée

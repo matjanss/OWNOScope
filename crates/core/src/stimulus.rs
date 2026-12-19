@@ -11,9 +11,11 @@ use ownoscope_instruments::generators::siggen;
 use ownoscope_instruments::generators::siglent::Siglent;
 use ownoscope_instruments::{lan, transport};
 
+pub use ownoscope_instruments::generators::pattern;
+
 /// A source that can be set (the generators are the instrument layer's).
 pub use ownoscope_instruments::generators::{
-    Burst, BurstKind, MOST_STEPS, ModKind, Modulation, Shape, Signal, Source as Stimulus, Step,
+    Burst, BurstKind, MOST_STEPS, ModKind, Modulation, Shape, Signal, Source as Stimulus, Step, Wave,
 };
 
 mod sound;
@@ -68,9 +70,9 @@ impl Kind {
         use Shape::*;
         match self {
             Kind::TestGenerator => &[Sine, Square, Pulse, Triangle, RampUp, RampDown, Dc, Noise, PinkNoise, Floating],
-            Kind::Siglent => &[Sine, Square, Pulse, Triangle, RampUp, RampDown, Dc, Noise],
-            Kind::Jds6600 => &[Sine, Square, Pulse, Triangle, Dc, Noise],
-            Kind::Sound => &[Sine, Square, Pulse, Triangle, RampUp, RampDown, Noise, PinkNoise],
+            Kind::Siglent => &[Sine, Square, Pulse, Triangle, RampUp, RampDown, Arbitrary, Dc, Noise],
+            Kind::Jds6600 => &[Sine, Square, Pulse, Triangle, Arbitrary, Dc, Noise],
+            Kind::Sound => &[Sine, Square, Pulse, Triangle, RampUp, RampDown, Arbitrary, Noise, PinkNoise],
         }
     }
 
@@ -132,6 +134,11 @@ impl Kind {
         self == Kind::Siglent
     }
 
+    /// Whether it plays a wave of the program's (`Shape::Arbitrary`).
+    pub fn plays_waves(self) -> bool {
+        self.shapes().contains(&Shape::Arbitrary)
+    }
+
     /// The signal of a sweep's point: a square the test generator's pins make, or a
     /// sine.
     pub fn sweep_signal(self, hz: f64, sine: bool, level: f64) -> Signal {
@@ -156,6 +163,22 @@ impl Kind {
             Kind::Sound => 0.8,
         }
     }
+}
+
+/// A wave to play from a file: a sound file (WAV), an `.oszi` file or a capture of this
+/// program (CSV). The first channel it has is the wave; the whole record is one period.
+pub fn wave_from_file(path: &std::path::Path) -> Result<Wave, String> {
+    let data = std::fs::read(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
+    let (dt, channels) = if crate::signal_files::recognises(&data) {
+        let signal = crate::signal_files::read(&data)?;
+        (signal.dt, signal.ch)
+    } else {
+        let text = String::from_utf8(data).map_err(|_| "this is not a file with a signal in it".to_string())?;
+        let capture = crate::export::from_csv(&text, Default::default())?;
+        (capture.frame.dt, capture.frame.ch)
+    };
+    let samples = channels.iter().flatten().next().ok_or("the file holds no signal")?;
+    Wave::new(samples, dt)
 }
 
 /// A level for the frequencies from `from` hertz on.
@@ -234,6 +257,34 @@ mod tests {
         g.off().unwrap();
         let refused = open(Kind::Siglent, "127.0.0.1:1", false, SOUND_RATE).err().unwrap();
         assert!(refused.contains("refused the connection"));
+    }
+
+    #[test]
+    fn a_wave_is_read_from_a_sound_file() {
+        let dir = std::env::temp_dir().join(format!("ownoscope-wave-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // 4 samples of 16 bits, mono, 8 kHz.
+        let mut wav = b"RIFF".to_vec();
+        let samples: [i16; 4] = [0, 16000, 0, -16000];
+        wav.extend((36 + 8u32).to_le_bytes());
+        wav.extend(*b"WAVEfmt ");
+        wav.extend(16u32.to_le_bytes());
+        wav.extend([1, 0, 1, 0]);
+        wav.extend(8000u32.to_le_bytes());
+        wav.extend(16000u32.to_le_bytes());
+        wav.extend([2, 0, 16, 0]);
+        wav.extend(*b"data");
+        wav.extend(8u32.to_le_bytes());
+        wav.extend(samples.iter().flat_map(|v| v.to_le_bytes()));
+        let path = dir.join("w.wav");
+        std::fs::write(&path, wav).unwrap();
+        let wave = wave_from_file(&path).unwrap();
+        assert_eq!(wave.samples, [0.0, 1.0, 0.0, -1.0]);
+        assert!((wave.dt - 1.0 / 8000.0).abs() < 1e-12);
+        std::fs::write(dir.join("w.txt"), "nothing").unwrap();
+        assert!(wave_from_file(&dir.join("w.txt")).is_err());
+        assert!(wave_from_file(&dir.join("missing.wav")).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

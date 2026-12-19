@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use super::{Shape, Signal, Source};
+use super::{Shape, Signal, Source, Wave};
 use crate::client::{self, Client};
 use crate::clock;
 use crate::transport::{Address, SCPI_PORT};
@@ -77,11 +77,50 @@ fn basic_wave(channel: u32, s: &Signal) -> String {
         Shape::Dc => format!("{head},DC,OFST,{offset}"),
         // Its noise is given by its spread; six of them are about peak to peak.
         Shape::Noise | Shape::PinkNoise => format!("{head},NOISE,STDEV,{},MEAN,{offset}", level / 6.0),
-        Shape::Sine | Shape::Floating => shaped("SINE", String::new()),
+        // A wave goes through `arbitrary`, never through here.
+        Shape::Sine | Shape::Floating | Shape::Arbitrary => shaped("SINE", String::new()),
     }
 }
 
+/// How many points of a wave it takes (the X-E series: 16 k; fewer is quicker to send).
+pub const WAVE_POINTS: usize = 8192;
+/// The name the wave is stored under.
+const WAVE_NAME: &str = "OWNO";
+
+/// The command that stores a wave on channel `channel`: 16-bit signed samples, least
+/// significant byte first, after the words. From the maker's programming guide; not
+/// tried on one.
+fn wave_data(channel: u32, s: &Signal, wave: &Wave) -> Vec<u8> {
+    let head = format!(
+        "C{channel}:WVDT WVNM,{WAVE_NAME},TYPE,8,FREQ,{},AMPL,{},OFST,{},PHASE,0,WAVEDATA,",
+        s.hz, s.level, s.offset
+    );
+    let mut bytes = head.into_bytes();
+    for v in wave.points(WAVE_POINTS) {
+        bytes.extend(((v.clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes());
+    }
+    bytes.push(b'\n');
+    bytes
+}
+
 impl Source for Siglent {
+    fn arbitrary(&mut self, s: &Signal, wave: &Wave) -> Result<f64, String> {
+        let channels: &[u32] = if self.both { &[1, 2] } else { &[1] };
+        for &c in channels {
+            let data = wave_data(c, s, wave);
+            Ok::<_, String>(self.client.again_if_lost(|cl| cl.send_bytes(&data))?)?;
+            self.send(&format!("C{c}:ARWV NAME,{WAVE_NAME}"))?;
+            self.send(&format!("C{c}:OUTP ON"))?;
+        }
+        if !self.both && self.second {
+            self.send("C2:OUTP OFF")?;
+        }
+        self.second = self.both;
+        // The answer also says that the commands before it have been taken.
+        self.client.again_if_lost(|c| c.ask("C1:BSWV?"))?;
+        Ok(s.hz)
+    }
+
     fn set(&mut self, s: &Signal) -> Result<f64, String> {
         if self.both {
             self.send(&basic_wave(2, s))?;
@@ -148,5 +187,17 @@ mod tests {
         assert_eq!(basic_wave(1, &s(Shape::Dc)), "C1:BSWV WVTP,DC,OFST,1");
         assert_eq!(basic_wave(1, &s(Shape::Noise)), "C1:BSWV WVTP,NOISE,STDEV,0.5,MEAN,1");
         assert!(basic_wave(1, &s(Shape::Pulse)).contains(",WIDTH,0.0001,RISE,"));
+    }
+
+    #[test]
+    fn a_wave_is_sent_as_16_bit_samples() {
+        let wave = Wave::new(&[-1.0, 1.0], 1.0).unwrap();
+        let s = Signal { shape: Shape::Arbitrary, hz: 50.0, level: 2.0, ..Signal::default() };
+        let data = wave_data(1, &s, &wave);
+        let head = b"C1:WVDT WVNM,OWNO,TYPE,8,FREQ,50,AMPL,2,OFST,0,PHASE,0,WAVEDATA,";
+        assert!(data.starts_with(head));
+        assert_eq!(data.len(), head.len() + 2 * WAVE_POINTS + 1);
+        assert_eq!(data[head.len()..head.len() + 2], (-32767i16).to_le_bytes());
+        assert_eq!(*data.last().unwrap(), b'\n');
     }
 }

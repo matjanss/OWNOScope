@@ -4,6 +4,16 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 91: arbitrary waves and patterns on the card (G5; 2026-12-19, branch `run-91`)
+Discussed first and split: 91 is this, 91b the new decoder-test patterns and the test
+generator's arbitrary mode (both need the firmware and its toolchain, which this
+computer did not have). Built: `Wave`, `Source::arbitrary` (SDG, JDS6600, sound output;
+files: WAV, `.oszi`, capture CSV), `Source::pattern` and `generators/pattern.rs` (UART,
+I2C, SPI, pulses as samples for the sound output; those and CAN, LIN, 1-Wire as the test
+generator's existing commands), Mode **Pattern** and the **File** row on the card.
+Manual: docs/features/generator.md. Not done: the replay of a capture or pattern outside
+the card (the form was never settled: `--play` or a button), the ESP32's own arbitrary mode.
+
 ## Run 90b: one behaviour for the scope graph (2026-12-17, branch `graph-view`, merged)
 Discussed first: the graph is a window on a signal and the mouse moves it the same way
 whatever it shows (running, stopped, scrollback, recorded, opened file). Between separate
