@@ -50,6 +50,78 @@ next run" starts with that discussion.
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
+## Manual: pictures, diagrams and a way in — proposed run 101 (from a review of `docs/`, 2026-12-19; the user has more items to add)
+
+A review of the manual found 52 PNGs and one SVG (`impedance-wiring.svg`), none orphaned or
+broken, but many newer features without a picture, most pictures dated 2026-12-10/11 while the
+window changed on 12-19, and long pages written feature by feature with no task-first way in.
+Items, in the order suggested:
+
+- [ ] **The repository's `README.md`**: bring it up to date (audio tests, the generator, the
+  SDS1104X-E and network instruments, four channels, the newest decoders and analysis windows)
+  and make it more inviting, as the shop window of the project: a short pitch, a few
+  screenshots (the main window, a decoder, the spectrogram, the audio tests, the light theme),
+  a feature gallery rather than one long bullet list, and the install line high up. Keep the
+  facts honest ("not yet proven on hardware" stays) and `docs/` as the place for detail.
+- [ ] **Retake the pictures** with `tools/docshots.py` (needs the scope, the generator wired up
+  and an unblanked screen; `BACKLOG.md` already has this) and diff them against the old ones
+  before trusting any.
+- [ ] **Pictures for what has none:** the timeline bar and scrollback (`history-testing.md`
+  is built on it), trigger hunt, decoded log, Identify, the Settings window (beyond the Icon
+  rail tab), the Bode source and sweep settings, the source picker with the LAN search, the
+  Trigger card (Regular, Alternate, Software), the channel and Timebase cards, auto set and
+  auto range, cursors with delay measurement, reference traces, pointer readout and zoom,
+  movable text boxes, the Tools menu and shortcuts table. Decoders: K-line, smartcard, USB,
+  infrared, magnetic stripe, quadrature, PS/2, Wiegand, PN532, the stacked messages (Modbus,
+  NMEA, AT, MIDI) and the split-wire view (only UART, I2C, SPI, CAN, LIN, 1-Wire have one).
+  Pages with no image at all: `files.md`, `about.md`, `advanced/remote-control.md`,
+  `network-instruments.md`, `command-line.md`, `mcp.md`. Each new shot is a `shot(…)` in
+  `tools/docshots.py`; a window needs an `OWNOSCOPE_POPUP` name or a `views=` entry.
+- [ ] **Schematic drawings** as plain SVG in the style of `impedance-wiring.svg` (760 wide,
+  CH1 orange, CH2 blue, ground dashed; no scope needed): the generator's wiring
+  (`advanced/test-generator.md`, now a table), Bode connections and the sweep's sources
+  (`bode.md`), shunt or current probe and the joined grounds (`recording.md` Charge counting,
+  `signal-analysis.md` Power), trigger anatomy (level, holdoff, pre-trigger, the pulse-width
+  and slope conditions; `triggers.md`), Alternate and the scope's trigger versus the
+  program's (which captures are kept), sample versus peak detect versus high resolution on a
+  narrow pulse (`acquisition.md`), roll mode and what recording and scrollback keep, the
+  jitter's parts and how an eye is folded from a trace (`signal-analysis.md`), the multi port's
+  pinout (`triggers.md`), the program, SCPI, VXI-11, HiSLIP and the instrument
+  (`network-instruments.md`), and the crosstalk test setup (`acquisition.md`).
+- [ ] **An "I want to…" page** linked from `docs/README.md`: find a glitch, read a serial
+  bus, check a power supply, measure a speaker, record slowly for a day; each a few lines and
+  links into the right sections.
+- [ ] **Shorter, clearer pages:** `acquisition.md` (342 lines) could be split; move
+  `development.md` (735 lines, for contributors) out of the user index; split the Level row
+  of the trigger Basics table into short rules and a separate shortcuts table.
+- [ ] **Before and after pictures** where behaviour surprises (trigger level and holdoff,
+  high resolution against sample, Auto against Normal); peak detect already has one.
+- [ ] **A glossary** (holdoff, coherence, crest factor, IMD, Vas, coupling, …) linked from
+  the pages that use the words.
+- [ ] **Mark what is unverified** on the feature pages (USBTMC, CH3 and CH4, network
+  scopes, the sound output), one line each linking to the table in `about.md`.
+
+## Generator choice in the tool windows, and more audio tests — proposed run 102 (user, 2026-12-19)
+
+- [ ] **Generator selection is slightly inconsistent between the tool windows.** First look,
+  then suggest options to the user, and implement only after they pick. Where it shows up: the
+  Signal generator card (`src/app/generator_card.rs`, `generator_source`), the Bode window
+  (`bode_window.rs`, `bode_source`, its own `generator: Kind`), the audio window's Sweep, Impedance and
+  Multitone tabs (`ess_tab.rs` keeps `ess_port` and a `Device`; `tones_tab.rs`), the tracking
+  generator (`tracking.rs`) and `outputs.rs` (one device, one user). Things to compare: where the
+  source and port are chosen, which kinds each window offers, what happens when two windows want
+  the same device, whether the level field and its unit hints match, and how a failed
+  connection is shown. Likely options: one shared source picker widget (`ui_kit`), or all
+  windows following the card's source with an override; the report should say which.
+- [ ] **More audio tests** (to be chosen with the user; candidates, none decided): THD+N
+  against level and against frequency, a frequency-response check with a pass/fail mask,
+  channel separation and crosstalk, noise floor and signal-to-noise (A-weighted too), a
+  loudspeaker polarity check, a microphone or room measurement (RT60 from the sweep's impulse
+  response), a wow-and-flutter reading from a 3 kHz tone, and a headphone or earphone
+  matching check from the impedance sweep. Each builds on the audio window's tabs
+  (`audio_window.rs`) and the runs 96 and 97 code; `BACKLOG.md` section A lists what is
+  parked.
+
 ## Windows crash in Intel's Vulkan driver (`igvk64.dll`) — bug hunting run (reported 2026-12-11)
 Two users report OWNOScope not starting on Windows: an access violation (`0xc0000005`) inside
 `igvk64.dll` (Intel's own Vulkan driver), on 0.6.0 and 0.6.4, with Intel graphics driver
