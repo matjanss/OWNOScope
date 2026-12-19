@@ -46,7 +46,10 @@ pub fn run(kind: Kind, port: &str, both: bool) -> Result<(), String> {
             Step::Done(result) => break result,
             Step::Wait => {
                 if machine.stalled(now) {
-                    break Err(session.trouble().err().unwrap_or_else(|| "no captures arrived: does the signal reach CH1?".into()));
+                    break Err(session
+                        .trouble()
+                        .err()
+                        .unwrap_or_else(|| "no captures arrived: does the signal reach CH1?".into()));
                 }
                 match session.latest() {
                     Some(f) if f.seq > seen => {

@@ -302,7 +302,7 @@ impl GeneratorSetup {
         s
     }
 
-    fn device(&self) -> Device {
+    pub(super) fn device(&self) -> Device {
         Device { kind: self.source, port: self.port.clone(), rate: self.rate }
     }
 
@@ -352,6 +352,9 @@ impl OscApp {
         if self.outputs.other(User::Card, &self.s.generator.device()) == Some(User::Bode) {
             self.stop_sweep(tr("Sweep stopped: the signal generator card took the generator.").into());
         }
+        if self.outputs.other(User::Card, &self.s.generator.device()) == Some(User::Calibrate) {
+            self.stop_calibration(tr("Calibration stopped: the signal generator card took the generator.").into());
+        }
         self.generator = GeneratorState { on: true, ..Default::default() };
     }
 
@@ -386,6 +389,7 @@ impl OscApp {
             self.generator.fired = 0;
             self.generator.step = None;
         }
+        let device_key = self.s.generator.device().cal_key();
         while let Some(answer) = self.outputs.answer(User::Card) {
             match answer {
                 Ok(reply) => {
@@ -393,6 +397,7 @@ impl OscApp {
                     self.generator.step = reply.step.or(self.generator.step);
                 }
                 Err(e) => {
+                    crate::source_cal::mark_lost(&device_key);
                     self.generator_off(fill(tr("Switched off: {}"), &[&e]));
                     return;
                 }
@@ -468,6 +473,7 @@ impl OscApp {
             tr("Bytes"),
             tr("Fault"),
             tr("Every"),
+            tr("Calibration"),
         ];
         let more = [tr("Rise"), tr("Fall"), tr("Phase"), tr("Glide"), tr("Preset")];
         let burst_names = [tr("Mode"), tr("Burst"), tr("Cycles"), tr("Open"), tr("Every")];
@@ -602,6 +608,7 @@ impl OscApp {
         ui_kit::line(ui, pal, column, tr("Preset"), |ui| self.preset_box(ui));
         ui_kit::toggle_row(ui, pal, on, tr("Output"));
         self.fire_button(ui);
+        self.calibration_rows(ui, column);
         let weak = |ui: &mut Ui, text: &str| {
             ui.add(egui::Label::new(RichText::new(text).weak().small()).wrap());
         };

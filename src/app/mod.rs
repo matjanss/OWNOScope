@@ -75,6 +75,7 @@ mod search_window;
 mod selftest_dialog;
 mod shortcuts;
 mod softtrig_pane;
+mod source_calibration;
 mod spectrogram_window;
 mod spectrum_axes;
 mod spectrum_cache;
@@ -759,6 +760,8 @@ pub struct OscApp {
     generator: generator_card::GeneratorState,
     /// The signal sources in use.
     outputs: outputs::Outputs,
+    /// Measuring a source from the generator card.
+    source_cal: source_calibration::CalibrationState,
     /// The next drag over the screen makes a mask zone.
     drawing_zone: bool,
     screen: display::Screen,
@@ -1048,6 +1051,7 @@ impl OscApp {
             bode: Default::default(),
             generator: Default::default(),
             outputs: Default::default(),
+            source_cal: Default::default(),
             drawing_zone: false,
             screen: Default::default(),
             digital: Default::default(),
@@ -1205,6 +1209,7 @@ impl OscApp {
             self.follow_signal();
             self.selftest_frame();
             self.bode_frame();
+            self.calibration_frame();
             if self.frame.as_ref().is_some_and(|f| f.triggered) {
                 self.collect_statistics();
             }
@@ -1410,6 +1415,7 @@ impl OscApp {
         self.keep_screen_on();
         self.keep_awake_for_recording();
         self.check_sweep();
+        self.check_calibration();
         self.check_generator(&ctx);
         self.check_hunt();
         self.take_frame();

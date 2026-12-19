@@ -212,8 +212,7 @@ impl Calibrator {
                 100.0 * (measured / hz - 1.0)
             ));
             // The size is read near 1 kHz, where nothing rolls off.
-            if self.kind != Kind::Sound
-                && self.size.is_none_or(|(at, _)| (hz / 1e3).ln().abs() < (at / 1e3).ln().abs())
+            if self.kind != Kind::Sound && self.size.is_none_or(|(at, _)| (hz / 1e3).ln().abs() < (at / 1e3).ln().abs())
             {
                 self.size = Some((hz, vpp / self.level()));
             }

@@ -215,6 +215,8 @@ impl OscApp {
     pub(super) fn start_sweep(&mut self, ctx: &egui::Context) {
         self.cancel_auto_set();
         self.close_capture();
+        // Both set the scope up for themselves: its settings are put back first.
+        self.stop_calibration(tr("Calibration stopped: the Bode sweep took the generator.").into());
         let b = &self.s.bode;
         let sine = b.sine;
         // What the source can do.
@@ -264,6 +266,11 @@ impl OscApp {
                 let level = stimulus::level_at(b.level, &b.bands, hz);
                 // What the source gives for the frequency asked for is not always that.
                 let asked = self.bode.cal.as_ref().map_or(hz, |c| c.asked_for(hz));
+                // Nor is the size: ask for more of a source that gives less.
+                let level = match self.bode.cal.as_ref().and_then(|c| c.amplitude).filter(|a| (0.5..=2.0).contains(a)) {
+                    Some(size) => (level / size).clamp(*b.generator.level().1.start(), *b.generator.level().1.end()),
+                    None => level,
+                };
                 self.outputs.send(User::Bode, Command::Set(b.generator.sweep_signal(asked, b.sine, level)));
             }
             Step::Apply(s) => self.s.settings = s,
@@ -295,7 +302,11 @@ impl OscApp {
                 let step = sweep.generated(hz, now);
                 self.take_step(step);
             }
-            Err(e) => self.stop_sweep(format!("Sweep stopped: {e}")),
+            Err(e) => {
+                let b = &self.s.bode;
+                crate::source_cal::mark_lost(&crate::source_cal::key(&format!("{:?}", b.generator), &b.port));
+                self.stop_sweep(format!("Sweep stopped: {e}"));
+            }
         }
     }
 
@@ -512,6 +523,13 @@ impl OscApp {
             }
             if !self.bode.note.is_empty() && setup.source == Source::Sweep {
                 ui.label(&self.bode.note);
+            }
+            if setup.source == Source::Sweep && self.bode.running.is_none() {
+                let key = crate::source_cal::key(&format!("{:?}", setup.generator), &setup.port);
+                let cal = crate::source_cal::SourceCal::load(&key);
+                let text = super::source_calibration::describe(cal.as_ref(), crate::source_cal::now());
+                ui.label(RichText::new(text).weak().small())
+                    .on_hover_text(tr("Measured with the Calibrate button of the Signal generator card"));
             }
         };
         ui_kit::group(ui, ui_pal, controls);

@@ -16,6 +16,8 @@ use crate::stimulus::{self, Kind, Signal, Step, Wave};
 pub(super) enum User {
     Bode,
     Card,
+    /// Measuring the source (`source_calibration.rs`).
+    Calibrate,
 }
 
 /// A source: what it is and where.
@@ -28,6 +30,11 @@ pub(super) struct Device {
 }
 
 impl Device {
+    /// The name its calibration is kept under.
+    pub fn cal_key(&self) -> String {
+        crate::source_cal::key(&format!("{:?}", self.kind), &self.port)
+    }
+
     /// Whether both may be one and the same: an empty port is "find it".
     pub fn same(&self, other: &Device) -> bool {
         let (a, b) = (self.port.trim(), other.port.trim());
@@ -153,6 +160,7 @@ impl Outputs {
     pub fn finish(&mut self) {
         self.close(User::Bode);
         self.close(User::Card);
+        self.close(User::Calibrate);
         for (_, thread) in self.closing.drain(..) {
             let _ = thread.join();
         }
