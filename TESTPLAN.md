@@ -21,6 +21,29 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 96 (2026-12-19): Audio tests, the Sweep tab (branch `run-96`)
+Nothing of this has been recorded on the scope; the checks are on simulated systems. To do, in this order:
+- [ ] Sound output (left channel, with a 3.5 mm cable or a probe on the headphone jack) straight to
+      CH1, nothing in between: Tools › Audio tests › Sweep, 20 Hz to 20 kHz, 5 s, level 50: the
+      recording should end by itself, the response be flat within a few dB over 100 Hz to 15 kHz
+      (the sound card's own), the delay (the line under the buttons) some tens of milliseconds, and
+      THD small. Look at the Impulse response view: one clean pulse.
+- [ ] The same with a resistor and a capacitor between (an RC low-pass, say 1 kΩ and 100 nF, corner
+      1.6 kHz, CH1 across the capacitor): the response falls 3 dB at the corner and 6 dB per octave
+      above it, relative to the straight-through sweep.
+- [ ] A diode clipping the signal (two diodes in anti-parallel across the cable, or an overdriven
+      amplifier input): the odd harmonics (H3, H5) should stand out on the Distortion view.
+- [ ] Touch a scope setting during a sweep: it should stop with "the settings were changed" and the
+      scope's settings come back. Close the window during one: same. Start the Signal generator card on
+      the same sound output during one: the sweep stops.
+- [ ] Over SCPI: `:GENerator:SOURce SOUNd` then `:GENerator:ESS:RUN? 20,20000,5` and `:GENerator:ESS:DATA?`;
+      the MCP tool `generator_sine_sweep`. Check that the file `ownoscope-remote-sweep-*.wav` is
+      gone from the temporary folder after.
+- [ ] A 10 s sweep at 100 kS/s: memory and time of the reading (a few seconds is expected).
+- [ ] The scope at its highest recording rate: is the 100 kS/s the record is taken at really handed
+      out without gaps for 7 s? (The recorder's gap count is in `Recording`'s progress; the sweep does
+      not show it yet.)
+
 ### Run 95 (2026-12-19): Audio tests, the Impedance tab (branch `run-95`)
 Nothing of this has been measured; the checks are on simulated drivers. To do, in this order:
 - [ ] With the test generator (GPIO25 to CH1, GPIO26 to CH2) and no parts: Tools › Audio tests,

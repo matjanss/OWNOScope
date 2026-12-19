@@ -4052,3 +4052,48 @@ La résistance de référence entre la source et l'appareil. Sa valeur doit êtr
 ▶ Chargé
 Setup
 Réglage
+
+A longer sweep is quieter against the noise and takes longer; 5 to 10 seconds is usual
+Un balayage plus long ressort mieux du bruit et dure plus longtemps ; 5 à 10 secondes est courant
+Arming the sound output…
+La sortie son se prépare…
+Calibration stopped: the sweep of the audio tests started.
+Étalonnage arrêté : le balayage des tests audio a démarré.
+Distortion
+Distorsion
+Distortion against the fundamental
+Distorsion par rapport au fondamental
+Duration
+Durée
+Highest harmonic
+Harmonique la plus haute
+How much of the impulse response counts: what comes later, a room's reflections for one, is cut off. It also sets how finely the response is resolved
+Quelle part de la réponse impulsionnelle compte : ce qui vient plus tard, les réflexions d'une pièce par exemple, est coupé. Cela règle aussi la finesse de la réponse en fréquence
+Impulse response
+Réponse impulsionnelle
+Play the sweep and record it
+Jouer le balayage et l'enregistrer
+Playing the sweep and recording…
+Le balayage est joué et enregistré…
+Reading the recording…
+L'enregistrement est analysé…
+Response
+Réponse
+Setting the scope up…
+L'oscilloscope se règle…
+Sweep failed: the reading stopped.
+Balayage échoué : l'analyse s'est arrêtée.
+Sweep failed: {}
+Balayage échoué : {}
+Sweep not started: {}
+Balayage non démarré : {}
+Sweep stopped: the Bode sweep took the generator.
+Balayage arrêté : le balayage de Bode a pris le générateur.
+Sweep stopped: the sweep of the audio tests started.
+Balayage arrêté : le balayage des tests audio a démarré.
+Sweep stopped: {}
+Balayage arrêté : {}
+Switched off: the sweep of the audio tests uses this output.
+Éteint : le balayage des tests audio utilise cette sortie.
+The sound output plays the sweep once. Connect what comes out of the system under test to CH{}, AC coupled; the range is the one set for that channel.
+La sortie son joue le balayage une fois. Relier la sortie du système testé à CH{}, en couplage AC ; le calibre est celui réglé pour cette voie.

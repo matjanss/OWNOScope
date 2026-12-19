@@ -617,6 +617,29 @@ mod tests {
     }
 
     #[test]
+    fn a_wave_fired_once_plays_through_once_sample_for_sample() {
+        // What the exponential sine sweep is played with: the wave as one cycle of a burst
+        // that waits to be fired.
+        let samples: Vec<f32> = (0..2400).map(|i| (i as f32 * 0.37).sin() * (1.0 - i as f32 / 2400.0)).collect();
+        let wave = Wave::new(&samples, 1.0 / RATE as f64).unwrap();
+        use ownoscope_instruments::generators::Burst;
+        let burst = Burst { kind: BurstKind::Cycles, cycles: 1, once: true, ..Burst::default() };
+        let s = Signal { shape: Shape::Arbitrary, hz: 1.0 / wave.seconds(), burst: Some(burst), ..signal(Shape::Sine) };
+        let mut v = Voice::new(RATE);
+        v.wave = Some(Arc::new(wave.clone()));
+        (v.level, v.target, v.made) = (0.5, 0.5, 1);
+        // Silent until fired.
+        assert!((0..100).all(|_| v.frame(&s)[0] == 0.0));
+        v.fire();
+        let played: Vec<f32> = (0..2600).map(|_| v.frame(&s)[0]).collect();
+        for (i, (&p, &w)) in played.iter().zip(&wave.samples).enumerate() {
+            assert!((p - 0.5 * w).abs() < 1e-3, "sample {i}: {p} against {}", 0.5 * w);
+        }
+        // Once: then silence.
+        assert!(played[2400..].iter().all(|&x| x == 0.0));
+    }
+
+    #[test]
     fn a_signal_is_modulated() {
         use ownoscope_instruments::generators::Modulation;
         // Keyed or swayed once every 20 ms; 960 samples at 48 kHz.

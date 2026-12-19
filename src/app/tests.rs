@@ -3872,3 +3872,34 @@ fn the_audio_window_borrows_the_sweep_and_gives_the_bode_plot_its_points_back() 
     draw_until(&mut app, &ctx, "the window drawn", |a| a.frame.is_some());
     app.close();
 }
+
+/// The Sweep tab shows a result in each of its three views, and a sweep that cannot get
+/// its source ends with a reason and the scope's settings back.
+#[test]
+fn the_sweep_tab_shows_its_result_and_a_sweep_without_a_source_ends_with_a_reason() {
+    let ctx = egui::Context::default();
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::Demo;
+    s.audio.ess_port = "/nonexistent/sound output".into();
+    let mut app = OscApp::build(&ctx, s, None);
+    draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+    app.ess_demo();
+    let result = app.ess.result.clone().expect("the demo sweep reads");
+    assert!(result.response.len() > 100 && result.harmonics.len() == 4 && !result.thd.is_empty());
+    for view in [super::ess_tab::View::Response, super::ess_tab::View::Distortion, super::ess_tab::View::Impulse] {
+        app.ess.view = view;
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        }
+    }
+    let before = app.s.settings;
+    app.start_ess(&ctx);
+    assert!(app.ess_busy(), "{}", app.ess.note);
+    assert_ne!(app.s.settings, before, "the scope is set up to record one channel");
+    draw_until(&mut app, &ctx, "the sweep ends", |a| !a.ess_busy());
+    assert!(app.ess.note.contains("Sweep stopped"), "{}", app.ess.note);
+    assert_eq!(app.s.settings.ch, before.ch, "the scope's settings are back");
+    assert!(app.ess.result.is_some(), "the result of before is kept");
+    app.close();
+}

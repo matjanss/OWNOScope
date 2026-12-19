@@ -21,6 +21,8 @@ pub mod decode;
 pub mod demo;
 pub mod devices;
 pub mod edit;
+pub mod ess;
+pub mod ess_run;
 pub mod export;
 pub mod eye;
 pub mod firmware;

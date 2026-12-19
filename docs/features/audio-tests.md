@@ -4,7 +4,7 @@
 
 The **Audio tests** window (Tools menu or the tool rail) holds one tab for each test of
 audio equipment. All tabs use the same window, so only one test drives a generator at a
-time. The first tab is **Impedance**; more tabs come to this window later.
+time. The first tab is **Impedance**, the second **Sweep**; more tabs come to this window later.
 
 ## Impedance
 
@@ -161,3 +161,89 @@ curves exist, **Free air** and **Loaded** above the charts switch which one is s
 - **Not yet tried with a real driver**: the program has been checked on simulated curves
   of known drivers, and the picture above is simulated. See the table in
   [About](../about.md).
+
+## Sweep
+
+The Sweep tab plays an **exponential sine sweep** once and records it, and from the
+recording works out what a system does to a signal: its **frequency response**, its
+**harmonic distortion order by order** and its **impulse response**. It is the way
+audio measurements are made when one pass should show everything (Farina's method).
+
+![The Sweep tab after a sweep of a simulated amplifier (a high-pass at 60 Hz, a roll-off from 12 kHz, 0.3 % second harmonic): the response view. The picture was made from a simulation, not a measurement.](../images/audio-sweep.png)
+
+### How it measures
+
+The sweep is a tone that climbs from **From** to **To** so that each octave takes the same
+time. The **sound output** of this computer plays it, once, through whatever is to be
+tested (an amplifier, a filter, a loudspeaker with a microphone amplifier); the scope
+records **every sample** of one channel without gaps, the same way as the
+[recorder](recording.md#recording-every-sample) does, at the highest rate it can hand out so (100 kS/s on the
+VDS1022). The recording is then convolved with the sweep's inverse filter. A system that
+does nothing gives a single sharp pulse; the system's own response follows the pulse, and
+the harmonics the system makes come out **ahead** of it: the k-th harmonic arrives
+L ln k seconds early, where L is the duration over the number of natural octaves
+(ln(To / From)). Each order is therefore found in a window of its own, and its level is
+read against the fundamental it comes from.
+
+### Using it
+
+1. Connect the sound output's left channel to the system under test and the system's
+   output to the scope. Take the output of the system, not the sound card: the sweep
+   measures what is between the two. A system whose input is the sound card's own
+   output, wired straight to the scope, reads the sound card.
+2. Choose the input channel (**Input**) and set its **voltage range** in the settings
+   panel first: the Sweep keeps the range the channel has, and takes AC coupling. The
+   scope's other channels are switched off while it records.
+3. Choose **Device** (the sound output) and **Level**. The level is a share of the
+   loudest the program plays; the system's volume comes on top.
+4. **From**, **To** and **Duration**: sweep from one octave under to one octave over the
+   band of interest, because the response is less reliable within an octave of the ends.
+   A longer sweep rises further above the noise: 5 to 10 seconds is usual (the most is
+   10). **To** is at most 0.45 of the sound output's sample rate.
+5. **▶ Sweep**. The scope is set up, the sound output is armed with the sweep, the
+   recording starts and the sweep is fired. After the sweep and a second of silence,
+   the recording is read (a few seconds) and the charts appear. **■ Stop** ends it at any
+   time; the scope's settings are put back at the end.
+
+The recording goes through a file in the computer's temporary folder, which is removed
+as soon as it has been read. Touching a setting of the scope while it records stops the
+sweep.
+
+### The results
+
+- **Response** shows the level in dB against frequency, 0 dB being a system that passes
+  the signal on unchanged. It is the sound output's signal at the scope's input that is
+  compared, so the sound output's own response and the system's are in it together.
+- **Distortion** shows, for each harmonic from the second to the **Highest harmonic**,
+  its level in dB **against the fundamental that makes it** (at the fundamental's
+  frequency, so the second harmonic at 1 kHz is the 2 kHz tone a 1 kHz tone makes), and
+  the sum of them all as **THD**. A harmonic is shown only where it is within the swept
+  band and clear of the lowest end: sweep higher to see harmonics of the upper
+  frequencies.
+- **Impulse response** is the system's response to a single pulse, gated to the length
+  set under **Impulse response**. A shorter gate leaves out what comes late (the
+  reflections of a room when a microphone is used) and gives a coarser response.
+
+**Save CSV…** writes the frequency, the response, each harmonic and THD. The line under
+the buttons says how long the signal took to come through and the response and THD at
+1 kHz.
+
+### Limits
+
+- Never tried on the scope. The sweep, the deconvolution and the harmonic windows are
+  checked by automated tests on simulated systems (a gain, a filter, and systems that
+  add known second and third harmonics); the sound output's playing of the sweep sample
+  for sample is also tested. **No sweep has been recorded on the scope.**
+- The sound output's own response, its noise and its limits (about 20 Hz to 20 kHz at
+  48,000 samples a second) are in the measurement. The scope's input is 8 bits: the
+  distortion it can show stops at about -50 dB; a system that distorts less reads as the
+  scope's own floor.
+- The record holds at most the sweep's length plus the gate and some seconds, and the
+  recording is kept in memory while it is read: a 10 second sweep takes a few hundred
+  megabytes for a moment.
+- DC in the output of the system (it is AC coupled on the scope) is taken out, but a
+  system whose distortion shifts its DC level makes a small click-like smear of the
+  response at the start and the end of the sweep.
+- Another sweep (a Bode plot) cannot run at the same time; starting one ends the other.
+- Remote control: [`:GENerator:ESS:RUN`](../advanced/remote-control.md) and the MCP tool
+  `generator_sine_sweep`.

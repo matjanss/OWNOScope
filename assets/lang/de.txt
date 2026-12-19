@@ -4052,3 +4052,48 @@ Der Referenzwiderstand zwischen Quelle und Gerät. Er sollte ungefähr so groß 
 ▶ Belastet
 Setup
 Einrichtung
+
+A longer sweep is quieter against the noise and takes longer; 5 to 10 seconds is usual
+Ein längerer Durchlauf hebt sich besser vom Rauschen ab und dauert länger; 5 bis 10 Sekunden sind üblich
+Arming the sound output…
+Der Tonausgang wird vorbereitet…
+Calibration stopped: the sweep of the audio tests started.
+Kalibrierung beendet: der Durchlauf der Audiotests wurde gestartet.
+Distortion
+Verzerrung
+Distortion against the fundamental
+Verzerrung gegenüber der Grundwelle
+Duration
+Dauer
+Highest harmonic
+Höchste Oberwelle
+How much of the impulse response counts: what comes later, a room's reflections for one, is cut off. It also sets how finely the response is resolved
+Wie viel der Impulsantwort zählt: was später kommt, etwa die Reflexionen eines Raums, wird abgeschnitten. Es bestimmt auch, wie fein der Frequenzgang aufgelöst wird
+Impulse response
+Impulsantwort
+Play the sweep and record it
+Den Sweep abspielen und aufnehmen
+Playing the sweep and recording…
+Der Sweep wird abgespielt und aufgenommen…
+Reading the recording…
+Die Aufnahme wird ausgewertet…
+Response
+Frequenzgang
+Setting the scope up…
+Das Oszilloskop wird eingerichtet…
+Sweep failed: the reading stopped.
+Durchlauf fehlgeschlagen: die Auswertung wurde abgebrochen.
+Sweep failed: {}
+Durchlauf fehlgeschlagen: {}
+Sweep not started: {}
+Durchlauf nicht gestartet: {}
+Sweep stopped: the Bode sweep took the generator.
+Durchlauf beendet: der Bode-Durchlauf hat den Generator übernommen.
+Sweep stopped: the sweep of the audio tests started.
+Durchlauf beendet: der Durchlauf der Audiotests wurde gestartet.
+Sweep stopped: {}
+Durchlauf beendet: {}
+Switched off: the sweep of the audio tests uses this output.
+Ausgeschaltet: der Durchlauf der Audiotests benutzt diesen Ausgang.
+The sound output plays the sweep once. Connect what comes out of the system under test to CH{}, AC coupled; the range is the one set for that channel.
+Der Tonausgang spielt den Sweep einmal ab. Den Ausgang des Prüflings an CH{} anschließen, AC-gekoppelt; der Bereich ist der für diesen Kanal eingestellte.

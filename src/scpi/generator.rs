@@ -8,10 +8,12 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use super::{Instrument, Reply, choice, flag, number, switch, value};
-use crate::acquisition::Command;
+use crate::acquisition::{Command, RecordState};
 use crate::bode::{self, Point};
+use crate::ess::Analysis;
+use crate::ess_run::{Run, Setup as EssSetup, Step as EssStep};
 use crate::settings::{Chan, Pair};
-use crate::stimulus::{self, Kind, SOUND_RATE, Shape, Signal, Stimulus};
+use crate::stimulus::{self, Kind, SOUND_RATE, Shape, Signal, Stimulus, Wave};
 use crate::sweep::{Step, Sweep};
 
 /// What the shapes are called in commands, in the order of `SHAPES`.
@@ -42,6 +44,8 @@ pub struct Held {
     summary: String,
     /// The reference resistor of the last impedance sweep, ohms.
     rref: f64,
+    /// What the last exponential sine sweep read.
+    ess: Option<Analysis>,
 }
 
 impl Default for Held {
@@ -60,6 +64,7 @@ impl Default for Held {
             points: Vec::new(),
             summary: String::new(),
             rref: 10.0,
+            ess: None,
         }
     }
 }
@@ -68,6 +73,8 @@ impl Default for Held {
 enum Job {
     Open(Kind, String),
     Set(Signal),
+    /// Play a wave (armed, if the signal has a burst that waits).
+    Play(Signal, Wave),
     Off,
     Fire,
 }
@@ -98,6 +105,7 @@ impl Worker {
                         None => Err("no source is open".to_string()),
                         Some(s) => match other {
                             Job::Set(signal) => s.set(&signal),
+                            Job::Play(signal, wave) => s.arbitrary(&signal, &wave),
                             Job::Off => s.off().map(|()| 0.0),
                             _ => s.fire().map(|()| 0.0),
                         },
@@ -304,9 +312,117 @@ impl Instrument {
                 crate::ts_params::free_air(&crate::impedance::curve(&g.points, g.rref))
                     .map_or_else(|| "none".to_string(), |f| parameters(&f)),
             )),
+            // An exponential sine sweep played by the sound output and recorded on one
+            // channel: from,to,seconds[,gate in ms[,highest harmonic[,CH<input>]]].
+            (["ESS", "RUN"], _) => {
+                let a = |i: usize| -> Result<f64, String> {
+                    number(args.get(i).ok_or(":GENerator:ESS:RUN from,to,seconds[,gate ms[,orders[,CH1]]]")?)
+                };
+                let mut setup = EssSetup { level: g.signal.level, ..EssSetup::default() };
+                (setup.f1, setup.f2, setup.seconds) = (a(0)?, a(1)?, a(2)?);
+                if args.len() > 3 {
+                    setup.reading.gate = a(3)? / 1e3;
+                }
+                if args.len() > 4 {
+                    setup.reading.orders = a(4)? as usize;
+                }
+                if let Some(c) = args.get(5) {
+                    let channels = self.settings().channels();
+                    setup.input = Chan::new(super::channel(c, channels)?, channels);
+                }
+                let before = setup;
+                setup.sanitize();
+                if before.f1 != setup.f1 || before.f2 != setup.f2 || before.seconds != setup.seconds {
+                    return Err("sweep from 1 Hz to at most 0.45 of the sample rate, 0.5 to 10 seconds".into());
+                }
+                let summary = self.generator_ess(setup)?;
+                self.generator.summary = summary.clone();
+                query.then_some(Reply::Text(summary))
+            }
+            (["ESS", "STAT"], true) => {
+                Some(Reply::Text(g.ess.as_ref().map_or_else(|| "none".to_string(), crate::ess::Analysis::summary)))
+            }
+            // One row for each frequency of the response, between semicolons: the frequency,
+            // the response in dB, each harmonic in dB below the fundamental (empty where
+            // there is none) and THD in per cent.
+            (["ESS", "DATA"], true) => Some(Reply::Text(
+                g.ess.as_ref().map(|a| a.csv().lines().skip(1).collect::<Vec<_>>().join(";")).unwrap_or_default(),
+            )),
             _ => return Err(format!("unknown generator command {:?}", path.join(":"))),
         };
         Ok(reply)
+    }
+
+    /// A sweep played once and recorded: like the window's, it ends with the scope's
+    /// settings back and the source off. The recording passes through a file of the
+    /// temporary folder that is removed after.
+    fn generator_ess(&mut self, setup: EssSetup) -> Result<String, String> {
+        if self.generator.kind != Kind::Sound {
+            return Err("the sweep is played by the sound output: :GENerator:SOURce SOUNd".into());
+        }
+        let mut setup = setup;
+        setup.rate = SOUND_RATE;
+        self.generator.open()?;
+        self.generator.on = false;
+        self.generator.ess = None;
+        let began = Instant::now();
+        let path = std::env::temp_dir().join(format!("ownoscope-remote-sweep-{}.wav", std::process::id()));
+        let original = self.settings();
+        let (mut run, mut step) = Run::start(original, setup, path.clone(), Duration::ZERO)?;
+        let mut wanted = self.settings();
+        let result = loop {
+            match step {
+                EssStep::Apply(s) => {
+                    self.send(Command::Load(s));
+                    wanted = self.settings();
+                    step = EssStep::Wait;
+                    continue;
+                }
+                EssStep::Play(signal, wave) => {
+                    let played = self.generator.open().and_then(|g| g.call(Job::Play(signal, wave)));
+                    match played {
+                        Ok(_) => step = run.armed(began.elapsed()),
+                        Err(e) => break Err(format!("sweep stopped: {e}")),
+                    }
+                    continue;
+                }
+                EssStep::Record(path, seconds) => {
+                    self.core.send(Command::Record(RecordState::Start(path, Some(seconds))));
+                    step = EssStep::Wait;
+                    continue;
+                }
+                EssStep::Fire => {
+                    match self.generator.open().and_then(|g| g.call(Job::Fire)) {
+                        Ok(_) => step = run.fired(began.elapsed()),
+                        Err(e) => break Err(format!("sweep stopped: {e}")),
+                    }
+                    continue;
+                }
+                EssStep::Analyse(job) => break job.run(),
+                EssStep::Failed(why) => break Err(format!("sweep stopped: {why}")),
+                EssStep::Wait => {}
+            }
+            if let Err(e) = self.trouble() {
+                break Err(e);
+            }
+            if self.settings() != wanted {
+                break Err("sweep stopped: the settings were changed".into());
+            }
+            std::thread::sleep(Duration::from_millis(5));
+            step = run.poll(began.elapsed(), &self.core.record());
+        };
+        if matches!(self.core.record(), RecordState::Start(..) | RecordState::Running(_)) {
+            self.core.send(Command::Record(RecordState::Stop));
+        }
+        let _ = std::fs::remove_file(&path);
+        self.send(Command::Load(original));
+        if let Some((_, _, source)) = &self.generator.source {
+            let _ = source.call(Job::Off);
+        }
+        let analysis = result?;
+        let summary = analysis.summary();
+        self.generator.ess = Some(analysis);
+        Ok(summary)
     }
 
     /// A setting changed: the signal follows while the output is on.

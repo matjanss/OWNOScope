@@ -33,7 +33,7 @@ const MOST_ERRORS: usize = 20;
 pub const NOT_A_NUMBER: &str = "9.9E37";
 
 /// The words of the commands, with the short form in capitals.
-const WORDS: [&str; 69] = [
+const WORDS: [&str; 70] = [
     "RUN",
     "STOP",
     "SINGle",
@@ -99,6 +99,7 @@ const WORDS: [&str; 69] = [
     "FIRe",
     "SWEep",
     "IMPedance",
+    "ESS",
     "POINts",
     "LEVel",
     "FREQuency",
@@ -1117,6 +1118,24 @@ mod tests {
         assert!(ask(&mut i, ":SYSTem:ERRor?").contains("reference resistor"));
         i.line(":GEN:IMP:RUN 10,100,1000,10,CH1");
         assert!(ask(&mut i, ":SYSTem:ERRor?").contains("both channels"));
+    }
+
+    #[test]
+    fn the_exponential_sine_sweep_checks_what_it_is_given_and_answers_before_one_ran() {
+        let (_session, mut i) = demo();
+        assert_eq!(ask(&mut i, ":GEN:ESS:DATA?"), "");
+        assert_eq!(ask(&mut i, ":GEN:ESS:STAT?"), "none");
+        no_error(&mut i);
+        i.line(":GEN:ESS:RUN 20,20000");
+        assert!(ask(&mut i, ":SYSTem:ERRor?").contains("from,to,seconds"));
+        i.line(":GEN:ESS:RUN 20,90000,5");
+        assert!(ask(&mut i, ":SYSTem:ERRor?").contains("0.45 of the sample rate"));
+        i.line(":GEN:ESS:RUN 20,20000,500");
+        assert!(ask(&mut i, ":SYSTem:ERRor?").contains("0.5 to 10 seconds"));
+        // Only the sound output plays it.
+        i.line(":GEN:ESS:RUN 20,20000,5");
+        assert!(ask(&mut i, ":SYSTem:ERRor?").contains("sound output"));
+        assert_eq!(ask(&mut i, ":GEN:ESS:STAT?"), "none");
     }
 
     #[test]
