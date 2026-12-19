@@ -11,6 +11,10 @@ driver is reached and asked what it is, and the status says that it is not suppo
 
 ## Scopes of other makes
 
+> **Not yet verified:** USBTMC has only been tried against a simulated instrument, HiSLIP and
+> VXI-11 only against small test servers, and finding instruments on a LAN against none. See
+> [what has been tested](../about.md#functions-not-fully-proven).
+
 Versions up to 0.6.5 had drivers for Siglent, Rigol DS1000Z and Hameg HMO scopes, written
 from the makers' programming guides. They stalled on the Siglents they were tried on, and
 were removed. New drivers are written one scope at a time, from what a real one is seen to
