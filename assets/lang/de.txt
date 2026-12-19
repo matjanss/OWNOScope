@@ -4050,3 +4050,5 @@ Der Referenzwiderstand zwischen Quelle und Gerät. Er sollte ungefähr so groß 
 ▶ Freiluft
 ▶ Loaded
 ▶ Belastet
+Setup
+Einrichtung

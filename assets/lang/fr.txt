@@ -4050,3 +4050,5 @@ La résistance de référence entre la source et l'appareil. Sa valeur doit êtr
 ▶ Air libre
 ▶ Loaded
 ▶ Chargé
+Setup
+Réglage

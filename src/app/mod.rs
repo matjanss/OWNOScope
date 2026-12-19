@@ -926,6 +926,10 @@ impl OscApp {
         if let Ok(views) = std::env::var("OWNOSCOPE_VIEWS") {
             app.open_views(&views);
         }
+        // For pictures: a simulated driver's two measurements in the Audio tests window.
+        if std::env::var_os("OWNOSCOPE_AUDIO_DEMO").is_some() {
+            app.audio_demo();
+        }
         // For pictures: the spectrum zoomed in, as `from,width` in hertz.
         if let Ok(span) = std::env::var("OWNOSCOPE_FFT_SPAN")
             && let Some((from, width)) = span.split_once(',')

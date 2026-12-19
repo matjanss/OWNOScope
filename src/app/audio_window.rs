@@ -7,7 +7,7 @@ use super::bode_window::{BodeSetup, Chart, Owner, generator_rows, level_rows, po
 use super::outputs::frequency_field;
 use super::tool_window::contents;
 use super::*;
-use crate::bode::Point;
+use crate::bode::{self, Point};
 use crate::impedance::{self, Impedance};
 use crate::lang::{fill, tr};
 use crate::ts_params;
@@ -107,6 +107,32 @@ impl OscApp {
         }
     }
 
+    /// For pictures: what the sweeps would read for a simulated driver (Re 6.4 Ω, Fs 45 Hz,
+    /// Qms 4, Qes 0.5, Vas 60 l) in free air and in a 30 l box.
+    pub(super) fn audio_demo(&mut self) {
+        let (rref, re) = (self.s.audio.rref, 6.4);
+        let reading = |hz: f64, fs: f64, qms: f64, qes: f64| {
+            let x = qms * (hz / fs - fs / hz);
+            let motional = re * qms / qes / (1.0 + x * x);
+            let (zr, zi) =
+                (re + motional, -re * qms / qes * x / (1.0 + x * x) + 2.0 * std::f64::consts::PI * hz * 0.4e-3);
+            // The ratio the scope reads: Z / (Z + Rref).
+            let (dr, di) = (zr + rref, zi);
+            let d = dr * dr + di * di;
+            let (hr, hi) = ((zr * dr + zi * di) / d, (zi * dr - zr * di) / d);
+            Point { hz, gain_db: 20.0 * hr.hypot(hi).log10(), phase_deg: hi.atan2(hr).to_degrees(), coherence: None }
+        };
+        let k = (1.0 + 60.0f64 / 30.0).sqrt();
+        let points = |fs: f64, qms: f64, qes: f64| {
+            bode::frequencies(10.0, 2000.0, 30).into_iter().map(|hz| reading(hz, fs, qms, qes)).collect::<Vec<_>>()
+        };
+        self.audio.free = points(45.0, 4.0, 0.5);
+        self.audio.loaded = points(45.0 * k, 4.0 * k, 0.5 * k);
+        self.audio.shown = Slot::Free;
+        self.s.audio.box_litres = 30.0;
+        self.open.audio = true;
+    }
+
     pub(super) fn audio_window(&mut self, ctx: &egui::Context) {
         if !self.open.audio {
             if self.bode.owner == Owner::Audio {
@@ -158,58 +184,60 @@ impl OscApp {
         let (mut start, mut stop, mut clear, mut save) = (None, false, false, false);
         let was = setup.sweep.pair;
         ui_kit::group(ui, pal, |ui| {
-            let column = ui_kit::column(ui, &popup_words());
-            ui.add_enabled_ui(!sweeping, |ui| {
-                let labels = [tr("Source side"), tr("Device")];
-                decoding::pair_lines(ui, pal, colours, (column, count), labels, &mut setup.sweep.pair);
-                ui_kit::line(ui, pal, column, tr("Resistor"), |ui| {
-                    let drag = egui::DragValue::new(&mut setup.rref).speed(0.1).suffix(" Ω");
-                    ui_kit::value_box(ui, 80.0, drag).on_hover_text(tr(
-                        "The reference resistor between the source and the device. Its size should be near the \
+            egui::CollapsingHeader::new(tr("Setup")).default_open(self.audio.free.is_empty()).show(ui, |ui| {
+                let column = ui_kit::column(ui, &popup_words());
+                ui.add_enabled_ui(!sweeping, |ui| {
+                    let labels = [tr("Source side"), tr("Device")];
+                    decoding::pair_lines(ui, pal, colours, (column, count), labels, &mut setup.sweep.pair);
+                    ui_kit::line(ui, pal, column, tr("Resistor"), |ui| {
+                        let drag = egui::DragValue::new(&mut setup.rref).speed(0.1).suffix(" Ω");
+                        ui_kit::value_box(ui, 80.0, drag).on_hover_text(tr(
+                            "The reference resistor between the source and the device. Its size should be near the \
                          device's: about 10 Ω for a loudspeaker driver",
-                    ));
-                });
-                generator_rows(ui, pal, column, &mut setup.sweep, external);
-                ui_kit::line(ui, pal, column, tr("From"), |ui| {
-                    ui_kit::value_box(ui, 80.0, frequency_field(&mut setup.sweep.from));
-                });
-                ui_kit::line(ui, pal, column, tr("To"), |ui| {
-                    ui_kit::value_box(ui, 80.0, frequency_field(&mut setup.sweep.to));
-                });
-                level_rows(ui, pal, column, &mut setup.sweep);
-                ui_kit::line(ui, pal, column, tr("Points per decade"), |ui| {
-                    let drag = egui::DragValue::new(&mut setup.sweep.per_decade).speed(0.2).range(1..=100);
-                    ui_kit::value_box(ui, 48.0, drag);
-                });
-                ui_kit::line(ui, pal, column, tr("Second measurement"), |ui| {
-                    ui_kit::segmented(
-                        ui,
-                        pal,
-                        &mut setup.loading,
-                        &[
-                            (Loading::Box, RichText::new(tr("In a box"))),
-                            (Loading::Mass, RichText::new(tr("Added mass"))),
-                        ],
-                    );
-                });
-                match setup.loading {
-                    Loading::Box => {
-                        ui_kit::line(ui, pal, column, tr("Box volume"), |ui| {
-                            let drag = egui::DragValue::new(&mut setup.box_litres).speed(0.1).suffix(" l");
-                            ui_kit::value_box(ui, 80.0, drag);
-                        });
+                        ));
+                    });
+                    generator_rows(ui, pal, column, &mut setup.sweep, external);
+                    ui_kit::line(ui, pal, column, tr("From"), |ui| {
+                        ui_kit::value_box(ui, 80.0, frequency_field(&mut setup.sweep.from));
+                    });
+                    ui_kit::line(ui, pal, column, tr("To"), |ui| {
+                        ui_kit::value_box(ui, 80.0, frequency_field(&mut setup.sweep.to));
+                    });
+                    level_rows(ui, pal, column, &mut setup.sweep);
+                    ui_kit::line(ui, pal, column, tr("Points per decade"), |ui| {
+                        let drag = egui::DragValue::new(&mut setup.sweep.per_decade).speed(0.2).range(1..=100);
+                        ui_kit::value_box(ui, 48.0, drag);
+                    });
+                    ui_kit::line(ui, pal, column, tr("Second measurement"), |ui| {
+                        ui_kit::segmented(
+                            ui,
+                            pal,
+                            &mut setup.loading,
+                            &[
+                                (Loading::Box, RichText::new(tr("In a box"))),
+                                (Loading::Mass, RichText::new(tr("Added mass"))),
+                            ],
+                        );
+                    });
+                    match setup.loading {
+                        Loading::Box => {
+                            ui_kit::line(ui, pal, column, tr("Box volume"), |ui| {
+                                let drag = egui::DragValue::new(&mut setup.box_litres).speed(0.1).suffix(" l");
+                                ui_kit::value_box(ui, 80.0, drag);
+                            });
+                        }
+                        Loading::Mass => {
+                            ui_kit::line(ui, pal, column, tr("Added mass"), |ui| {
+                                let drag = egui::DragValue::new(&mut setup.added_grams).speed(0.1).suffix(" g");
+                                ui_kit::value_box(ui, 80.0, drag);
+                            });
+                            ui_kit::line(ui, pal, column, tr("Cone diameter"), |ui| {
+                                let drag = egui::DragValue::new(&mut setup.diameter_cm).speed(0.1).suffix(" cm");
+                                ui_kit::value_box(ui, 80.0, drag);
+                            });
+                        }
                     }
-                    Loading::Mass => {
-                        ui_kit::line(ui, pal, column, tr("Added mass"), |ui| {
-                            let drag = egui::DragValue::new(&mut setup.added_grams).speed(0.1).suffix(" g");
-                            ui_kit::value_box(ui, 80.0, drag);
-                        });
-                        ui_kit::line(ui, pal, column, tr("Cone diameter"), |ui| {
-                            let drag = egui::DragValue::new(&mut setup.diameter_cm).speed(0.1).suffix(" cm");
-                            ui_kit::value_box(ui, 80.0, drag);
-                        });
-                    }
-                }
+                });
             });
             let [a, b] = setup.sweep.pair.indices().map(|c| c + 1);
             ui.label(
@@ -262,10 +290,10 @@ impl OscApp {
         if curve.is_empty() {
             ui.label(tr("No points yet."));
         }
-        self.impedance_charts(ui, &setup, &curve);
         let free = ts_params::free_air(&self.impedance_of_setup(Slot::Free, setup.rref));
         let loaded = self.impedance_of_setup(Slot::Loaded, setup.rref);
         results_card(ui, pal, &setup, free.as_ref(), &loaded);
+        self.impedance_charts(ui, &setup, &curve);
         ui.horizontal_wrapped(|ui| {
             save = ui.add_enabled(!curve.is_empty(), egui::Button::new(tr("Save CSV…"))).clicked();
             if ui.add_enabled(!curve.is_empty(), egui::Button::new(tr("Copy"))).clicked() {
@@ -313,7 +341,7 @@ impl OscApp {
     fn impedance_charts(&mut self, ui: &mut Ui, setup: &AudioSetup, curve: &[Impedance]) {
         let pal = self.screen_pal();
         let colours = self.screen_colours();
-        let height = ((ui.available_height() - 150.0) / 2.0).clamp(90.0, 1000.0);
+        let height = ((ui.available_height() - 90.0) / 2.0).clamp(90.0, 1000.0);
         let size = vec2(ui.available_width(), height);
         let range = Some((setup.sweep.from, setup.sweep.to));
         let mags: Vec<(f64, f64)> = curve.iter().map(|z| (z.hz, z.magnitude)).collect();
@@ -372,6 +400,7 @@ fn results_card(
             ("Vas", show(vas, "l", 1)),
             ("Mms", show(mms, "g", 1)),
         ];
+        let rows = rows.into_iter().filter(|(n, _)| *n != "Mms" || setup.loading == Loading::Mass);
         ui.horizontal_wrapped(|ui| {
             for (name, value) in rows {
                 ui.label(RichText::new(format!("{name} {value}")).monospace());
