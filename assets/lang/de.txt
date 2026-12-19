@@ -4097,3 +4097,62 @@ Switched off: the sweep of the audio tests uses this output.
 Ausgeschaltet: der Durchlauf der Audiotests benutzt diesen Ausgang.
 The sound output plays the sweep once. Connect what comes out of the system under test to CH{}, AC coupled; the range is the one set for that channel.
 Der Tonausgang spielt den Sweep einmal ab. Den Ausgang des Prüflings an CH{} anschließen, AC-gekoppelt; der Bereich ist der für diesen Kanal eingestellte.
+
+CCIF twin tone
+CCIF-Zweiton
+Calibration stopped: the audio tests started.
+Kalibrierung beendet: die Audiotests wurden gestartet.
+Difference tone
+Differenzton
+Level of each tone, against their mean
+Pegel jedes Tons, gegenüber ihrem Mittel
+Multitone
+Mehrton
+Peak over RMS of the noise: 12 dB is what plain noise has; a lower one is a signal with the same power and lower peaks
+Spitze über Effektivwert des Rauschens: 12 dB hat gewöhnliches Rauschen; ein niedrigerer Wert ist ein Signal mit gleicher Leistung und niedrigeren Spitzen
+Play the signal and record it
+Das Signal abspielen und aufnehmen
+Playing the signal and recording…
+Das Signal wird abgespielt und aufgenommen…
+Products
+Produkte
+Products against the pair's tones
+Produkte gegenüber den Tönen des Paars
+Spectrum, against its mean
+Spektrum, gegenüber seinem Mittel
+Spectrum, against the reference tone
+Spektrum, gegenüber dem Bezugston
+Steps an octave
+Stufen je Oktave
+Sweep stopped: the audio tests started.
+Durchlauf beendet: die Audiotests wurden gestartet.
+Swept twin tone
+Gewobbeltes Zweitonpaar
+Switched off: the audio tests use this output.
+Ausgeschaltet: die Audiotests benutzen diesen Ausgang.
+Test
+Test
+Test failed: the reading stopped.
+Test fehlgeschlagen: die Auswertung wurde abgebrochen.
+Test failed: {}
+Test fehlgeschlagen: {}
+Test not started: {}
+Test nicht gestartet: {}
+Test stopped.
+Test beendet.
+Test stopped: the settings were changed.
+Test beendet: die Einstellungen wurden geändert.
+Test stopped: {}
+Test beendet: {}
+The distance between the two tones; the pair moves up with it
+Der Abstand der beiden Töne; das Paar wandert damit nach oben
+The pair at {}, the worst of the steps
+Das Paar bei {}, der schlechteste der Schritte
+The sound output plays the signal once. Connect what comes out of the system under test to CH{}, AC coupled; the range is the one set for that channel. The scope's converter has 8 bits, so it cannot see distortion much below 0.5 %.
+Der Tonausgang spielt das Signal einmal ab. Den Ausgang des Prüflings an CH{} legen, AC-gekoppelt; der Bereich ist der für diesen Kanal eingestellte. Der Wandler des Oszilloskops hat 8 Bit und sieht Verzerrung deutlich unter 0,5 % nicht.
+Third order
+Dritte Ordnung
+Tones an octave
+Töne je Oktave
+▶ Play and read
+▶ Abspielen und auswerten

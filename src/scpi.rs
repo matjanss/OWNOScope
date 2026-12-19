@@ -33,7 +33,7 @@ const MOST_ERRORS: usize = 20;
 pub const NOT_A_NUMBER: &str = "9.9E37";
 
 /// The words of the commands, with the short form in capitals.
-const WORDS: [&str; 70] = [
+const WORDS: [&str; 71] = [
     "RUN",
     "STOP",
     "SINGle",
@@ -100,6 +100,7 @@ const WORDS: [&str; 70] = [
     "SWEep",
     "IMPedance",
     "ESS",
+    "TONes",
     "POINts",
     "LEVel",
     "FREQuency",
@@ -1136,6 +1137,26 @@ mod tests {
         i.line(":GEN:ESS:RUN 20,20000,5");
         assert!(ask(&mut i, ":SYSTem:ERRor?").contains("sound output"));
         assert_eq!(ask(&mut i, ":GEN:ESS:STAT?"), "none");
+    }
+
+    #[test]
+    fn the_tone_tests_check_what_they_are_given_and_answer_before_one_ran() {
+        let (_session, mut i) = demo();
+        assert_eq!(ask(&mut i, ":GEN:TON:DATA?"), "");
+        let stat = ask(&mut i, ":GEN:TON:STAT?");
+        let err = ask(&mut i, ":SYSTem:ERRor?");
+        assert_eq!(stat, "none", "{err}");
+        no_error(&mut i);
+        i.line(":GEN:TON:RUN");
+        assert!(ask(&mut i, ":SYSTem:ERRor?").contains("kind"));
+        i.line(":GEN:TON:RUN FUZZ");
+        assert!(ask(&mut i, ":SYSTem:ERRor?").contains("SMPTE"));
+        i.line(":GEN:TON:RUN SMPTE,500");
+        assert!(ask(&mut i, ":SYSTem:ERRor?").contains("1 to 10 seconds"));
+        // Only the sound output plays it.
+        i.line(":GEN:TON:RUN SMPTE,4");
+        assert!(ask(&mut i, ":SYSTem:ERRor?").contains("sound output"));
+        assert_eq!(ask(&mut i, ":GEN:TON:STAT?"), "none");
     }
 
     #[test]

@@ -19,6 +19,8 @@ pub(super) enum Tab {
     Impedance,
     /// An exponential sine sweep: response and distortion (`ess_tab.rs`).
     Sweep,
+    /// Two-tone tests, multitone and noise of a chosen crest factor (`tones_tab.rs`).
+    Multitone,
 }
 
 /// What the driver is loaded with for the second measurement, which gives Vas.
@@ -56,6 +58,9 @@ pub(super) struct AudioSetup {
     /// The Sweep tab: what is swept, and which sound output plays it.
     pub ess: crate::ess_run::Setup,
     pub ess_port: String,
+    /// The Multitone tab.
+    pub tones: crate::tones::Test,
+    pub tones_port: String,
 }
 
 impl Default for AudioSetup {
@@ -71,6 +76,8 @@ impl Default for AudioSetup {
             diameter_cm: 16.0,
             ess: Default::default(),
             ess_port: String::new(),
+            tones: Default::default(),
+            tones_port: String::new(),
         }
     }
 }
@@ -84,6 +91,7 @@ impl AudioSetup {
         self.added_grams = fit(self.added_grams, 10.0, 10_000.0);
         self.diameter_cm = fit(self.diameter_cm, 16.0, 200.0);
         self.ess.sanitize();
+        self.tones.sanitize();
     }
 }
 
@@ -180,13 +188,18 @@ impl OscApp {
                     ui,
                     pal,
                     &mut tab,
-                    &[(Tab::Impedance, RichText::new(tr("Impedance"))), (Tab::Sweep, RichText::new(tr("Sweep")))],
+                    &[
+                        (Tab::Impedance, RichText::new(tr("Impedance"))),
+                        (Tab::Sweep, RichText::new(tr("Sweep"))),
+                        (Tab::Multitone, RichText::new(tr("Multitone"))),
+                    ],
                 );
             });
             self.s.audio.tab = tab;
             match tab {
                 Tab::Impedance => self.impedance_tab(ui),
                 Tab::Sweep => self.sweep_tab(ui),
+                Tab::Multitone => self.tones_tab(ui),
             }
         });
     }

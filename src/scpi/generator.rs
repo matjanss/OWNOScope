@@ -11,7 +11,7 @@ use super::{Instrument, Reply, choice, flag, number, switch, value};
 use crate::acquisition::{Command, RecordState};
 use crate::bode::{self, Point};
 use crate::ess::Analysis;
-use crate::ess_run::{Run, Setup as EssSetup, Step as EssStep};
+use crate::ess_run::{Outcome, Run, Setup as EssSetup, Step as EssStep};
 use crate::settings::{Chan, Pair};
 use crate::stimulus::{self, Kind, SOUND_RATE, Shape, Signal, Stimulus, Wave};
 use crate::sweep::{Step, Sweep};
@@ -46,6 +46,7 @@ pub struct Held {
     rref: f64,
     /// What the last exponential sine sweep read.
     ess: Option<Analysis>,
+    tones: Option<crate::tones::Analysis>,
 }
 
 impl Default for Held {
@@ -65,6 +66,7 @@ impl Default for Held {
             summary: String::new(),
             rref: 10.0,
             ess: None,
+            tones: None,
         }
     }
 }
@@ -339,6 +341,57 @@ impl Instrument {
                 self.generator.summary = summary.clone();
                 query.then_some(Reply::Text(summary))
             }
+            // A test of `tones.rs` played by the sound output and recorded on one channel:
+            // kind[,seconds[,CH<input>[,from,to[,tones or steps an octave, or the noise's crest
+            // factor in dB[,spacing]]]]]; the kind is SMPTE, DIN, CCIF, SWEPT, MULTITONE or NOISE.
+            (["TON", "RUN"], _) => {
+                use crate::tones::{Kind as Tk, Test};
+                let usage = ":GENerator:TONes:RUN kind[,seconds[,CH1[,from,to[,count[,spacing]]]]]";
+                let kind = match args.first().ok_or(usage)?.to_ascii_uppercase().as_str() {
+                    "SMPTE" => Tk::Smpte,
+                    "DIN" => Tk::Din,
+                    "CCIF" => Tk::Ccif,
+                    "SWEPT" => Tk::Swept,
+                    "MULTITONE" | "MULTI" => Tk::Multitone,
+                    "NOISE" => Tk::Noise,
+                    other => return Err(format!("{other}: SMPTE, DIN, CCIF, SWEPT, MULTITONE or NOISE")),
+                };
+                let mut test = Test { kind, level: g.signal.level, ..Test::default() };
+                if let Some(v) = args.get(1) {
+                    test.seconds = number(v)?;
+                }
+                if let Some(c) = args.get(2) {
+                    let channels = self.settings().channels();
+                    test.input = Chan::new(super::channel(c, channels)?, channels);
+                }
+                if args.len() > 4 {
+                    (test.f1, test.f2) = (number(args[3])?, number(args[4])?);
+                }
+                if let Some(v) = args.get(5) {
+                    let x = number(v)?;
+                    if kind == Tk::Noise { test.crest_db = x } else { test.per_octave = x }
+                }
+                if let Some(v) = args.get(6) {
+                    test.spacing = number(v)?;
+                }
+                let before = test;
+                test.sanitize();
+                if before.seconds != test.seconds && kind != Tk::Swept {
+                    return Err("1 to 10 seconds".into());
+                }
+                test.check()?;
+                let summary = self.generator_tones(test)?;
+                self.generator.summary = summary.clone();
+                query.then_some(Reply::Text(summary))
+            }
+            (["TON", "STAT"], true) => {
+                Some(Reply::Text(g.tones.as_ref().map_or_else(|| "none".to_string(), crate::tones::Analysis::summary)))
+            }
+            // The rows of the last test between semicolons: series,frequency,value (the
+            // spectrum, the tones, the swept test's products, then the named products and figures).
+            (["TON", "DATA"], true) => Some(Reply::Text(
+                g.tones.as_ref().map(|a| a.csv().lines().skip(1).collect::<Vec<_>>().join(";")).unwrap_or_default(),
+            )),
             (["ESS", "STAT"], true) => {
                 Some(Reply::Text(g.ess.as_ref().map_or_else(|| "none".to_string(), crate::ess::Analysis::summary)))
             }
@@ -353,22 +406,46 @@ impl Instrument {
         Ok(reply)
     }
 
-    /// A sweep played once and recorded: like the window's, it ends with the scope's
-    /// settings back and the source off. The recording passes through a file of the
-    /// temporary folder that is removed after.
     fn generator_ess(&mut self, setup: EssSetup) -> Result<String, String> {
-        if self.generator.kind != Kind::Sound {
-            return Err("the sweep is played by the sound output: :GENerator:SOURce SOUNd".into());
-        }
         let mut setup = setup;
         setup.rate = SOUND_RATE;
+        let outcome = self.generator_played(move |current, path| Run::start(current, setup, path, Duration::ZERO))?;
+        let Outcome::Sweep(analysis) = outcome else { return Err("the recording was not a sweep's".into()) };
+        let summary = analysis.summary();
+        self.generator.ess = Some(analysis);
+        Ok(summary)
+    }
+
+    /// A test of `tones.rs`, the same way.
+    fn generator_tones(&mut self, test: crate::tones::Test) -> Result<String, String> {
+        let mut test = test;
+        test.rate = SOUND_RATE;
+        let outcome =
+            self.generator_played(move |current, path| Run::start_tones(current, test, path, Duration::ZERO))?;
+        let Outcome::Tones(analysis) = outcome else { return Err("the recording was not a test's".into()) };
+        let summary = analysis.summary();
+        self.generator.tones = Some(analysis);
+        Ok(summary)
+    }
+
+    /// Something played once by the sound output and recorded on one channel: like the
+    /// window's, it ends with the scope's settings back and the source off. The recording
+    /// passes through a file of the temporary folder that is removed after.
+    fn generator_played(
+        &mut self,
+        start: impl FnOnce(crate::settings::Settings, std::path::PathBuf) -> Result<(Run, EssStep), String>,
+    ) -> Result<Outcome, String> {
+        if self.generator.kind != Kind::Sound {
+            return Err("this is played by the sound output: :GENerator:SOURce SOUNd".into());
+        }
         self.generator.open()?;
         self.generator.on = false;
         self.generator.ess = None;
+        self.generator.tones = None;
         let began = Instant::now();
         let path = std::env::temp_dir().join(format!("ownoscope-remote-sweep-{}.wav", std::process::id()));
         let original = self.settings();
-        let (mut run, mut step) = Run::start(original, setup, path.clone(), Duration::ZERO)?;
+        let (mut run, mut step) = start(original, path.clone())?;
         let mut wanted = self.settings();
         let result = loop {
             match step {
@@ -398,7 +475,7 @@ impl Instrument {
                     }
                     continue;
                 }
-                EssStep::Analyse(job) => break job.run(),
+                EssStep::Analyse(job) => break job.read(),
                 EssStep::Failed(why) => break Err(format!("sweep stopped: {why}")),
                 EssStep::Wait => {}
             }
@@ -419,10 +496,7 @@ impl Instrument {
         if let Some((_, _, source)) = &self.generator.source {
             let _ = source.call(Job::Off);
         }
-        let analysis = result?;
-        let summary = analysis.summary();
-        self.generator.ess = Some(analysis);
-        Ok(summary)
+        result
     }
 
     /// A setting changed: the signal follows while the output is on.

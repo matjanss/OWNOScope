@@ -21,6 +21,22 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 97 (2026-12-19): Audio tests, the Multitone tab (branch `run-97`)
+Nothing of this has been recorded on the scope; the checks are on simulated systems. To do:
+- [ ] Sound output straight to CH1: Multitone tab, SMPTE: IMD should read the scope's and sound card's
+      floor (a few tenths of a per cent at most), the 60 Hz tone 12 dB over the 7 kHz one. Then
+      DIN, CCIF (sound output at 48 kHz or more: is 20 kHz at the top of what it plays?).
+- [ ] A diode or overdriven input in the path: IMD and the sidebands rise; CCIF d3 stands out.
+- [ ] Swept twin tone, 2 kHz to 16 kHz: the Products view moves when the system distorts more at the top.
+- [ ] Multitone straight through: "tones within" a few dB (the sound card's response); with an RC
+      low-pass the tones fall by 6 dB an octave above its corner.
+- [ ] Noise at 12 dB and at 6 dB crest, through a clipping amplifier: "crest out" below "crest in".
+      Is the crest of the recorded noise the same as played when nothing clips (the scope's 8 bits
+      and its filter may take a little off)?
+- [ ] Over SCPI: `:GENerator:SOURce SOUNd`, `:GENerator:TONes:RUN? SMPTE,4,CH1`, `:GENerator:TONes:DATA?`;
+      the MCP tool `generator_tone_test`.
+- [ ] The Test generator (ESP32) cannot play these: not built (see TODO.md run 97).
+
 ### Run 96 (2026-12-19): Audio tests, the Sweep tab (branch `run-96`)
 Nothing of this has been recorded on the scope; the checks are on simulated systems. To do, in this order:
 - [ ] Sound output (left channel, with a 3.5 mm cable or a probe on the headphone jack) straight to

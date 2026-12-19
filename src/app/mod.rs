@@ -84,6 +84,7 @@ mod spectrum_cache;
 mod spectrum_settings;
 mod theme;
 mod timeline_bar;
+mod tones_tab;
 mod tracking;
 use theme::Semibold;
 mod icons;
@@ -773,6 +774,7 @@ pub struct OscApp {
     bode: bode_window::BodeState,
     audio: audio_window::AudioState,
     ess: ess_tab::EssState,
+    tones: tones_tab::TonesState,
     generator: generator_card::GeneratorState,
     track: tracking::TrackState,
     /// The signal sources in use.
@@ -931,6 +933,7 @@ impl OscApp {
         // For pictures: a simulated driver's two measurements in the Audio tests window.
         match std::env::var("OWNOSCOPE_AUDIO_DEMO").as_deref() {
             Ok("sweep") => app.ess_demo(),
+            Ok("tones") => app.tones_demo(),
             Ok(_) => app.audio_demo(),
             Err(_) => {}
         }
@@ -1081,6 +1084,7 @@ impl OscApp {
             bode: Default::default(),
             audio: Default::default(),
             ess: Default::default(),
+            tones: Default::default(),
             generator: Default::default(),
             track: Default::default(),
             outputs: Default::default(),
@@ -1451,6 +1455,7 @@ impl OscApp {
         self.keep_awake_for_recording();
         self.check_sweep();
         self.check_ess(&ctx);
+        self.check_tones(&ctx);
         self.check_tracking();
         self.check_calibration();
         self.check_generator(&ctx);

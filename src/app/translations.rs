@@ -87,6 +87,7 @@ fn from_lists(found: &mut BTreeSet<String>) {
         add(kind.port_help().0);
         add(kind.port_help().1);
     }
+    crate::tones::Kind::ALL.into_iter().for_each(|k| add(k.label()));
     super::digital::Scheme::ALL.into_iter().for_each(|a| add(a.label()));
     super::panes::Split::ALL.into_iter().for_each(|a| add(a.label()));
     super::panes::MathPane::ALL.into_iter().for_each(|a| add(a.label()));

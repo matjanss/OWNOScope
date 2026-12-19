@@ -552,7 +552,7 @@ impl Spec {
                 let hz = lo * (hi / lo).powf(i as f64 / (count - 1) as f64);
                 let (a, b) = ((hz / half).min(hz - self.step), (hz * half).max(hz + self.step));
                 let v = if lines { 2.0 * self.strongest(a, b) } else { self.mean(a, b) };
-                (hz, 10.0 * (v / reference).max(1e-18).log10())
+                (hz, (10.0 * (v / reference).max(1e-18).log10()).max(-120.0))
             })
             .collect()
     }
