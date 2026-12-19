@@ -918,6 +918,13 @@ impl OscApp {
         if let Ok(views) = std::env::var("OWNOSCOPE_VIEWS") {
             app.open_views(&views);
         }
+        // For pictures: the spectrum zoomed in, as `from,width` in hertz.
+        if let Ok(span) = std::env::var("OWNOSCOPE_FFT_SPAN")
+            && let Some((from, width)) = span.split_once(',')
+            && let (Ok(from), Ok(width)) = (from.parse(), width.parse())
+        {
+            (app.s.fft_from, app.s.fft_width) = (from, width);
+        }
         // For trying more inputs than the VDS1022 has: the demo scope has them (see
         // `OWNOSCOPE_DEMO_CHANNELS`), and they are switched on, one band of the screen each.
         if let Some(n) = std::env::var("OWNOSCOPE_DEMO_CHANNELS").ok().and_then(|n| n.parse::<usize>().ok()) {
