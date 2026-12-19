@@ -7,7 +7,13 @@ one](#another-computers-vds1022), the [Siglent SDS1000X-E](#siglent-sds1000x-e)
 below and the program's own mock SCPI scope (for development). An instrument without a
 driver is reached and asked what it is, and the status says that it is not supported yet.
 
+![How the program reaches a network instrument: four ways in, one question (*IDN?), the driver that claims the answer.](../images/network-instruments.svg)
+
 ## Scopes of other makes
+
+> **Not yet verified:** USBTMC has only been tried against a simulated instrument, HiSLIP and
+> VXI-11 only against small test servers, and finding instruments on a LAN against none. See
+> [what has been tested](../about.md#functions-not-fully-proven).
 
 Versions up to 0.6.5 had drivers for Siglent, Rigol DS1000Z and Hameg HMO scopes, written
 from the makers' programming guides. They stalled on the Siglents they were tried on, and

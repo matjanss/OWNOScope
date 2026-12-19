@@ -7,11 +7,15 @@ function does and when to use it.
 New to the program? Read [Installation](installation.md), then
 [Overview](overview.md). The rest can be read in any order.
 
+New here, with a job to do? [I want to…](tasks.md) starts from the task. Unknown word?
+See the [glossary](glossary.md).
+
 ## Getting started
 
 | Page | What is in it |
 | --- | --- |
 | [About](about.md) | Why the program exists, credits, license, what has been tested |
+| [I want to…](tasks.md) | Find a glitch, read a bus, check a supply, measure a speaker, record for a day |
 | [Installation](installation.md) | Install script and packages, updating and removing, USB access, firmware, building |
 | [Overview](overview.md) | A first measurement, the window, mouse and keyboard |
 
@@ -49,4 +53,5 @@ New to the program? Read [Installation](installation.md), then
 | Page | What is in it |
 | --- | --- |
 | [Troubleshooting](troubleshooting.md) | The scope is not found, is busy, or reads strangely |
-| [Development](development.md) | Building, source layout, tests, translations, releases |
+| [Glossary](glossary.md) | Holdoff, coherence, crest factor, IMD, Vas and other words |
+| [Development](development.md) | For contributors: building, source layout, tests, translations, releases |

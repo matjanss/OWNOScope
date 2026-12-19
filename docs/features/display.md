@@ -223,6 +223,8 @@ A reference is a saved trace drawn behind the live one, to compare before and af
 a good unit with a faulty one. The button with a jagged line, beside the screen settings
 button in the top left corner of the scope screen, opens them:
 
+![The reference traces popup: Keep screen and Load.](../images/references.png)
+
 - **Keep screen** keeps the capture on screen as a reference;
 - **Load…** (also **Open** → Load references…) loads one or more saved CSV captures;
 - each can be named, shown or hidden, saved to a file, or removed.

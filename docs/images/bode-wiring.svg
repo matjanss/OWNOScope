@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 340" width="760" height="340" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <title>Connections for a Bode plot</title>
+  <rect width="760" height="340" fill="#ffffff"/>
+<rect x="300" y="10" width="300" height="40" rx="6" fill="#f3f3f3" stroke="#222" stroke-width="2"/><text x="450.0" y="35.0" text-anchor="middle" font-weight="bold" fill="#222">Oscilloscope</text>
+<rect x="30" y="120" width="130" height="70" rx="6" fill="#f3f3f3" stroke="#222" stroke-width="2"/><text x="95.0" y="153.0" text-anchor="middle" font-weight="bold" fill="#222">Signal</text><text x="95.0" y="170.0" text-anchor="middle" font-size="12" fill="#444">source</text>
+<rect x="380" y="120" width="150" height="70" rx="6" fill="#f3f3f3" stroke="#222" stroke-width="2"/><text x="455.0" y="153.0" text-anchor="middle" font-weight="bold" fill="#222">Device under</text><text x="455.0" y="170.0" text-anchor="middle" font-size="12" fill="#444">test</text>
+<path d="M160 155 H380" fill="none" stroke="#222" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M530 155 H620" fill="none" stroke="#222" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M345 50 V155" fill="none" stroke="#c98a00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M580 50 V155" fill="none" stroke="#0a8fc0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M95 190 V240 H690 V30 H600" fill="none" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M455 190 V240" fill="none" stroke="#666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<circle cx="345" cy="155" r="4" fill="#222"/>
+<circle cx="580" cy="155" r="4" fill="#222"/>
+<text x="352" y="100" fill="#c98a00" font-size="13" text-anchor="start" font-weight="bold">CH1: the input</text>
+<text x="590" y="100" fill="#0a8fc0" font-size="13" text-anchor="start" font-weight="bold">CH2: the output</text>
+<text x="300" y="262" fill="#555" font-size="12" text-anchor="start">common ground</text>
+<text x="30" y="300" fill="#444" font-size="12" text-anchor="start">CH1 and CH2 use equal probes. The source is the generator, the sound output or a signal generator on</text>
+<text x="30" y="316" fill="#444" font-size="12" text-anchor="start">the bench: From captures needs a broadband signal, Sweep steps through the frequencies by itself.</text>
+</svg>

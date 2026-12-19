@@ -14,6 +14,7 @@ picture is being taken (for things that need time: trend, spectrogram).
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -67,9 +68,10 @@ shot(
 shot("filter", ["pair 1k"], PAIR_FILTER, crop=SCREEN)
 shot(
     "roll",
-    ["square 1 1; square 2 0.5"],
-    {"settings": {"tdiv": 1.0, "trigger": {"mode": "Auto"}}},
+    ["square 1 4; square 2 2"],
+    {"settings": {"tdiv": 0.5, "trigger": {"mode": "Auto"}}},
     crop=SCREEN,
+    env={"OWNOSCOPE_SHOT_FRAMES": "20000"},
 )
 shot("status-connected", ["pair 1k"], {}, crop=(0, 0, 1360, 45))
 
@@ -94,7 +96,7 @@ shot(
 UART = {
     "decode_on": True,
     "protocol": "Uart",
-    "uart": {"on": True, "channel": 0},
+    "uart": {"channel": {"One": 0}},
     "settings": {"tdiv": 1e-3, "trigger": {"slope": "Falling", "holdoff": 0.012}},
 }
 shot(
@@ -194,7 +196,7 @@ shot(
     {"cursor_mode": "Time", "cursor_t": [0.0, 0.0003], "settings": {"tdiv": 2e-4}},
     crop=SCREEN,
 )
-shot("math", ["square 1 1k; square 2 1.5k"], {"math": "Sub", "settings": {"tdiv": 5e-4}}, crop=SCREEN)
+shot("math", ["square 1 1k; square 2 1.5k"], {"math": {"Sub": [0, 1]}, "settings": {"tdiv": 5e-4}}, crop=SCREEN)
 shot(
     "trend",
     ["square 1 1k"],
@@ -214,7 +216,7 @@ for k in range(500):
     TONE.append(f"pulse 1 {down - up:.0f}ns 200ns at={up:.0f}ns")
 TONE.append("run period=4ms")
 shot("jitter-breakdown", TONE, {"settings": {"tdiv": 2e-5}}, views="breakdown", crop=(592, 68, 1166, 714))
-shot("power", ["pair 50 delay=2ms"], {"settings": {"tdiv": 2e-2}}, views="power", crop=(612, 50, 1108, 674))
+shot("power", ["pair 50 delay=2ms"], {"settings": {"tdiv": 2e-2}}, views="power", crop=(612, 50, 1108, 674), env={"OWNOSCOPE_SHOT_FRAMES": "1800"})
 shot(
     "spectrum-peakhold",
     ["sine 1 500"],
@@ -239,8 +241,33 @@ shot(
 shot("probe-compensation", ["square 1 1k"], {"settings": {"tdiv": 2e-4, "ch": [{"vdiv_idx": 7}, {}]}}, views="probe", crop=(30, 53, 431, 344))
 shot("status-demo", [], {}, crop=(0, 0, 1360, 45), env={"OWNOSCOPE_NOLIVE": "1"})
 
+# ---- Run 101: pictures for what had none ----
+UART_LOG = ["clear", "uart 1 9600 8N1 48 65 6c 6c 6f 21", "run period=20ms"]
+shot("cards", ["pair 1k delay=200us"], {"settings": {"tdiv": 2e-4}}, crop=(1030, 45, 1360, 780))
+shot("settings-appearance", [], {}, crop=(41, 61, 740, 593), env={**DEMO, "OWNOSCOPE_PREFS": "Appearance"})
+shot("settings-files", [], {}, crop=(41, 61, 740, 593), env={**DEMO, "OWNOSCOPE_PREFS": "Files"})
+shot("settings-connection", [], {}, crop=(41, 61, 740, 593), env={"OWNOSCOPE_PREFS": "Scope connection"})
+shot("settings-auto-set", [], {}, crop=(41, 61, 740, 593), env={**DEMO, "OWNOSCOPE_PREFS": "Run and auto set"})
+shot("settings-computer", [], {}, crop=(41, 61, 740, 593), env={**DEMO, "OWNOSCOPE_PREFS": "Computer & remote"})
+shot("trigger-software", ["pair 1k delay=200us"], {"settings": {"tdiv": 2e-4}}, views="softtrig", crop=(1030, 440, 1360, 820))
+shot("decoded-log", UART_LOG, UART, views="declog", crop=(30, 53, 1016, 692))
+shot("trigger-hunt", UART_LOG, UART, views="hunt", crop=(30, 53, 1016, 692))
+shot("identify", ["pair 1k delay=200us"], {"settings": {"tdiv": 2e-4}}, views="identify", crop=(30, 53, 1016, 692))
+shot("scrollback-settings", ["pair 1k"], {"settings": {"tdiv": 2e-4}}, crop=(60, 53, 700, 692), env={"OWNOSCOPE_POPUP": "scrollback"})
+shot("bode-settings", ["pair 1k"], PAIR_FILTER, crop=(35, 53, 700, 692), env={"OWNOSCOPE_POPUP": "bode"})
+shot("references", ["pair 1k delay=200us"], {"settings": {"tdiv": 2e-4}}, crop=(60, 53, 700, 692), env={"OWNOSCOPE_POPUP": "references"})
+
+
 def siggen(commands):
-    r = subprocess.run([BIN, "--siggen", "; ".join(commands)], capture_output=True, text=True)
+    cmd = [BIN, "--siggen", "; ".join(commands)]
+    port = os.environ.get("DOCSHOTS_PORT") or next(iter(sorted(Path("/dev").glob("cu.usbserial*"))), None)
+    if port:  # found by itself on Linux only
+        cmd += ["--port", str(port)]
+    for _ in range(3):  # the board sometimes needs a moment after another program let go
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if not r.returncode:
+            break
+        time.sleep(2)
     if r.returncode:
         sys.exit(f"generator: {r.stdout}{r.stderr}")
 
@@ -248,11 +275,21 @@ def siggen(commands):
 def take(name):
     s = SHOTS[name]
     env = dict(os.environ, OWNOSCOPE_LIVE="1", **s["env"])
+    env.setdefault("OWNOSCOPE_SHOT_FRAMES", "1200")  # the first captures take a while here
     if env.pop("OWNOSCOPE_NOLIVE", None):
         env.pop("OWNOSCOPE_LIVE")
     # Firmware and calibration live here. DOCSHOTS_DATA names a copy with only those, so that
     # the pictures start from a fresh window and leave the real settings alone.
     env["XDG_DATA_HOME"] = os.environ.get("DOCSHOTS_DATA") or str(Path.home() / ".local/share")
+    if sys.platform == "darwin":
+        # macOS keeps the data under HOME, not XDG_DATA_HOME: work in a copy of it without
+        # the window's saved settings, so that the window is 1360 x 820 points.
+        home = PARTS / "home"
+        data = home / "Library/Application Support/OWNOScope"
+        if not data.exists():
+            real = Path.home() / "Library/Application Support/OWNOScope"
+            shutil.copytree(real, data, ignore=shutil.ignore_patterns("app.ron*"))
+        env["HOME"] = str(home)
     if s["views"]:
         env["OWNOSCOPE_VIEWS"] = s["views"]
     siggen(["off"] + list(s["gen"]))
@@ -260,13 +297,15 @@ def take(name):
         threading.Timer(at, siggen, args=([cmd],)).start()
     with tempfile.TemporaryDirectory() as d:
         setup, raw = Path(d) / "setup.json", Path(d) / "raw.png"
-        setup.write_text(json.dumps(s["setup"]))
+        setup.write_text(json.dumps({"version": 2, **s["setup"]}))
         r = subprocess.run(
             [BIN, "--setup", setup, "--screenshot", raw], env=env, capture_output=True, text=True, timeout=90
         )
         if not raw.exists():
             sys.exit(f"{name}: no picture\n{r.stderr}")
         img = Image.open(raw).convert("RGB")
+        if img.size == (2720, 1640):  # a Retina screen draws twice as many pixels
+            img = img.resize((1360, 820), Image.LANCZOS)
         if img.size != (1360, 820):
             print(f"{name}: window is {img.size}")
     if s["crop"]:
@@ -288,8 +327,13 @@ if __name__ == "__main__":
     for n in names:
         if n not in SHOTS:
             sys.exit(f"no picture called {n}")
+    failed = []
     for n in wanted + names:
-        take(n)
+        try:
+            take(n)
+        except (SystemExit, subprocess.TimeoutExpired) as e:
+            print(f"{n}: FAILED {e}")
+            failed.append(n)
     for name, parts in JOINS.items():
         if name in args or not args:
             ims = [Image.open(PARTS / f"{p}.png") for p in parts]
@@ -301,3 +345,5 @@ if __name__ == "__main__":
             sheet.save(OUT / f"{name}.png", optimize=True)
             print(f"{name}: {sheet.size[0]}x{sheet.size[1]}")
     siggen(["off"])
+    if failed:
+        print("failed:", " ".join(failed))

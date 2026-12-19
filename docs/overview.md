@@ -174,6 +174,19 @@ plugged in are listed, and **Search the LAN** lists the instruments found there:
 [Scopes on the network](advanced/network-instruments.md). The program notices a scope being plugged in at
 once (on FreeBSD within 1.5 s).
 
+The **Settings** window has a section per subject: Appearance, Language, Files, Scope
+connection, Run and auto set, Computer & remote, and About.
+
+![Settings, Appearance: theme, accent colour, density and the panels to show.](images/settings-appearance.png)
+
+![Settings, Scope connection: which source to use, calibration and the firmware.](images/settings-connection.png)
+
+![Settings, Files: where captures and setups go, and the formats.](images/settings-files.png)
+
+![Settings, Run and auto set.](images/settings-auto-set.png)
+
+![Settings, Computer and remote: keeping the computer awake and the SCPI port.](images/settings-computer.png)
+
 ## Trying it without a scope
 
 The demo signal is a 1 kHz logic square wave on CH1 and a delayed, smoothed copy on CH2:
