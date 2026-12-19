@@ -75,16 +75,6 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       band and pick out peaks in a busy view: zoomed in to say 1 MHz where the timebase
       allows 10 MHz, the 1 MHz shown can be dragged anywhere within the 10 MHz. Priority
       not yet given
-- [ ] Probe compensation another way, as an option (asked for by the user, 2026-12-07):
-      from the phase relations of the odd harmonics of the 1 kHz square (the user's note:
-      "Ik denk dat de probe afregel software naar de fase verhoudingen kijkt van de
-      oneven harmonischen van de aangeboden 1KHz blokgolf"). Today
-      `crates/core/src/probecomp.rs` looks at the corners in time. Would let faster
-      scopes and probes be compensated once other scopes are supported
-- [ ] Updating itself from the update check? (asked for by the user, 2026-12-07)
-      **Think it through with the user first**: today the program never downloads
-      anything (`src/updates.rs`, the first-start question), and this would break that
-      rule
 - [ ] Device and register-map profiles: a file the user can edit gives I2C/SPI registers
       names and scaling ("humidity: 47.2 %") (brainstorm, score 8; the artifact "OWNOScope
       — feature brainstorm backlog", https://claude.ai/artifact/9DdFti44SAWuu2jjBNN6Dk,
@@ -92,8 +82,6 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
 - [ ] Show a timestamped firmware or serial log along the capture timeline, using
       `crates/core/src/timeline.rs` (brainstorm, score 8). The matching of the two
       clocks is the thing to discuss
-- [ ] Bus statistics: frames, errors, frames a second, bus load, over time in the Trend
-      window (brainstorm, score 7)
 - [ ] Timing limits from a small spec file (rise, fall, setup, hold), pass or fail on
       the readings (brainstorm, score 7)
 - [ ] Setup and hold check between clock and data (brainstorm, score 6): 10 ns a sample
