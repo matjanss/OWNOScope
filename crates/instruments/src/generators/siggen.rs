@@ -281,6 +281,14 @@ impl<L: MessageLink> Source for Swept<L> {
         self.generator.command("off").map(drop)
     }
 
+    fn pattern(&mut self, _signal: &Signal, pattern: &super::pattern::Pattern) -> Result<f64, String> {
+        self.last = None;
+        for line in pattern.lines()? {
+            self.generator.command(&line)?;
+        }
+        Ok(pattern.hz())
+    }
+
     fn fire(&mut self) -> Result<(), String> {
         self.generator.command("fire").map(drop)
     }

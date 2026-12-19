@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
 
+use ownoscope_instruments::generators::pattern::Pattern;
 use ownoscope_instruments::generators::{BurstKind, ModKind, Shape, Signal, Source, Step, Wave};
 use ownoscope_instruments::lock::Locked;
 
@@ -260,7 +261,7 @@ impl Voice {
     }
 
     /// -1 to 1 at `at` parts of a period.
-    fn shape(s: &Signal, wave: Option<&Wave>, at: f64) -> f64 {
+    fn shape(s: &Signal, wave: Option<&Wave>, right: bool, at: f64) -> f64 {
         let at = at - at.floor();
         match s.shape {
             Shape::Sine => (std::f64::consts::TAU * at).sin(),
@@ -275,7 +276,7 @@ impl Voice {
             Shape::Triangle => 1.0 - 4.0 * ((at + 0.25).fract() - 0.5).abs(),
             Shape::RampUp => 2.0 * at - 1.0,
             Shape::RampDown => 1.0 - 2.0 * at,
-            Shape::Arbitrary => wave.map_or(0.0, |w| f64::from(w.at(at))),
+            Shape::Arbitrary => wave.map_or(0.0, |w| f64::from(if right { w.at_second(at) } else { w.at(at) })),
             Shape::Dc | Shape::Noise | Shape::PinkNoise | Shape::Floating => 0.0,
         }
     }
@@ -336,9 +337,11 @@ impl Voice {
                 ModKind::Fsk | ModKind::Psk | ModKind::Ask => {}
             }
         }
-        let out = [0.0, s.phase / 360.0].map(|ahead| {
-            let v = noise
-                .map_or_else(|| gain * Self::shape(s, self.wave.as_deref(), self.phase + ahead + shift), |n| n as f64);
+        let out = [(false, 0.0), (true, s.phase / 360.0)].map(|(right, ahead)| {
+            let v = noise.map_or_else(
+                || gain * Self::shape(s, self.wave.as_deref(), right, self.phase + ahead + shift),
+                |n| n as f64,
+            );
             let v = edge.unwrap_or(if sounding { v } else { 0.0 });
             (self.level * v + added).clamp(-1.0, 1.0) as f32
         });
@@ -501,6 +504,15 @@ impl Source for Sound {
         let signal = Signal { shape: Shape::Arbitrary, ..*signal };
         self.play(&signal, Steps::default())?;
         Ok(signal.hz)
+    }
+
+    fn pattern(&mut self, signal: &Signal, pattern: &Pattern) -> Result<f64, String> {
+        let wave = pattern.wave(f64::from(self.rate))?;
+        // The whole period is one go through the wave; no phase between the sides.
+        let signal =
+            Signal { hz: 1.0 / wave.seconds(), phase: 0.0, glide: 0.0, burst: None, modulation: None, ..*signal };
+        self.arbitrary(&signal, &wave)?;
+        Ok(pattern.hz())
     }
 
     fn sequence(&mut self, signal: &Signal, steps: &[Step], repeat: bool) -> Result<(), String> {

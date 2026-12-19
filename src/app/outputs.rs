@@ -41,6 +41,8 @@ pub(super) enum Command {
     Set(Signal),
     /// Play a wave over and over.
     Play(Signal, std::sync::Arc<Wave>),
+    /// Put out a digital pattern.
+    Pattern(Signal, stimulus::pattern::Pattern),
     /// Go through steps.
     Run(Program),
     /// Start the burst that waits, or make the edge.
@@ -224,6 +226,10 @@ fn serve(
                 Reply { hz, step: None }
             }),
             (Ok(g), Command::Play(signal, wave)) => g.arbitrary(&signal, &wave).map(|got| {
+                hz = got;
+                Reply { hz, step: None }
+            }),
+            (Ok(g), Command::Pattern(signal, pattern)) => g.pattern(&signal, &pattern).map(|got| {
                 hz = got;
                 Reply { hz, step: None }
             }),

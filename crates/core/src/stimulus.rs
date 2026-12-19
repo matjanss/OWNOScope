@@ -11,6 +11,8 @@ use ownoscope_instruments::generators::siggen;
 use ownoscope_instruments::generators::siglent::Siglent;
 use ownoscope_instruments::{lan, transport};
 
+pub use ownoscope_instruments::generators::pattern;
+
 /// A source that can be set (the generators are the instrument layer's).
 pub use ownoscope_instruments::generators::{
     Burst, BurstKind, MOST_STEPS, ModKind, Modulation, Shape, Signal, Source as Stimulus, Step, Wave,

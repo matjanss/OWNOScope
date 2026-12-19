@@ -8,6 +8,7 @@ use super::tool_window::{contents, tool_window};
 use super::*;
 use crate::lang::{fill, tr};
 use crate::stimulus::{self, Burst, BurstKind, Kind, MOST_STEPS, ModKind, Modulation, Shape, Signal, Step, Wave};
+use ownoscope_instruments::generators::pattern::{self, Fault, Pattern, Protocol};
 
 /// Most presets kept.
 const MOST_PRESETS: usize = 32;
@@ -22,10 +23,12 @@ pub(super) enum Mode {
     Modulated,
     Burst,
     Sequence,
+    /// A digital pattern.
+    Pattern,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 4] = [Mode::Steady, Mode::Modulated, Mode::Burst, Mode::Sequence];
+    pub const ALL: [Mode; 5] = [Mode::Steady, Mode::Modulated, Mode::Burst, Mode::Sequence, Mode::Pattern];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -33,6 +36,7 @@ impl Mode {
             Mode::Modulated => "Modulated",
             Mode::Burst => "Burst",
             Mode::Sequence => "Sequence",
+            Mode::Pattern => "Pattern",
         }
     }
 }
@@ -57,6 +61,9 @@ pub(super) struct GeneratorSetup {
     pub modulation: Modulation,
     /// Used in `Mode::Sequence`.
     pub sequence: Sequence,
+    /// Used in `Mode::Pattern`, with its bytes as typed.
+    pub pattern: Pattern,
+    pub pattern_hex: String,
     /// The file the wave of `Shape::Arbitrary` is from.
     pub wave_file: String,
     /// The wave read from it, and why not.
@@ -102,6 +109,8 @@ impl Default for GeneratorSetup {
             burst: Burst::default(),
             modulation: Modulation::default(),
             sequence: Sequence::default(),
+            pattern: Pattern::default(),
+            pattern_hex: pattern::hex(&Pattern::default().data),
             wave_file: String::new(),
             wave: None,
             wave_note: String::new(),
@@ -199,6 +208,12 @@ impl GeneratorSetup {
     /// What the source is to be asked to do.
     fn command(&self) -> Command {
         let signal = self.wanted();
+        if self.mode == Mode::Pattern && self.source.modes() {
+            return match self.pattern_ready() {
+                Ok(pattern) => Command::Pattern(signal, pattern),
+                Err(_) => Command::Off,
+            };
+        }
         if signal.shape == Shape::Arbitrary {
             return match &self.wave {
                 Some(wave) => Command::Play(signal, wave.clone()),
@@ -238,6 +253,17 @@ impl GeneratorSetup {
         if let Some(burst) = signal.burst {
             self.burst = burst;
         }
+    }
+
+    /// The pattern with its bytes read, or what is wrong with it.
+    pub fn pattern_ready(&self) -> Result<Pattern, String> {
+        let mut pattern = self.pattern.clone();
+        pattern.data = pattern::parse_hex(&self.pattern_hex)?;
+        pattern.check()?;
+        if self.source == Kind::Sound && !pattern.for_sound() {
+            return Err(fill(tr("The sound output cannot play {}"), &[&pattern.protocol.label()]));
+        }
+        Ok(pattern)
     }
 
     /// Read the wave from the file named, and play it once a second if it is the
@@ -432,6 +458,16 @@ impl OscApp {
             tr("Width"),
             tr("Added"),
             tr("File"),
+            tr("Protocol"),
+            tr("Baud"),
+            tr("Format"),
+            tr("Address"),
+            tr("SPI mode"),
+            tr("Rest"),
+            tr("Count"),
+            tr("Bytes"),
+            tr("Fault"),
+            tr("Every"),
         ];
         let more = [tr("Rise"), tr("Fall"), tr("Phase"), tr("Glide"), tr("Preset")];
         let burst_names = [tr("Mode"), tr("Burst"), tr("Cycles"), tr("Open"), tr("Every")];
@@ -448,7 +484,11 @@ impl OscApp {
         let modulated = g.composed().modulation.is_some();
         // The steps give their own frequencies and levels.
         let stepped = g.mode == Mode::Sequence && kind.modes();
-        if !edge {
+        let patterned = g.mode == Mode::Pattern && kind.modes();
+        if patterned {
+            pattern_rows(ui, pal, column, g);
+        }
+        if !edge && !patterned {
             let shapes: Vec<Shape> = kind
                 .shapes()
                 .iter()
@@ -460,7 +500,7 @@ impl OscApp {
                 ui_kit::pick(ui, "generator shape", width, &mut g.signal.shape, &shapes, |s| tr(s.label()).into());
             });
         }
-        if shape == Shape::Arbitrary {
+        if shape == Shape::Arbitrary && !patterned {
             if g.wave.is_none() && g.wave_note.is_empty() && !g.wave_file.is_empty() {
                 g.load_wave();
             }
@@ -484,7 +524,7 @@ impl OscApp {
                 ui.add(egui::Label::new(RichText::new(&g.wave_note).weak().small()).wrap());
             }
         }
-        if shape.periodic() && !edge && !stepped {
+        if shape.periodic() && !edge && !stepped && !patterned {
             ui_kit::line(ui, pal, column, tr("Frequency"), |ui| {
                 let (lowest, highest) = kind.range(&g.signal, g.rate);
                 ui_kit::value_box(ui, 80.0, frequency_field(&mut g.signal.hz).range(lowest..=highest));
@@ -495,7 +535,7 @@ impl OscApp {
                 }
             });
         }
-        if (shape.sized() || edge) && !stepped {
+        if ((shape.sized() || edge) && !stepped && !patterned) || (patterned && kind == Kind::Sound) {
             ui_kit::line(ui, pal, column, tr("Level"), |ui| {
                 let hint = match kind {
                     Kind::TestGenerator => tr("Peak to peak. A 3.3 V square about 1.65 V comes from the pin itself: \
@@ -508,6 +548,7 @@ impl OscApp {
         }
         if let Some(offsets) = kind.offsets()
             && shape != Shape::Floating
+            && !patterned
         {
             let name = if shape == Shape::Dc { tr("Voltage") } else { tr("Offset") };
             ui_kit::line(ui, pal, column, name, |ui| {
@@ -519,13 +560,13 @@ impl OscApp {
             });
         }
         let s = &mut g.signal;
-        if shape == Shape::Square && !edge {
+        if shape == Shape::Square && !edge && !patterned {
             ui_kit::line(ui, pal, column, tr("Duty"), |ui| {
                 let field = egui::DragValue::new(&mut s.duty).speed(0.2).range(0.1..=99.9).suffix(" %");
                 ui_kit::value_box(ui, 80.0, field).on_hover_text(tr("The part of a period it is high"));
             });
         }
-        if shape == Shape::Pulse && !edge {
+        if shape == Shape::Pulse && !edge && !patterned {
             ui_kit::line(ui, pal, column, tr("Width"), |ui| seconds_box(ui, &mut s.width, 1e-6, "µs"));
             if kind.edges() {
                 ui_kit::line(ui, pal, column, tr("Rise"), |ui| seconds_box(ui, &mut s.rise, 1e-9, "ns"));
@@ -534,17 +575,17 @@ impl OscApp {
         }
         if g.both || kind == Kind::Sound {
             let s = &mut g.signal;
-            if shape.periodic() && !edge {
+            if shape.periodic() && !edge && !patterned {
                 ui_kit::line(ui, pal, column, tr("Phase"), |ui| {
                     let field = egui::DragValue::new(&mut s.phase).speed(1.0).range(0.0..=360.0).suffix("°");
                     ui_kit::value_box(ui, 80.0, field).on_hover_text(tr("How far the second output is ahead"));
                 });
             }
         }
-        if kind.adds() && shape != Shape::Floating {
+        if kind.adds() && shape != Shape::Floating && !patterned {
             ui_kit::line(ui, pal, column, tr("Added"), |ui| added(ui, pal, kind, &mut g.signal));
         }
-        if kind.glides() && shape.sized() && bursting.is_none() && !modulated && !stepped {
+        if kind.glides() && shape.sized() && bursting.is_none() && !modulated && !stepped && !patterned {
             ui_kit::line(ui, pal, column, tr("Glide"), |ui| {
                 let field = egui::DragValue::new(&mut g.signal.glide).speed(0.05).range(0.0..=600.0).suffix(" s");
                 ui_kit::value_box(ui, 80.0, field).on_hover_text(tr("The time a change of level takes"));
@@ -759,6 +800,79 @@ fn mode_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, g: &mut GeneratorSe
             }
             ui_kit::toggle_row(ui, pal, &mut b.once, tr("Only when fired"));
         }
+    }
+}
+
+/// The rows of a digital pattern.
+fn pattern_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, g: &mut GeneratorSetup) {
+    let sound = g.source == Kind::Sound;
+    let protocols: &[Protocol] = if sound { &Protocol::SOUND } else { &Protocol::ALL };
+    let p = &mut g.pattern;
+    ui_kit::line(ui, pal, column, tr("Protocol"), |ui| {
+        let width = ui.available_width().min(170.0);
+        ui_kit::pick(ui, "generator protocol", width, &mut p.protocol, protocols, |v| v.label().into());
+    });
+    let protocol = p.protocol;
+    if protocol != Protocol::Pulse {
+        let name = match protocol {
+            Protocol::Uart | Protocol::Lin => tr("Baud"),
+            _ => tr("Rate"),
+        };
+        ui_kit::line(ui, pal, column, name, |ui| {
+            let field = egui::DragValue::new(&mut p.rate).speed(10.0).range(50.0..=2e6).suffix(" Hz");
+            ui_kit::value_box(ui, 80.0, field).on_hover_text(tr("Bits a second"));
+        });
+    }
+    if protocol == Protocol::Uart {
+        ui_kit::line(ui, pal, column, tr("Format"), |ui| {
+            ui.add(egui::TextEdit::singleline(&mut p.format).desired_width(60.0))
+                .on_hover_text(tr("Data bits, parity (N, E, O) and stop bits, such as 8N1"));
+        });
+    }
+    if matches!(protocol, Protocol::I2c | Protocol::Can | Protocol::Lin) {
+        ui_kit::line(ui, pal, column, tr("Address"), |ui| {
+            let field = egui::DragValue::new(&mut p.address).range(0..=0x1fff_ffff).hexadecimal(2, false, true);
+            ui_kit::value_box(ui, 80.0, field);
+        });
+    }
+    if protocol == Protocol::I2c {
+        ui_kit::toggle_row(ui, pal, &mut p.read, tr("Read"));
+    }
+    if protocol == Protocol::Spi {
+        ui_kit::line(ui, pal, column, tr("SPI mode"), |ui| {
+            let field = egui::DragValue::new(&mut p.mode).range(0..=3);
+            ui_kit::value_box(ui, 80.0, field).on_hover_text(tr("Clock polarity and phase, 0 to 3"));
+        });
+    }
+    if protocol == Protocol::Pulse {
+        ui_kit::line(ui, pal, column, tr("Width"), |ui| seconds_box(ui, &mut p.width, 1e-6, "µs"));
+        ui_kit::line(ui, pal, column, tr("Rest"), |ui| seconds_box(ui, &mut p.gap, 1e-6, "µs"));
+        ui_kit::line(ui, pal, column, tr("Count"), |ui| {
+            ui_kit::value_box(ui, 80.0, egui::DragValue::new(&mut p.count).range(1..=100));
+        });
+    }
+    if protocol.has_data() {
+        ui_kit::line(ui, pal, column, tr("Bytes"), |ui| {
+            ui.add(egui::TextEdit::singleline(&mut g.pattern_hex).desired_width(ui.available_width().min(170.0)))
+                .on_hover_text(tr("Hexadecimal bytes, such as 48 65 6c 6c 6f"));
+        });
+    }
+    let p = &mut g.pattern;
+    let faults = protocol.faults();
+    if !faults.is_empty() {
+        let mut all = vec![Fault::None];
+        all.extend(faults);
+        ui_kit::line(ui, pal, column, tr("Fault"), |ui| {
+            let width = ui.available_width().min(170.0);
+            ui_kit::pick(ui, "generator fault", width, &mut p.fault, &all, |f| tr(f.label()).into());
+        });
+    }
+    if !faults.contains(&p.fault) {
+        p.fault = Fault::None;
+    }
+    ui_kit::line(ui, pal, column, tr("Every"), |ui| seconds_box(ui, &mut p.period, 1e-3, "ms"));
+    if let Err(why) = g.pattern_ready() {
+        ui.add(egui::Label::new(RichText::new(why).weak().small()).wrap());
     }
 }
 

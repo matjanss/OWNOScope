@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 pub mod jds6600;
+pub mod pattern;
 pub mod siggen;
 pub mod siglent;
 
@@ -75,6 +76,8 @@ impl Shape {
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Wave {
     pub samples: Vec<f32>,
+    /// What the second output plays, as many samples; the first's again if none.
+    pub second: Option<Vec<f32>>,
     /// Seconds from one sample to the next as it was recorded.
     pub dt: f64,
 }
@@ -94,7 +97,7 @@ impl Wave {
         if half <= 0.0 {
             return Err("the signal is flat: use DC for a steady voltage".into());
         }
-        Ok(Wave { samples: samples.iter().map(|v| (v - middle) / half).collect(), dt })
+        Ok(Wave { samples: samples.iter().map(|v| (v - middle) / half).collect(), second: None, dt })
     }
 
     /// Seconds it lasts: the period it repeats at by default.
@@ -105,13 +108,22 @@ impl Wave {
     /// The value `at` parts of a period (any number: it wraps), between its samples
     /// in a straight line.
     pub fn at(&self, at: f64) -> f32 {
-        let n = self.samples.len();
+        Wave::between(&self.samples, at)
+    }
+
+    /// The same for the second output.
+    pub fn at_second(&self, at: f64) -> f32 {
+        Wave::between(self.second.as_deref().unwrap_or(&self.samples), at)
+    }
+
+    fn between(samples: &[f32], at: f64) -> f32 {
+        let n = samples.len();
         if n == 0 {
             return 0.0;
         }
         let x = (at - at.floor()) * n as f64;
         let i = (x as usize).min(n - 1);
-        let (a, b) = (self.samples[i], self.samples[(i + 1) % n]);
+        let (a, b) = (samples[i], samples[(i + 1) % n]);
         a + (b - a) * (x - i as f64) as f32
     }
 
@@ -331,6 +343,10 @@ pub trait Source {
     /// and offset. Returns the frequency set.
     fn arbitrary(&mut self, _signal: &Signal, _wave: &Wave) -> Result<f64, String> {
         Err("this generator cannot play a wave of your own".into())
+    }
+    /// Put out a digital pattern over and over. Returns its bit rate.
+    fn pattern(&mut self, _signal: &Signal, _pattern: &pattern::Pattern) -> Result<f64, String> {
+        Err("this generator cannot play patterns".into())
     }
     /// Start the burst that waits, or make the edge.
     fn fire(&mut self) -> Result<(), String> {
