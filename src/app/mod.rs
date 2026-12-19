@@ -32,6 +32,7 @@ use crate::settings::*;
 use crate::spectrum::{self, Window};
 
 mod actions;
+mod audio_window;
 mod bode_window;
 mod brand;
 mod calibration_dialog;
@@ -315,6 +316,7 @@ pub struct Saved {
     hunt: crate::hunt::Setup,
     mask: mask_window::MaskSetup,
     bode: bode_window::BodeSetup,
+    audio: audio_window::AudioSetup,
     /// The signal generator card's signal, and the signals kept by name.
     generator: generator_card::GeneratorSetup,
     generator_presets: Vec<generator_card::Preset>,
@@ -462,6 +464,7 @@ impl Default for Saved {
             hunt: Default::default(),
             mask: Default::default(),
             bode: Default::default(),
+            audio: Default::default(),
             generator: Default::default(),
             generator_presets: Vec::new(),
             correction: Default::default(),
@@ -580,6 +583,7 @@ impl Saved {
         s.fft_cursor = s.fft_cursor.map(|hz| if hz.is_finite() { hz.max(0.0) } else { 0.0 });
         s.mask.sanitize();
         s.bode.sanitize();
+        s.audio.sanitize();
         s.generator.sanitize();
         s.soft.sanitize();
         if !(s.log.interval.is_finite() && s.log.interval >= 0.0) {
@@ -650,6 +654,7 @@ pub(super) struct Open {
     pub(super) charge: bool,
     pub(super) mask: bool,
     pub(super) bode: bool,
+    pub(super) audio: bool,
     pub(super) hunt: bool,
     pub(super) probe: bool,
     pub(super) eye: bool,
@@ -765,6 +770,7 @@ pub struct OscApp {
     trend_counted: counter_window::Counted,
     probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
+    audio: audio_window::AudioState,
     generator: generator_card::GeneratorState,
     track: tracking::TrackState,
     /// The signal sources in use.
@@ -1065,6 +1071,7 @@ impl OscApp {
             trend_counted: Default::default(),
             probe_help: Default::default(),
             bode: Default::default(),
+            audio: Default::default(),
             generator: Default::default(),
             track: Default::default(),
             outputs: Default::default(),
@@ -1112,6 +1119,7 @@ impl OscApp {
                 }
                 "mask" => &mut self.open.mask,
                 "bode" => &mut self.open.bode,
+                "audio" => &mut self.open.audio,
                 "hunt" => &mut self.open.hunt,
                 "probe" => &mut self.open.probe,
                 "eye" => &mut self.open.eye,
@@ -1538,6 +1546,7 @@ impl OscApp {
         self.charge_window(&ctx);
         self.mask_window(&ctx);
         self.bode_window(&ctx);
+        self.audio_window(&ctx);
         self.probe_window(&ctx);
         self.spectrogram_window(&ctx);
         self.counter_window(&ctx);

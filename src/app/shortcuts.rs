@@ -59,6 +59,7 @@ const STANDARD: &[&str] = &[
     "jitter",
     "power",
     "bode",
+    "audio",
     "counter",
     SEPARATOR,
     "mask",
@@ -133,6 +134,13 @@ pub(super) fn all() -> Vec<Shortcut> {
             tr("Bode plot"),
             tr("Gain and phase of one channel against another over frequency"),
             Show(|a| &mut a.open.bode),
+        ),
+        s(
+            "audio",
+            i::FUNCTION,
+            tr("Audio tests"),
+            tr("Impedance and Thiele-Small parameters of a loudspeaker driver"),
+            Show(|a| &mut a.open.audio),
         ),
         s(
             "counter",
@@ -387,7 +395,7 @@ pub(super) fn find(id: &str) -> Option<Shortcut> {
 /// for a long time, and what looks after the scope and its probes.
 const TOOLS_MENU: &[&[&str]] = &[
     &["spectrum", "spectrogram", "xy", "zoom", "trend", "measurements", "strip"],
-    &["eye", "jitter", "power", "bode", "counter"],
+    &["eye", "jitter", "power", "bode", "audio", "counter"],
     &["declog", "search", "hunt"],
     &["mask", "logger", "charge"],
     &["scrollback-settings", "probe", "self-test", "calibration"],

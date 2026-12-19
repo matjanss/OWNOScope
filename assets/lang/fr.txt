@@ -4010,3 +4010,43 @@ Fait parcourir la plage à la source de la carte et garde les pics : ce que fait
 
  captures each
  captures chacun
+Added mass
+Masse ajoutée
+Audio tests
+Tests audio
+Box volume
+Volume du caisson
+CH{} measures the source's side of the resistor, CH{} the device across it.
+CH{} mesure le côté source de la résistance, CH{} l'appareil derrière elle.
+Cone diameter
+Diamètre de la membrane
+Free air
+Air libre
+Impedance
+Impédance
+Impedance and Thiele-Small parameters of a loudspeaker driver
+Impédance et paramètres Thiele-Small d'un haut-parleur
+In a box
+Dans un caisson
+Loaded
+Chargé
+Resistor
+Résistance
+Second measurement
+Deuxième mesure
+Source side
+Côté source
+Sweep it again in the box or with the mass, after a free-air sweep
+Après le balayage en air libre, mesurer à nouveau dans le caisson ou avec la masse
+Sweep stopped: another one started.
+Balayage arrêté : un autre a démarré.
+Sweep the driver as it is
+Balayer le haut-parleur tel quel
+Sweep the driver in free air for its parameters.
+Balayer le haut-parleur en air libre pour obtenir ses paramètres.
+The reference resistor between the source and the device. Its size should be near the device's: about 10 Ω for a loudspeaker driver
+La résistance de référence entre la source et l'appareil. Sa valeur doit être proche de celle de l'appareil : environ 10 Ω pour un haut-parleur
+▶ Free air
+▶ Air libre
+▶ Loaded
+▶ Chargé
