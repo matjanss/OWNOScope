@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 360" width="760" height="360" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <title>Trigger level, trigger point, pre-trigger and holdoff</title>
+  <rect width="760" height="360" fill="#ffffff"/>
+<rect x="40" y="20" width="680" height="240" fill="#fafafa" stroke="#222" stroke-width="2"/>
+<path d="M108 20 V260" stroke="#ddd"/>
+<path d="M176 20 V260" stroke="#ddd"/>
+<path d="M244 20 V260" stroke="#ddd"/>
+<path d="M312 20 V260" stroke="#ddd"/>
+<path d="M380 20 V260" stroke="#ddd"/>
+<path d="M448 20 V260" stroke="#ddd"/>
+<path d="M516 20 V260" stroke="#ddd"/>
+<path d="M584 20 V260" stroke="#ddd"/>
+<path d="M652 20 V260" stroke="#ddd"/>
+<path d="M40 80 H720" stroke="#ddd"/>
+<path d="M40 140 H720" stroke="#ddd"/>
+<path d="M40 200 H720" stroke="#ddd"/>
+<path d="M40 190 H200 V90 H330 V190 H430 V90 H470 V190 H520 V90 H720" fill="none" stroke="#c98a00" stroke-width="3"/>
+<path d="M40 140 H720" stroke="#d2691e" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="726" y="144" fill="#d2691e" font-size="12">level</text>
+<path d="M200 20 V260" stroke="#d2691e" stroke-width="2"/><path d="M190 12 h20 l-10 10 z" fill="#d2691e"/>
+<text x="206" y="278" fill="#d2691e" font-size="12">trigger point (the edge crosses the level)</text>
+<path d="M42 290 H198" stroke="#222"/><path d="M42 285 v10 M198 285 v10" stroke="#222"/><text x="120" y="308" text-anchor="middle" font-size="12">pre-trigger</text>
+<path d="M202 290 H718" stroke="#222"/><path d="M718 285 v10" stroke="#222"/><text x="460" y="308" text-anchor="middle" font-size="12">post-trigger (the rest of the record)</text>
+<path d="M200 70 H430" stroke="#0a8fc0" stroke-width="2"/><path d="M200 65 v10 M430 65 v10" stroke="#0a8fc0"/><text x="315" y="62" text-anchor="middle" fill="#0a8fc0" font-size="12" font-weight="bold">holdoff: edges here are ignored</text>
+<text x="440" y="115" fill="#555" font-size="12">no trigger is accepted before the holdoff is over:</text>
+<text x="440" y="131" fill="#555" font-size="12">the next rising edge (at 520) can trigger</text>
+<text x="40" y="340" fill="#444" font-size="12">Trigger position (the Pos box of the Timebase card) moves the trigger point along the screen: the further right, the more pre-trigger.</text>
+</svg>

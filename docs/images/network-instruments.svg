@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 360" width="760" height="360" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <title>How the program reaches a network instrument</title>
+  <rect width="760" height="360" fill="#ffffff"/>
+<rect x="30" y="90" width="150" height="70" rx="6" fill="#f3f3f3" stroke="#222" stroke-width="2"/><text x="105.0" y="125.0" text-anchor="middle" font-weight="bold">OWNO Scope</text><text x="105.0" y="141.0" text-anchor="middle" font-size="12" fill="#444">the window, or --scpi</text>
+<rect x="250" y="20" width="200" height="50" rx="6" fill="#f3f3f3" stroke="#222" stroke-width="2"/><text x="350.0" y="45.0" text-anchor="middle" font-weight="bold">Raw socket</text><text x="350.0" y="61.0" text-anchor="middle" font-size="12" fill="#444">host:5025</text>
+<rect x="250" y="90" width="200" height="50" rx="6" fill="#f3f3f3" stroke="#222" stroke-width="2"/><text x="350.0" y="115.0" text-anchor="middle" font-weight="bold">VXI-11</text><text x="350.0" y="131.0" text-anchor="middle" font-size="12" fill="#444">ONC RPC, port mapper</text>
+<rect x="250" y="160" width="200" height="50" rx="6" fill="#f3f3f3" stroke="#222" stroke-width="2"/><text x="350.0" y="185.0" text-anchor="middle" font-weight="bold">HiSLIP</text><text x="350.0" y="201.0" text-anchor="middle" font-size="12" fill="#444">hislip0</text>
+<rect x="250" y="230" width="200" height="50" rx="6" fill="#f3f3f3" stroke="#222" stroke-width="2"/><text x="350.0" y="255.0" text-anchor="middle" font-weight="bold">USBTMC / serial</text><text x="350.0" y="271.0" text-anchor="middle" font-size="12" fill="#444">USB488, serial line</text>
+<rect x="520" y="90" width="210" height="70" rx="6" fill="#f3f3f3" stroke="#222" stroke-width="2"/><text x="625.0" y="125.0" text-anchor="middle" font-weight="bold">Instrument</text><text x="625.0" y="141.0" text-anchor="middle" font-size="12" fill="#444">answers *IDN?, SCPI</text>
+<path d="M180 125 H215 V45 H250" fill="none" stroke="#222" stroke-width="2"/><path d="M450 45 H485 V125 H520" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M180 125 H215 V115 H250" fill="none" stroke="#222" stroke-width="2"/><path d="M450 115 H485 V125 H520" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M180 125 H215 V185 H250" fill="none" stroke="#222" stroke-width="2"/><path d="M450 185 H485 V125 H520" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M180 125 H215 V255 H250" fill="none" stroke="#222" stroke-width="2"/><path d="M450 255 H485 V125 H520" fill="none" stroke="#222" stroke-width="2"/>
+<text x="30" y="315" fill="#444" font-size="12">The program asks *IDN? at the address; the driver that claims the answer takes over</text>
+<text x="30" y="332" fill="#444" font-size="12">(VDS1022, another OWNO Scope, Siglent SDS1000X-E, the mock).</text>
+<text x="30" y="349" fill="#444" font-size="12">A bare host name is tried over HiSLIP, VXI-11 and a raw socket in turn.</text>
+</svg>

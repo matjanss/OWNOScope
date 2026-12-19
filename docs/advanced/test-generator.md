@@ -12,6 +12,8 @@ it to test itself.
 - An ESP32-WROVER development board (38 pins, CP2102 USB-serial chip was used)
 - Three wires and the scope's probes
 
+![Wiring of the test signal generator: GPIO25 to CH1, GPIO26 to CH2, grounds joined.](../images/generator-wiring.svg)
+
 | ESP32 | Scope |
 | --- | --- |
 | GPIO25 | CH1 probe tip (×1) |

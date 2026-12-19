@@ -138,6 +138,8 @@ device takes or how much a battery gives.
 
 The two ground clips are joined inside the scope. For a battery feeding a load:
 
+![A shunt in the negative lead, both ground clips at the battery's negative terminal.](../images/shunt-wiring.svg)
+
 1. Put the shunt in the **negative** lead, between the battery and the load.
 2. Both ground clips go to the **battery's negative** terminal.
 3. CH1's tip goes to the other side of the shunt (the load's negative).

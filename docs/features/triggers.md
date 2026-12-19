@@ -13,6 +13,8 @@ In the **Regular** tab of the Trigger card. Holdoff, the width of a pulse, the t
 slope and the video settings are behind its three dots ("Trigger on a pulse whose width
 is" or "Trigger on an edge whose time is", then the comparison and the time):
 
+![Where the level, the trigger point, the pre- and post-trigger parts of the record and the holdoff are.](../images/trigger-anatomy.svg)
+
 | Setting | Meaning |
 | --- | --- |
 | Source | Which signal is watched: a channel (CH1, CH2, and CH3, CH4 where the scope has them) or [Ext/Multi](#external) (a channel that is off is greyed); for both at once see [Alternate](#alternate) |
