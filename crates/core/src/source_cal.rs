@@ -6,6 +6,9 @@
 
 use std::path::PathBuf;
 
+mod procedure;
+pub use procedure::{Calibrator, POINTS, Step, frequencies};
+
 use serde::{Deserialize, Serialize};
 
 /// A calibration older than this many seconds is called stale.
@@ -24,6 +27,9 @@ pub struct SourceCal {
     pub amplitude: Option<f64>,
     /// Seconds from the command to the signal reaching the scope, if measured.
     pub latency: Option<f64>,
+    /// The connection to the source failed since: what was measured may no longer hold.
+    #[serde(default)]
+    pub lost: bool,
 }
 
 /// The name a source is kept under: its kind and place, as the connection is.
@@ -65,7 +71,7 @@ impl SourceCal {
         if freq.windows(2).any(|w| w[1].1 <= w[0].1) {
             return Err("the frequencies measured do not rise with the ones asked for".into());
         }
-        Ok(SourceCal { source: source.to_string(), when, freq, amplitude: None, latency: None })
+        Ok(SourceCal { source: source.to_string(), when, freq, amplitude: None, latency: None, lost: false })
     }
 
     /// The frequency the source gives when asked for `hz`.
@@ -86,7 +92,12 @@ impl SourceCal {
 
     /// Too old to trust, or from the future (a clock that was set back).
     pub fn stale(&self, now: u64) -> bool {
-        now < self.when || now - self.when > STALE_AFTER
+        self.lost || now < self.when || now - self.when > STALE_AFTER
+    }
+
+    /// Days since it was measured (none for a clock set back).
+    pub fn days_old(&self, now: u64) -> Option<u64> {
+        now.checked_sub(self.when).map(|s| s / 86400)
     }
 
     /// One line for the window.
@@ -118,13 +129,14 @@ pub fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// The trust order when several sources are connected, best first: an external
-/// generator before the computer's sound output before the ESP32.
-pub fn trust_rank(kind: &str) -> usize {
-    match kind {
-        "Siglent" | "Jds6600" => 0,
-        "Sound" => 1,
-        _ => 2,
+/// Note that the connection to a source failed: its calibration is called stale until
+/// it is measured again.
+pub fn mark_lost(key: &str) {
+    if let Some(mut cal) = SourceCal::load(key) {
+        if !cal.lost {
+            cal.lost = true;
+            let _ = cal.save();
+        }
     }
 }
 
@@ -171,6 +183,7 @@ mod tests {
         );
         let json = serde_json::to_string(&c).unwrap();
         assert_eq!(serde_json::from_str::<SourceCal>(&json).unwrap(), c);
-        assert!(trust_rank("Siglent") < trust_rank("Sound") && trust_rank("Sound") < trust_rank("TestGenerator"));
+        c.lost = true;
+        assert!(c.stale(1000));
     }
 }
