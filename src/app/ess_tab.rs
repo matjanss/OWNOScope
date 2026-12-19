@@ -52,7 +52,7 @@ fn temporary_file() -> std::path::PathBuf {
 impl OscApp {
     /// Whether a sweep is being made or read.
     pub(super) fn ess_busy(&self) -> bool {
-        self.ess.run.is_some() || self.ess.reading.is_some()
+        self.ess.run.is_some() || self.ess.reading.is_some() || self.tones_busy()
     }
 
     pub(super) fn start_ess(&mut self, ctx: &egui::Context) {
@@ -91,6 +91,7 @@ impl OscApp {
 
     /// End a sweep: the scope's settings are put back and the source let go.
     pub(super) fn stop_ess(&mut self, note: String) {
+        self.stop_tones(note.clone());
         let Some(run) = self.ess.run.take() else { return };
         self.s.settings = run.original;
         self.outputs.close(User::Audio);
@@ -115,6 +116,8 @@ impl OscApp {
                 self.ess.note = tr("Arming the sound output…").into();
                 self.outputs.send(User::Audio, Out::Play(signal, std::sync::Arc::new(wave)));
             }
+            // Only the tone tests have a source that stays on.
+            Step::Set(_) => {}
             Step::Record(path, seconds) => {
                 self.push_settings();
                 self.core().send(Command::Record(RecordState::Start(path, Some(seconds))));

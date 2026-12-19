@@ -212,7 +212,7 @@ fn level_at(curve: &[(f64, f64)], hz: f64) -> Option<f64> {
 }
 
 /// The inverse transform, through the forward one.
-fn ifft(re: &mut [f64], im: &mut [f64]) {
+pub(crate) fn ifft(re: &mut [f64], im: &mut [f64]) {
     im.iter_mut().for_each(|v| *v = -*v);
     fft(re, im);
     let n = re.len() as f64;

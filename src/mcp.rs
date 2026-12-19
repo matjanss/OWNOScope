@@ -219,6 +219,24 @@ fn tools() -> Value {
             }), &["from_hz", "to_hz"]),
         ),
         tool(
+            "generator_tone_test",
+            "Play a distortion test signal once on the sound output, record it on one channel and read it: \
+             SMPTE IMD (60 Hz and 7 kHz), DIN IMD (250 Hz and 8 kHz), CCIF twin tone (19 and 20 kHz), a twin \
+             tone swept in steps, a multitone, or noise of a chosen crest factor. Answers the figures (IMD in \
+             per cent, crest factors, flatness) and the rows `series,frequency_hz,value`. The sound output is the \
+             source: choose it first with `:GENerator:SOURce SOUNd` through scope_command. The scope's converter \
+             has 8 bits: distortion much below 0.5 % is not seen. The scope's settings are put back after.",
+            object(json!({
+                "kind": { "type": "string", "enum": ["SMPTE", "DIN", "CCIF", "SWEPT", "MULTITONE", "NOISE"] },
+                "seconds": { "type": "number", "minimum": 1, "maximum": 10, "default": 4 },
+                "input_channel": { "type": "integer", "enum": [1, 2, 3, 4], "description": "default 1" },
+                "from_hz": number("multitone and noise: lowest frequency; swept: lowest pair's middle"),
+                "to_hz": number("the highest"),
+                "per_octave": number("multitone: tones an octave; swept: steps an octave; noise: crest factor in dB (4 to 12)"),
+                "spacing_hz": number("swept: the distance between the tones, from 200 Hz"),
+            }), &["kind"]),
+        ),
+        tool(
             "scope_command",
             "Send SCPI-style commands (separated by ;) for what the other tools do not cover, such as \
              :TRIGger:STATus? or :CAPTure? 30. See the remote control page of the program's manual.",
@@ -558,6 +576,33 @@ fn call(link: &mut Link, name: &str, args: &Map<String, Value>) -> Result<String
                 .collect();
             Ok(json!({ "summary": summary, "points": rows }).to_string())
         }
+        "generator_tone_test" => {
+            check(&["kind", "seconds", "input_channel", "from_hz", "to_hz", "per_octave", "spacing_hz"], args)?;
+            let get = |key: &str| args.get(key).map(text_of).transpose();
+            let kind = get("kind")?.ok_or("kind")?;
+            let seconds = get("seconds")?.unwrap_or_else(|| "4".into());
+            let channel = get("input_channel")?.unwrap_or_else(|| "1".into());
+            let mut command = format!(":GENerator:TONes:RUN? {kind},{seconds},CH{channel}");
+            if let (Some(from), Some(to)) = (get("from_hz")?, get("to_hz")?) {
+                command += &format!(",{from},{to}");
+                if let Some(x) = get("per_octave")? {
+                    command += &format!(",{x}");
+                    if let Some(spacing) = get("spacing_hz")? {
+                        command += &format!(",{spacing}");
+                    }
+                }
+            }
+            let summary = link.ask(&command)?;
+            let data = link.ask(":GENerator:TONes:DATA?")?;
+            let rows: Vec<Value> = data
+                .split(';')
+                .filter_map(|row| {
+                    let v: Vec<&str> = row.split(',').collect();
+                    Some(json!({ "series": v.first()?, "frequency_hz": v.get(1)?.parse::<f64>().ok(), "value": v.get(2)?.parse::<f64>().ok() }))
+                })
+                .collect();
+            Ok(json!({ "summary": summary, "rows": rows }).to_string())
+        }
         "scope_command" => {
             check(&["commands"], args)?;
             let commands = args.get("commands").and_then(Value::as_str).ok_or("commands is a text")?;
@@ -670,7 +715,7 @@ mod tests {
         assert_eq!(replies.len(), 4);
         assert_eq!(replies[0]["result"]["protocolVersion"], "2025-03-26");
         let tools = replies[1]["result"]["tools"].as_array().unwrap();
-        assert!(tools.iter().all(|t| t["inputSchema"]["type"] == "object") && tools.len() == 10);
+        assert!(tools.iter().all(|t| t["inputSchema"]["type"] == "object") && tools.len() == 11);
         assert_eq!(replies[2]["error"]["code"], -32601);
         assert_eq!(replies[3]["result"]["protocolVersion"], "2025-06-18");
         let mut out = Vec::new();

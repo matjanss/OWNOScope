@@ -50,6 +50,142 @@ next run" starts with that discussion.
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
+## Manual: pictures, diagrams and a way in — proposed run 101 (from a review of `docs/`, 2026-12-19; the user has more items to add)
+
+A review of the manual found 52 PNGs and one SVG (`impedance-wiring.svg`), none orphaned or
+broken, but many newer features without a picture, most pictures dated 2026-12-10/11 while the
+window changed on 12-19, and long pages written feature by feature with no task-first way in.
+Items, in the order suggested:
+
+- [ ] **The repository's `README.md`**: bring it up to date (audio tests, the generator, the
+  SDS1104X-E and network instruments, four channels, the newest decoders and analysis windows)
+  and make it more inviting, as the shop window of the project: a short pitch, a few
+  screenshots (the main window, a decoder, the spectrogram, the audio tests, the light theme),
+  a feature gallery rather than one long bullet list, and the install line high up. Keep the
+  facts honest ("not yet proven on hardware" stays) and `docs/` as the place for detail.
+- [ ] **Retake the pictures** with `tools/docshots.py` (needs the scope, the generator wired up
+  and an unblanked screen; `BACKLOG.md` already has this) and diff them against the old ones
+  before trusting any.
+- [ ] **Pictures for what has none:** the timeline bar and scrollback (`history-testing.md`
+  is built on it), trigger hunt, decoded log, Identify, the Settings window (beyond the Icon
+  rail tab), the Bode source and sweep settings, the source picker with the LAN search, the
+  Trigger card (Regular, Alternate, Software), the channel and Timebase cards, auto set and
+  auto range, cursors with delay measurement, reference traces, pointer readout and zoom,
+  movable text boxes, the Tools menu and shortcuts table. Decoders: K-line, smartcard, USB,
+  infrared, magnetic stripe, quadrature, PS/2, Wiegand, PN532, the stacked messages (Modbus,
+  NMEA, AT, MIDI) and the split-wire view (only UART, I2C, SPI, CAN, LIN, 1-Wire have one).
+  Pages with no image at all: `files.md`, `about.md`, `advanced/remote-control.md`,
+  `network-instruments.md`, `command-line.md`, `mcp.md`. Each new shot is a `shot(…)` in
+  `tools/docshots.py`; a window needs an `OWNOSCOPE_POPUP` name or a `views=` entry.
+- [ ] **Schematic drawings** as plain SVG in the style of `impedance-wiring.svg` (760 wide,
+  CH1 orange, CH2 blue, ground dashed; no scope needed): the generator's wiring
+  (`advanced/test-generator.md`, now a table), Bode connections and the sweep's sources
+  (`bode.md`), shunt or current probe and the joined grounds (`recording.md` Charge counting,
+  `signal-analysis.md` Power), trigger anatomy (level, holdoff, pre-trigger, the pulse-width
+  and slope conditions; `triggers.md`), Alternate and the scope's trigger versus the
+  program's (which captures are kept), sample versus peak detect versus high resolution on a
+  narrow pulse (`acquisition.md`), roll mode and what recording and scrollback keep, the
+  jitter's parts and how an eye is folded from a trace (`signal-analysis.md`), the multi port's
+  pinout (`triggers.md`), the program, SCPI, VXI-11, HiSLIP and the instrument
+  (`network-instruments.md`), and the crosstalk test setup (`acquisition.md`).
+- [ ] **An "I want to…" page** linked from `docs/README.md`: find a glitch, read a serial
+  bus, check a power supply, measure a speaker, record slowly for a day; each a few lines and
+  links into the right sections.
+- [ ] **Shorter, clearer pages:** `acquisition.md` (342 lines) could be split; move
+  `development.md` (735 lines, for contributors) out of the user index; split the Level row
+  of the trigger Basics table into short rules and a separate shortcuts table.
+- [ ] **Before and after pictures** where behaviour surprises (trigger level and holdoff,
+  high resolution against sample, Auto against Normal); peak detect already has one.
+- [ ] **A glossary** (holdoff, coherence, crest factor, IMD, Vas, coupling, …) linked from
+  the pages that use the words.
+- [ ] **Mark what is unverified** on the feature pages (USBTMC, CH3 and CH4, network
+  scopes, the sound output), one line each linking to the table in `about.md`.
+
+## Generator choice in the tool windows, and more audio tests — proposed run 102 (user, 2026-12-19)
+
+- [ ] **Generator selection is slightly inconsistent between the tool windows.** First look,
+  then suggest options to the user, and implement only after they pick. Where it shows up: the
+  Signal generator card (`src/app/generator_card.rs`, `generator_source`), the Bode window
+  (`bode_window.rs`, `bode_source`, its own `generator: Kind`), the audio window's Sweep, Impedance and
+  Multitone tabs (`ess_tab.rs` keeps `ess_port` and a `Device`; `tones_tab.rs`), the tracking
+  generator (`tracking.rs`) and `outputs.rs` (one device, one user). Things to compare: where the
+  source and port are chosen, which kinds each window offers, what happens when two windows want
+  the same device, whether the level field and its unit hints match, and how a failed
+  connection is shown. Likely options: one shared source picker widget (`ui_kit`), or all
+  windows following the card's source with an override; the report should say which.
+- [ ] **More audio tests** (to be chosen with the user; candidates, none decided): THD+N
+  against level and against frequency, a frequency-response check with a pass/fail mask,
+  channel separation and crosstalk, noise floor and signal-to-noise (A-weighted too), a
+  loudspeaker polarity check, a microphone or room measurement (RT60 from the sweep's impulse
+  response), a wow-and-flutter reading from a 3 kHz tone, and a headphone or earphone
+  matching check from the impedance sweep. Each builds on the audio window's tabs
+  (`audio_window.rs`) and the runs 96 and 97 code; `BACKLOG.md` section A lists what is
+  parked.
+
+## Probe compensation for probes with several trimmers — proposed run 103 (from BACKLOG.md; user, 2026-12-07 and 2026-12-19)
+
+Today `crates/core/src/probecomp.rs` and `src/app/probe_window.rs` judge the corners of the
+1 kHz square in time and say "under", "over" or "compensated": right for the one screw of a
+×10 probe on the VDS1022. Faster probes (100 MHz and up, on the scopes of the later runs) have
+several set screws: a low-frequency trimmer at the plug and further ones at the probe's head
+or box for the high end, each acting on a different part of the edge. The window must guide
+the user through all of them.
+
+- [ ] **Read the square wave by its odd harmonics** (the user's idea: "the phase relations of
+  the odd harmonics of the 1 kHz square"): amplitude and phase of the 1st, 3rd, 5th … against
+  the ideal 1/n of a square, which says which part of the frequency response is off, and so
+  which screw. Pure and tested in `probecomp.rs`, next to the corner reading, which stays
+  for the one-screw probe.
+- [ ] **A probe type in the window:** one trimmer (today's), or several, each with a name the
+  user can match to the screw ("low frequency", "mid", "high frequency / head"; the
+  manufacturers' names differ, so say what each does on the wave: the flat top, the knee, the
+  first edge and its ringing). Steps in order, one screw at a time, as manufacturers
+  describe it, each with its own verdict, "better or worse" and a small picture of the
+  wave with the ideal drawn over it.
+- [ ] **Say when the scope cannot judge it:** the VDS1022 (25 MHz, 100 MS/s) cannot see what the
+  high-frequency screws change; the window then offers the low-frequency step only and
+  says why, from `Capabilities` (bandwidth and sample rate), not from the scope's name.
+- [ ] **The manual's page** (`docs/features/maintenance.md`, "Probe compensation") and its
+  picture follow, with a drawing of what each screw does to the edge. A bench test where the
+  generator can feed it; the multi-screw part cannot be tried without a fast scope and
+  probe, so say so under "Your tests" in TESTPLAN.md.
+
+## The program updating itself — proposed run 104 (from BACKLOG.md; asked for by the user, 2026-12-07)
+
+**Think it through with the user first** (a design to agree, then build). Today
+`src/updates.rs` only asks GitHub for the number of the latest release, after the user agreed
+at the first start (`app/update_notice.rs`); nothing is downloaded, and CLAUDE.md and the
+manual say so. This would change that rule, so it is opt-in.
+
+- [ ] **Design, with options for the user to choose from:** what is fetched (the release
+  package for this platform, from the repository's releases only), how it is checked
+  (a checksum list, or a signature: the checksums alone only protect against a bad
+  download, not against a hacked release), how it is replaced (the binary in place on
+  Linux and FreeBSD; macOS app bundle and Windows, where a running program cannot be
+  overwritten, need a helper or a restart step; `.deb`, `.rpm` and `.pkg` installs belong to
+  the package manager and must not be touched), what happens when it fails halfway (the old
+  version stays), whether it only prepares and asks before restarting, and pre-releases
+  (0.6.1-style releases only for those who ask).
+- [ ] **Off by default, asked at the first start** (the question of `update_notice.rs`
+  gets a second step: tell me only, or fetch it too, after each release's notes are shown);
+  a setting in Settings, and a command-line way to see what it would do.
+- [ ] **Build it and test it** against a local server standing in for GitHub (no real
+  release needed); the update check's tests run offline already. The one-line install script
+  (`packaging/install.sh`) is the other way of updating: say in the manual when to use which.
+- [ ] Update CLAUDE.md's "the program never downloads anything" wherever it says so, the
+  manual's installation and settings pages and README.
+
+## Bus statistics — proposed run 105 (from BACKLOG.md; brainstorm score 7)
+
+- [ ] **Frames, errors, frames a second and bus load, over time in the Trend window**, for
+  the decoders that have frames (CAN and CAN FD first: bus load from the bits on the wire
+  against the rate; then LIN, I2C, SPI, UART, 1-Wire where "frame" and "error" mean
+  something). Pure counting in the core from the decoded log (`declog.rs` already reads one
+  channel without gaps), a window or a part of the decoding card for the figures, and the
+  Trend's own plot (`src/app/trend.rs`) for the history; the figures also by remote control
+  and in the report. Decide with the user which decoders, and what counts as an error per
+  protocol. A bench case with the generator's CAN, LIN and UART frames, one with a bad CRC.
+
 ## Windows crash in Intel's Vulkan driver (`igvk64.dll`) — bug hunting run (reported 2026-12-11)
 Two users report OWNOScope not starting on Windows: an access violation (`0xc0000005`) inside
 `igvk64.dll` (Intel's own Vulkan driver), on 0.6.0 and 0.6.4, with Intel graphics driver
@@ -169,7 +305,7 @@ settings; source, channel pair and status are shared.
 | --- | --- | --- |
 | 95 (A1, done 2026-12-19 on `run-95`, see DONE.md; remote control included, nothing measured yet) | The "Audio tests" window (tabs; runs 96 and 97 add tabs) and its Impedance tab, Thiele-Small / impedance: sweep (or step) frequency through a reference-resistor jig, computing complex impedance magnitude and phase from the same two-channel capture math Bode already uses, then curve-fitting the result to Fs, Qms, Qes, Qts, Vas and Re | new `crates/core/src/ts_params.rs` or similar, alongside `bode.rs`/`sweep.rs`; new window under `src/app/` |
 | 96 (A2, done 2026-12-19 on `run-96`, see DONE.md) | Audio window with exponential sine sweep (ESS / Farina method): a logarithmically swept tone played once, deconvolved against its own inverse filter to recover the impulse response with the harmonic-distortion orders separated out. Needs waveform playback on the sound output (brought by G5) | new window under `src/app/`; `stimulus.rs`; reuses the FFT engine (`spectrum.rs`), analysis likely alongside `bode.rs` |
-| 97 (A3) | In the audio window, multitone/IMD test signals (e.g. the standard SMPTE/DIN pairs) and noise with a chosen crest factor (peak-to-RMS, rather than just white/pink), on the sound output and the ESP32 `wave` | A2's window and playback, `tools/siggen` `wave` command |
+| 97 (A3, done 2026-12-19 on `run-97`, see DONE.md; left: the generator in the Multitone tab through a whole run on the scope) | In the audio window, multitone/IMD test signals (e.g. the standard SMPTE/DIN pairs) and noise with a chosen crest factor (peak-to-RMS, rather than just white/pink), on the sound output and the ESP32 `wave` | A2's window and playback, `tools/siggen` `wave` command |
 
 ### E — General electronics test applications
 

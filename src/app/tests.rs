@@ -3903,3 +3903,38 @@ fn the_sweep_tab_shows_its_result_and_a_sweep_without_a_source_ends_with_a_reaso
     assert!(app.ess.result.is_some(), "the result of before is kept");
     app.close();
 }
+
+/// The Multitone tab shows a result in both views, and a test that cannot get its source
+/// ends with a reason and the scope's settings back.
+#[test]
+fn the_multitone_tab_shows_its_result_and_a_test_without_a_source_ends_with_a_reason() {
+    let ctx = egui::Context::default();
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::Demo;
+    s.audio.tones_port = "/nonexistent/sound output".into();
+    let mut app = OscApp::build(&ctx, s, None);
+    draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+    app.tones_demo();
+    let result = app.tones.result.clone().expect("the demo test reads");
+    assert!(!result.spectrum.is_empty() && !result.products.is_empty());
+    for kind in crate::tones::Kind::ALL {
+        app.s.audio.tones.kind = kind;
+        for view in [super::tones_tab::View::Spectrum, super::tones_tab::View::Detail] {
+            app.tones.view = view;
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+                output.textures_delta.clear();
+            }
+        }
+    }
+    app.s.audio.tones.kind = crate::tones::Kind::Smpte;
+    let before = app.s.settings;
+    app.start_tones(&ctx);
+    assert!(app.tones_busy(), "{}", app.tones.note);
+    assert_ne!(app.s.settings, before, "the scope is set up to record one channel");
+    draw_until(&mut app, &ctx, "the test ends", |a| !a.tones_busy());
+    assert!(app.tones.note.contains("Test stopped"), "{}", app.tones.note);
+    assert_eq!(app.s.settings.ch, before.ch, "the scope's settings are back");
+    assert!(app.tones.result.is_some(), "the result of before is kept");
+    app.close();
+}

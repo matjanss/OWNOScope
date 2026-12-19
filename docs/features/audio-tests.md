@@ -4,7 +4,7 @@
 
 The **Audio tests** window (Tools menu or the tool rail) holds one tab for each test of
 audio equipment. All tabs use the same window, so only one test drives a generator at a
-time. The first tab is **Impedance**, the second **Sweep**; more tabs come to this window later.
+time. The tabs are **Impedance**, **Sweep** and **Multitone**.
 
 ## Impedance
 
@@ -247,3 +247,64 @@ the buttons says how long the signal took to come through and the response and T
 - Another sweep (a Bode plot) cannot run at the same time; starting one ends the other.
 - Remote control: [`:GENerator:ESS:RUN`](../advanced/remote-control.md) and the MCP tool
   `generator_sine_sweep`.
+
+## Multitone
+
+The Multitone tab plays a **distortion test signal** once and records it, the same way
+the Sweep does (the sound output plays, the scope records every sample of one channel,
+the recording is read after). Choose the **Test**:
+
+- **SMPTE IMD**: 60 Hz and 7 kHz, the low one four times the size of the high one. The
+  result is the **IMD** in per cent: the sidebands of the 7 kHz tone, at 7 kHz ± 1 to
+  4 times 60 Hz, added as a root of squares and set against the 7 kHz tone.
+- **DIN IMD**: the same with 250 Hz and 8 kHz.
+- **CCIF twin tone**: 19 kHz and 20 kHz of equal size. **d2** is the difference tone
+  (1 kHz) and **d3** the products at 18 kHz and 21 kHz, each in per cent of the two
+  tones' sum; **IMD** is the two together. It needs a sound output of 48 kHz or more.
+- **Swept twin tone**: a pair of tones a set **Spacing** apart (1 kHz) held for half a
+  second each and moved up in steps (**Steps an octave**) from **From** to **To**, the
+  middle of the pair. Each step is read for its difference tone and third-order products:
+  the **Products** view shows both against the middle of the pair, the **Spectrum** view
+  the worst step. It shows where in the band a system makes intermodulation, which the
+  fixed pairs cannot.
+- **Multitone**: tones **an octave** apart at a set number, between **From** and **To**,
+  each as strong as the others. The **Tones** view shows each tone's level against their
+  mean (the response, read at all tones at once); **noise and distortion** is what is
+  found between the tones, in per cent and dB of what is in them, and the strongest
+  thing there is listed. The phases are chosen to keep the peaks down, but tones this far
+  apart cannot be made low in crest factor: about 10 dB is what it comes to.
+- **Noise**: noise with a flat spectrum from **From** to **To** and the **Crest factor** you
+  ask for (4 to 12 dB; plain noise has about 12 dB). It is made by cutting the peaks and
+  putting the spectrum back, many times over. It shows the spectrum against its mean level
+  (**flat within** says how far it strays), and the crest factor going in and coming out:
+  an amplifier that clips takes it down, and a lower one in the signal is a way of
+  giving it the same power with fewer peaks.
+
+![The Multitone tab after an SMPTE test of a simulated amplifier (0.8 % second and 1.5 % third order distortion): the spectrum against the 7 kHz tone, with the 60 Hz tone 12 dB above and the sidebands on both sides of 7 kHz. The picture was made from a simulation, not a measurement.](../images/audio-tones.png)
+
+Using it is as for the Sweep: connect the output of the system under test to the input
+channel (AC coupled, range set first), pick **Device**, **Level** and **Duration**, and
+press **▶ Play and read**. **Save CSV…** writes the spectrum, tones, curves, products
+and figures as `series,frequency_hz,value`.
+
+### Limits
+
+- **Never recorded on the scope.** The signals and their reading are checked by automated
+  tests on simulated systems whose distortion was worked out by hand (the sidebands of a
+  second and third order curve, the difference tone, a cubic system in the swept pair,
+  noise through a clipper), and the window is drawn headless.
+- The scope's converter has 8 bits, which puts its own floor near 0.3 to 0.5 % of the
+  largest signal: an amplifier with less intermodulation than that reads as the scope.
+  The sound output's own distortion is in the measurement.
+- The sound output plays every test. The **test generator (ESP32)** plays the three fixed
+  pairs (SMPTE, DIN, CCIF) only: it puts out the low tone as a sine and the high one as its
+  second sine (`hum=` with `humhz=`, which takes up to 50 kHz since this run, so the
+  generator needs the firmware of run 97), the two together as large as the **Level**
+  (volts from lowest to highest point, at most 3.3). It keeps the pair on for the whole
+  recording. Its DAC has 8 bits (13 mV a step), which puts a floor of its own under the
+  IMD it can show. Not tried on the generator. The swept pair, the multitone and the noise
+  need arbitrary waves, which neither the ESP32 nor the Siglent SDG and JDS6600 are given
+  from here: not built. Remote control plays only on the sound output.
+- Another sweep or test cannot run at the same time; starting one ends the other.
+- Remote control: [`:GENerator:TONes:RUN`](../advanced/remote-control.md) and the MCP
+  tool `generator_tone_test`.

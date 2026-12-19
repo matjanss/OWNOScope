@@ -104,7 +104,7 @@ std::string parseWave(const Command& c, int& ch, Wave& wave) {
         if (key == "noise") fine = within(value, 0, FULL, wave.noise);
         if (key == "pink") fine = within(value, 0, FULL, wave.pink);
         if (key == "hum") fine = within(value, 0, FULL, wave.hum);
-        if (key == "humhz") fine = within(value, 1, 1000, wave.humHz);
+        if (key == "humhz") fine = within(value, 1, 50000, wave.humHz);
         if (key == "spike") fine = within(value, -FULL, FULL, wave.spike);
         if (key == "every") {
             uint64_t ns = 0;

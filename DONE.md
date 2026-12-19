@@ -4,6 +4,30 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 97: Audio tests, the Multitone tab (A3; 2026-12-19, branch `run-97`)
+Agreed with the user (with a swept twin-tone test added at their request). `crates/core/src/tones.rs`,
+pure: SMPTE (60 Hz and 7 kHz, 4:1) and DIN (250 Hz and 8 kHz) IMD read as the sidebands of the high
+tone, CCIF twin tone (19 and 20 kHz: d2, d3), the **swept twin tone** (a pair a fixed spacing apart
+moved up in half-second steps, each step read for d2 and d3; the worst step's spectrum is shown),
+a multitone on the bins of the period it repeats at, and band-limited noise with a chosen crest factor
+(peaks cut and the spectrum put back 60 times: 6, 9 and 12 dB come out within a dB). Reading: the
+steady part of the record, Blackman-Harris, lines read by the sum over their lobe, searched a few bins
+either side because the two clocks differ; tested on systems whose sidebands were worked out by hand.
+`ess_run::Run` takes a `Reader` (sweep or tones): `Run::start_tones`, `Job::read` giving an `Outcome`.
+Window: the Multitone tab of the Audio tests window (`src/app/tones_tab.rs`), spectrum and
+tones/products views, Save CSV. Remote: `:GENerator:TONes:RUN`, `:STATus?`, `:DATA?` and the MCP tool
+`generator_tone_test`. Manual: docs/features/audio-tests.md ("Multitone"). **Findings**: tones
+spaced by the octave cannot be given a low crest factor by any choice of phases (a hill-climb on the
+eighth power and a clip-and-project both stop near 10 dB, as do random phases at 11): the Schroeder phases
+of the textbook give 12.4 dB for log-spaced tones. **The ESP32** plays the three fixed pairs: the firmware already
+added a second sine (`hum`, `humhz`), so the only change there is `humhz` up to 50 kHz (it was 1000; a
+native test reads 250 Hz and 8 kHz in the ratio 4:1 out of the samples). The host sets `Signal{ hum, hum_hz }`
+(`Test::steady`, `Step::Set`: a source that stays on and has nothing to fire). The firmware was built and uploaded to the board on
+2026-12-19 (PlatformIO core on this Mac raised from the IDE's patched 6.1.19 to the official 6.2.0, which the
+pinned platform needs); `wave 1 sine 250 2 hum=0.5 humhz=8000` read on CH1 as 250 Hz and 8 kHz in the ratio
+3.9:1 (fitted), the sizes about 0.8 of what was asked (not looked into). The swept pair, multitone and noise are not on the ESP32 (no arbitrary wave in its shapes;
+the TODO table was ahead of the code) nor on the SDG and JDS6600. Nothing recorded on the scope.
+
 ## Run 96: Audio tests, the Sweep tab (A2; 2026-12-19, branch `run-96`)
 Agreed with the user: the sweep is played once on the sound output and **recorded every sample** (the
 stream recorder, at most 100 kS/s, to a temporary WAV file) rather than captured in screens; and remote

@@ -135,6 +135,9 @@ The output stays as it is when the connection ends.
 | `:GENerator:IMPedance:RESult?` | The parameters of that curve as a driver in free air, or `none` |
 | `:GENerator:ESS:RUN from,to,seconds[,gate ms[,highest harmonic[,CH<input>]]]` | An [exponential sine sweep](../features/audio-tests.md#sweep): the sound output (`:GENerator:SOURce SOUNd`; any other source is refused) plays it once at the held level and the scope records it on one channel (CH1 unless named). It waits until it is over (about the sweep's length plus ten seconds), puts the scope's settings back and switches the source off. With `?` it answers the delay and the response and THD at 1 kHz. The recording passes through a file of the temporary folder, removed after |
 | `:GENerator:ESS:DATA?` | The last sweep's rows separated by `;`: `hz,response dB,H2 dB,H3 dB,…,THD per cent` (the harmonics are in dB against the fundamental; empty where there is none) |
+| `:GENerator:TONes:RUN kind[,seconds[,CH<input>[,from,to[,count[,spacing]]]]]` | A [distortion test signal](../features/audio-tests.md#multitone) played once by the sound output (`:GENerator:SOURce SOUNd`) and recorded on one channel, as the sweep is. `kind` is SMPTE, DIN, CCIF, SWEPT, MULTITONE or NOISE; `from,to` is the band of the multitone and the noise or the pair's middle of the swept test; `count` is tones (multitone) or steps (swept) an octave, or the noise's crest factor in dB; `spacing` the swept pair's. With `?` it answers the figures (IMD, crest factors, flatness) |
+| `:GENerator:TONes:STAT?` | The last test's figures, or `none` |
+| `:GENerator:TONes:DATA?` | The last test's rows separated by `;`: `series,hz,value` (the spectrum, tones and products in dB, then `product …` and `figure …` rows) |
 | `:GENerator:ESS:STATus?` | The summary of the last sweep, or `none` |
 
 ### Pass or fail (the mask test)
