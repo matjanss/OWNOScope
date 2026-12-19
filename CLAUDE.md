@@ -554,6 +554,19 @@ The user is on a Pro plan and clears the session between runs to save usage.
 - when the run is done, merge into `main` (the interface runs: see below); push only when asked
 - add results and bench tests to TESTPLAN.md, update the manual in docs/
 - anything a later session needs goes into these files, not only into the chat
+- **Do not stop mid-run** (user, 2026-12-20): once the run's items are agreed, work through
+  all of them in one go. Do not end a turn with a summary and a question while items are
+  open; the only reasons to stop are the whole run being done or a real block (hardware
+  gone, a decision only the user can make, something destructive). Long jobs (picture
+  retakes, bench runs) go in the foreground, or in the background only while other items
+  are being worked on: never end a turn just to wait for a background job. Permissions
+  already given stand (uploading the test generator's firmware, taking pictures on the
+  connected scope): do not ask again. What was left over goes into TODO.md, then carry on
+  to the next item
+- Pictures on macOS (run 101): `tools/docshots.py` works there (it finds
+  `/dev/cu.usbserial*`, works in a copy of the data folder under a fake `HOME`, and
+  downscales the Retina picture to 1360 x 820). Live pictures need a wait in wall-clock time,
+  not frames: `OWNOSCOPE_SHOT_FRAMES` per shot (default 1200; roll mode 20000)
 - finish by saying it is a good moment to type `/clear`
 - do not start the cross-platform build unless asked
 - the interface runs (68 to 72) are to be easy to undo (user, 2026-12-10): a branch per

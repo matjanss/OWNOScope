@@ -50,7 +50,7 @@ next run" starts with that discussion.
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
-## Manual: pictures, diagrams and a way in — proposed run 101 (from a review of `docs/`, 2026-12-19; the user has more items to add)
+## Manual: pictures, diagrams and a way in — run 101 (started 2026-12-19 on `run-101`, half done; **continue without asking**: firmware commands for the decoders the board lacks may be uploaded, the scope and generator are connected) (from a review of `docs/`, 2026-12-19; the user has more items to add)
 
 A review of the manual found 52 PNGs and one SVG (`impedance-wiring.svg`), none orphaned or
 broken, but many newer features without a picture, most pictures dated 2026-12-10/11 while the
