@@ -23,7 +23,7 @@ New results go below, under the heading of the run.
 
 ### Run 94 (2026-12-19): the generator and the spectrum (branch `run-94`)
 Unit tests for the tracking state machine and the headless window (tune, span to Bode, start and
-stop of tracking). Not tried on the scope or the generator. Your tests: with the ESP32 on CH1,
+stop of tracking). Tried on the scope and the ESP32 (2026-12-19, ignored test `tracking_the_spectrum_on_the_test_generator`, port given): a 5-step tracking sweep over 0 to 6 kHz ran to the end and 4 of 5 steps left a peak (the first, at one bin, was below the 100 Hz match). Not tried: clicking the buttons, a filter between generator and scope. On macOS the window's generator search did not find the ESP32 (`/dev/cu.usbserial-0001`): give its port. Your tests: with the ESP32 on CH1,
 click a peak and press "Tune to marker or peak" (the card goes on at that frequency); zoom to a
 narrow span and press "Sweep this span in Bode"; with a filter or an amplifier driven to
 distortion between generator and CH1, press "Track this span" and look for the response and its

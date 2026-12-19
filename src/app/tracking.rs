@@ -87,7 +87,9 @@ impl OscApp {
         let (from, to) = self.spectrum_edges(max);
         // What the source can do.
         let (lowest, highest) = g.source.range(&g.signal, g.rate);
-        let frequencies = tracking::frequencies(from.max(lowest), to.min(highest), self.track.steps);
+        // Not below the first bin: a drive there says nothing on the spectrum.
+        let bin = self.spectrum().map_or(0.0, |(s, _)| s.bin_hz);
+        let frequencies = tracking::frequencies(from.max(lowest).max(bin), to.min(highest), self.track.steps);
         let (frequencies, record) = (
             frequencies.into_iter().filter(|f| (lowest..=highest).contains(f)).collect(),
             crate::settings::HDIVS * self.s.settings.tdiv(),

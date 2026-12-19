@@ -11,7 +11,7 @@ peak, take the span on screen as Bode's sweep range (the fine sweep), and "Track
 `crates/core/src/tracking.rs` (pure state machine: steps, captures per step, stall) driven by
 `src/app/tracking.rs`, which steps the Signal generator card's frequency, forces Peak hold, and
 puts the card back. Tests: the state machine, and the window (tune, span, start, stop). Manual:
-docs/features/spectrum.md. Not tried on the scope.
+docs/features/spectrum.md. Tried on the scope and the ESP32 through an ignored test (not the buttons).
 
 ## Run 93: the generator over remote control (G7; 2026-12-19, branch `run-93`)
 Agreed with the user: remote control only; reverse-direction triggering (the scope's trigger fires
@@ -147,7 +147,7 @@ No change in what the program does. Branches `cleanup/*`; the last part is
 Checked by the tests and by comparing every text and shape that each window and popup
 draws for one fixed capture, before and after: the same but for the log's timestamp. That
 covers the windows as they open; with data in them (logger rows, a decoded log, search
-matches, Bode points) the moved code was not compared. Not tried on the scope.
+matches, Bode points) the moved code was not compared. Tried on the scope and the ESP32 through an ignored test (not the buttons).
 
 ## Run 86, second part: CH3 and CH4 beyond the core (2026-12-16, branch `run-86`)
 Agreed with the user before it: everything left on the list; math, XY and Bode each have a

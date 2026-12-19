@@ -3697,6 +3697,55 @@ fn a_bode_sweep_of_the_window_on_the_test_generator() {
     app.close();
 }
 
+/// Tracking on the real scope with the test generator's CH1 wired to the scope.
+#[test]
+#[ignore = "needs the scope and the test generator (tools/siggen)"]
+fn tracking_the_spectrum_on_the_test_generator() {
+    use spectrum::TraceMode;
+    fn pump(app: &mut OscApp, ctx: &egui::Context) {
+        let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+        output.textures_delta.clear();
+    }
+    let (ctx, mut app) = on_the_scope();
+    app.s.fft = true;
+    (app.s.fft_from, app.s.fft_width) = (0.0, 6000.0);
+    app.s.settings.time_per_div = 1e-3;
+    app.s.panel.generator_open = true;
+    app.s.generator.port = "/dev/cu.usbserial-0001".into();
+    app.s.generator.signal.shape = ownoscope_instruments::generators::Shape::Sine;
+    app.s.generator.signal.hz = 1000.0;
+    draw_within(&mut app, &ctx, 40, "captures at 1 ms/div", |a| {
+        a.frame.as_ref().is_some_and(|f| f.settings.time_per_div == 1e-3)
+    });
+    app.track.steps = 5;
+    app.track.captures = 3;
+    app.start_tracking();
+    assert!(app.track.running.is_some(), "{}", app.track.note);
+    let mut asked = Vec::new();
+    for _ in 0..4000 {
+        if app.track.running.is_none() {
+            break;
+        }
+        if asked.last() != Some(&app.s.generator.signal.hz) {
+            asked.push(app.s.generator.signal.hz);
+        }
+        pump(&mut app, &ctx);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    eprintln!("asked {asked:?}; note: {}", app.track.note);
+    assert!(app.track.running.is_none(), "still tracking: {}", app.track.note);
+    assert!(app.track.note.starts_with("Tracking done"), "{}", app.track.note);
+    assert_eq!(app.s.fft_mode, TraceMode::PeakHold);
+    let (spec, _) = app.spectrum().unwrap();
+    let found = spec.markable(usize::MAX, app.s.fft_excursion);
+    let peaks: Vec<f64> = found.iter().map(|c| c.hz).collect();
+    eprintln!("peaks {peaks:?}");
+    let near = |hz: f64| peaks.iter().any(|p| (p - hz).abs() < 100.0);
+    let seen = asked.iter().filter(|&&hz| near(hz)).count();
+    assert!(seen >= 3, "only {seen} of {asked:?} left a peak: {peaks:?}");
+    app.close();
+}
+
 /// The card's output is one user of its device, the Bode sweep the other.
 #[test]
 fn the_generator_card_and_the_sweep_take_turns() {
