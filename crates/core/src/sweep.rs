@@ -99,7 +99,7 @@ fn heard(t: &Tone, s: &Settings, pair: Pair) -> bool {
 
 /// The settings a sweep starts from: the two channels alone, AC coupled around the middle
 /// of the screen, triggered on the input at 0 V without waiting for it.
-fn prepared(current: Settings, pair: Pair) -> Settings {
+pub fn prepared(current: Settings, pair: Pair) -> Settings {
     let mut s = current;
     s.running = true;
     s.average = 1;

@@ -165,7 +165,10 @@ mod tests {
         c.amplitude = Some(0.97);
         c.latency = Some(0.083);
         assert_eq!(c.text(), "frequency within 36.50 %, size -3.0 %, delay 83 ms");
-        assert_eq!(file("TestGenerator:/dev/cu.usbserial-0001"), "source-calibration-TestGenerator__dev_cu_usbserial_0001.json");
+        assert_eq!(
+            file("TestGenerator:/dev/cu.usbserial-0001"),
+            "source-calibration-TestGenerator__dev_cu_usbserial_0001.json"
+        );
         let json = serde_json::to_string(&c).unwrap();
         assert_eq!(serde_json::from_str::<SourceCal>(&json).unwrap(), c);
         assert!(trust_rank("Siglent") < trust_rank("Sound") && trust_rank("Sound") < trust_rank("TestGenerator"));
