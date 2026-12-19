@@ -164,7 +164,7 @@ mod tests {
     fn vas_from_a_sealed_box() {
         // A box stiffens the driver: Fc = Fs·√(1 + Vas/Vb), and Qec scales the same way.
         let (fs, qms, qes, vas) = (45.0, 4.0, 0.5, 60.0);
-        let vb = 30.0;
+        let vb: f64 = 30.0;
         let k = (1.0 + vas / vb).sqrt();
         let free = free_air(&curve(|hz| driver(6.4, 0.0, fs, qms, qes, hz))).unwrap();
         let boxed = curve(|hz| driver(6.4, 0.0, fs * k, qms * k, qes * k, hz));
