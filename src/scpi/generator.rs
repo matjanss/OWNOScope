@@ -463,6 +463,7 @@ impl Instrument {
                     }
                     continue;
                 }
+                EssStep::Set(_) => break Err("only the sound output plays these from here".into()),
                 EssStep::Record(path, seconds) => {
                     self.core.send(Command::Record(RecordState::Start(path, Some(seconds))));
                     step = EssStep::Wait;

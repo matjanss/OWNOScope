@@ -495,8 +495,38 @@ static void waves_have_their_size_offset_and_additions() {
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 2.0f, seconds);
 }
 
+// Amplitude (in volts) of the part of `v` at `hz`, samples `dt` apart.
+static float amplitudeAt(const float* v, int n, float dt, float hz) {
+    double re = 0, im = 0;
+    for (int i = 0; i < n; i++) {
+        const double a = 6.283185307179586 * hz * dt * i;
+        re += v[i] * std::cos(a);
+        im += v[i] * std::sin(a);
+    }
+    return static_cast<float>(2.0 * std::sqrt(re * re + im * im) / n);
+}
+
+void waves_make_two_tones_with_the_hum(void) {
+    int ch = 0;
+    Wave w;
+    // A DIN pair: 250 Hz, and 8 kHz a quarter of its size (the DAC stays within 0 to 3.3 V).
+    TEST_ASSERT_EQUAL_STRING("", parseWave(parseCommand("wave 1 sine 250 2.0 hum=0.5 humhz=8000"), ch, w).c_str());
+    TEST_ASSERT_TRUE(!parseWave(parseCommand("wave 1 sine 250 2.0 hum=0.5 humhz=60000"), ch, w).empty());
+    TEST_ASSERT_EQUAL_STRING("", parseWave(parseCommand("wave 1 sine 250 2.0 hum=0.5 humhz=8000"), ch, w).c_str());
+    WaveState s = startWave(w);
+    const float dt = 5e-6f;
+    const int n = 80000;
+    static float v[n];
+    for (int i = 0; i < n; i++) v[i] = volts(nextSample(w, s, dt));
+    const float low = amplitudeAt(v, n, dt, 250);
+    const float high = amplitudeAt(v, n, dt, 8000);
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, 1.0f, low);
+    TEST_ASSERT_FLOAT_WITHIN(0.0125f, 0.25f, high);
+}
+
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(waves_make_two_tones_with_the_hum);
     RUN_TEST(uart_bits_lie_where_the_baud_rate_puts_them);
     RUN_TEST(the_longest_pattern_compiles_the_same_twice);
     RUN_TEST(uart_formats_parity_order_and_idle_low);

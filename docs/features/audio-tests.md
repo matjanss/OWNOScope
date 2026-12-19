@@ -296,10 +296,15 @@ and figures as `series,frequency_hz,value`.
 - The scope's converter has 8 bits, which puts its own floor near 0.3 to 0.5 % of the
   largest signal: an amplifier with less intermodulation than that reads as the scope.
   The sound output's own distortion is in the measurement.
-- The signals are for the **sound output** only. A test generator (ESP32) cannot play
-  them yet: the firmware has no two-tone wave, and its arbitrary-wave memory is too small
-  for a multitone. A Siglent SDG or JDS6600 could play them as arbitrary waves; that is
-  not built.
+- The sound output plays every test. The **test generator (ESP32)** plays the three fixed
+  pairs (SMPTE, DIN, CCIF) only: it puts out the low tone as a sine and the high one as its
+  second sine (`hum=` with `humhz=`, which takes up to 50 kHz since this run, so the
+  generator needs the firmware of run 97), the two together as large as the **Level**
+  (volts from lowest to highest point, at most 3.3). It keeps the pair on for the whole
+  recording. Its DAC has 8 bits (13 mV a step), which puts a floor of its own under the
+  IMD it can show. Not tried on the generator. The swept pair, the multitone and the noise
+  need arbitrary waves, which neither the ESP32 nor the Siglent SDG and JDS6600 are given
+  from here: not built. Remote control plays only on the sound output.
 - Another sweep or test cannot run at the same time; starting one ends the other.
 - Remote control: [`:GENerator:TONes:RUN`](../advanced/remote-control.md) and the MCP
   tool `generator_tone_test`.

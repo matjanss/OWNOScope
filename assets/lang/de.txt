@@ -4148,11 +4148,15 @@ The distance between the two tones; the pair moves up with it
 Der Abstand der beiden Töne; das Paar wandert damit nach oben
 The pair at {}, the worst of the steps
 Das Paar bei {}, der schlechteste der Schritte
-The sound output plays the signal once. Connect what comes out of the system under test to CH{}, AC coupled; the range is the one set for that channel. The scope's converter has 8 bits, so it cannot see distortion much below 0.5 %.
-Der Tonausgang spielt das Signal einmal ab. Den Ausgang des Prüflings an CH{} legen, AC-gekoppelt; der Bereich ist der für diesen Kanal eingestellte. Der Wandler des Oszilloskops hat 8 Bit und sieht Verzerrung deutlich unter 0,5 % nicht.
+The sound output plays the signal once (the test generator, for the three fixed pairs, keeps it on). Connect what comes out of the system under test to CH{}, AC coupled; the range is the one set for that channel. The scope's converter has 8 bits, so it cannot see distortion much below 0.5 %.
+Der Tonausgang spielt das Signal einmal ab (der Testgenerator hält es bei den drei festen Paaren dauernd an). Den Ausgang des Prüflings an CH{} legen, AC-gekoppelt; der Bereich ist der für diesen Kanal eingestellte. Der Wandler des Oszilloskops hat 8 Bit und sieht Verzerrung deutlich unter 0,5 % nicht.
 Third order
 Dritte Ordnung
 Tones an octave
 Töne je Oktave
 ▶ Play and read
 ▶ Abspielen und auswerten
+Of the loudest the program can play (the sound output; the system's volume comes on top), or the size of the pair from lowest to highest point
+Vom lautesten, das das Programm spielen kann (Tonausgang; die Systemlautstärke kommt hinzu), oder die Größe des Paars vom tiefsten bis zum höchsten Punkt
+Setting the generator…
+Der Generator wird eingestellt…

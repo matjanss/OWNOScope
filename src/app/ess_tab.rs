@@ -116,6 +116,8 @@ impl OscApp {
                 self.ess.note = tr("Arming the sound output…").into();
                 self.outputs.send(User::Audio, Out::Play(signal, std::sync::Arc::new(wave)));
             }
+            // Only the tone tests have a source that stays on.
+            Step::Set(_) => {}
             Step::Record(path, seconds) => {
                 self.push_settings();
                 self.core().send(Command::Record(RecordState::Start(path, Some(seconds))));

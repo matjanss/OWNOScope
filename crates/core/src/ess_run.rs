@@ -86,6 +86,9 @@ pub enum Step {
     Apply(Settings),
     /// Have the sound output play this, armed: it waits to be fired. Then call `armed`.
     Play(Signal, Wave),
+    /// Have the source put out this and keep on doing so. Then call `armed`; there is
+    /// nothing to fire.
+    Set(Signal),
     /// Start recording to this file for so many seconds.
     Record(PathBuf, f64),
     /// Fire the sound output. Then call `fired`.
@@ -168,7 +171,9 @@ pub struct Run {
     seen: bool,
     /// What the signal is played as, kept for the step that asks for it.
     signal: Signal,
-    wave: Wave,
+    wave: Option<Wave>,
+    /// The source keeps its signal on, with nothing to fire.
+    steady: bool,
 }
 
 /// The settings to record `input` with: AC coupled, the slowest sample rate the scope
@@ -216,8 +221,14 @@ impl Run {
         if rate < 2.5 * test.top() {
             return Err(format!("the scope records {rate:.0} samples a second: too few for {:.0} Hz", test.top()));
         }
-        let samples = test.samples()?;
         let seconds = LEAD + test.duration() + 0.5;
+        if let Some(signal) = test.steady() {
+            let (mut run, step) =
+                Run::begin(current, wanted, &[], 48_000, 1.0, seconds, Reader::Tones(test), path, now)?;
+            (run.signal, run.wave, run.steady) = (signal, None, true);
+            return Ok((run, step));
+        }
+        let samples = test.samples()?;
         Run::begin(current, wanted, &samples, test.rate, test.level, seconds, Reader::Tones(test), path, now)
     }
 
@@ -234,11 +245,12 @@ impl Run {
         now: Duration,
     ) -> Result<(Run, Step), String> {
         let rate = wanted.sample_rate();
-        let wave = Wave::new(samples, 1.0 / f64::from(out_rate))?;
+        // No samples: a source that keeps a signal on, which the caller puts in.
+        let wave = if samples.is_empty() { None } else { Some(Wave::new(samples, 1.0 / f64::from(out_rate))?) };
         let burst = Burst { kind: BurstKind::Cycles, cycles: 1, once: true, ..Burst::default() };
         let signal = Signal {
             shape: Shape::Arbitrary,
-            hz: 1.0 / wave.seconds(),
+            hz: wave.as_ref().map_or(1e3, |w| 1.0 / w.seconds()),
             burst: Some(burst),
             ..Kind::Sound.sweep_signal(1e3, true, level)
         };
@@ -253,6 +265,7 @@ impl Run {
             seen: false,
             signal,
             wave,
+            steady: false,
         };
         Ok((run, Step::Apply(wanted)))
     }
@@ -313,7 +326,10 @@ impl Run {
         match self.phase {
             Phase::Settling { until } if now >= until => {
                 self.phase = Phase::Arming { since: now };
-                Step::Play(self.signal, self.wave.clone())
+                match &self.wave {
+                    Some(wave) => Step::Play(self.signal, wave.clone()),
+                    None => Step::Set(self.signal),
+                }
             }
             Phase::Arming { since } if now.saturating_sub(since).as_secs_f64() > BEGIN => {
                 self.fail("the sound output did not answer")
@@ -321,6 +337,12 @@ impl Run {
             Phase::Starting { since } => {
                 match record {
                     RecordState::Start(..) => self.seen = true,
+                    RecordState::Running(_) if self.steady => {
+                        // Already on: the recording is what has begun.
+                        self.seen = true;
+                        self.phase = Phase::Recording { ends: now + Duration::from_secs_f64(self.seconds - 0.2) };
+                        return Step::Wait;
+                    }
                     RecordState::Running(_) => {
                         self.seen = true;
                         self.phase = Phase::Firing;
@@ -495,5 +517,27 @@ mod tests {
         // A pair the sound output's rate cannot hold is refused.
         let low = Test { kind: tones::Kind::Ccif, rate: 32_000, ..Test::default() };
         assert!(Run::start_tones(Settings::default(), low, PathBuf::new(), at(0.0)).is_err());
+    }
+
+    #[test]
+    fn the_test_generator_keeps_its_pair_on_and_the_run_has_nothing_to_fire() {
+        let mut test = Test { kind: tones::Kind::Din, source: Kind::TestGenerator, seconds: 3.0, ..Test::default() };
+        test.sanitize();
+        let (mut run, _) = Run::start_tones(Settings::default(), test, PathBuf::from("t.wav"), at(0.0)).unwrap();
+        let Step::Set(signal) = run.poll(at(1.0), &RecordState::Idle) else { panic!() };
+        // 250 Hz and, as the second sine, 8 kHz a quarter of its size: together the level asked for.
+        assert_eq!((signal.hz, signal.hum_hz), (250.0, 8000.0));
+        assert!(
+            (signal.level + signal.hum - test.level).abs() < 1e-9 && (signal.level / signal.hum - 4.0).abs() < 1e-9
+        );
+        assert!(matches!(run.armed(at(1.1)), Step::Record(..)));
+        assert!(matches!(run.poll(at(1.4), &RecordState::Running(Progress::default())), Step::Wait));
+        assert!(run.recording());
+        assert!(matches!(run.poll(at(6.0), &RecordState::Done("w".into())), Step::Analyse(_)));
+        // Only the fixed pairs, and only these two sources.
+        let swept = Test { kind: tones::Kind::Noise, source: Kind::TestGenerator, ..Test::default() };
+        assert!(Run::start_tones(Settings::default(), swept, PathBuf::new(), at(0.0)).is_err());
+        let siglent = Test { source: Kind::Siglent, ..Test::default() };
+        assert!(Run::start_tones(Settings::default(), siglent, PathBuf::new(), at(0.0)).is_err());
     }
 }

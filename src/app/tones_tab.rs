@@ -12,7 +12,6 @@ use super::*;
 use crate::acquisition::RecordState;
 use crate::ess_run::{Outcome, Run, Step};
 use crate::lang::{fill, tr};
-use crate::stimulus::Kind;
 use crate::tones::{Analysis, Kind as Test};
 
 /// What the result is shown as.
@@ -61,7 +60,7 @@ impl OscApp {
         let mut test = self.s.audio.tones;
         test.sanitize();
         self.s.audio.tones = test;
-        let device = Device { kind: Kind::Sound, port: self.s.audio.tones_port.clone(), rate: test.rate };
+        let device = Device { kind: test.source, port: self.s.audio.tones_port.clone(), rate: test.rate };
         self.stop_sweep(tr("Sweep stopped: the audio tests started.").into());
         self.stop_calibration(tr("Calibration stopped: the audio tests started.").into());
         self.cancel_auto_set();
@@ -112,6 +111,11 @@ impl OscApp {
                 self.tones.waiting = Waiting::Play;
                 self.tones.note = tr("Arming the sound output…").into();
                 self.outputs.send(User::Audio, Out::Play(signal, std::sync::Arc::new(wave)));
+            }
+            Step::Set(signal) => {
+                self.tones.waiting = Waiting::Play;
+                self.tones.note = tr("Setting the generator…").into();
+                self.outputs.send(User::Audio, Out::Set(signal));
             }
             Step::Record(path, seconds) => {
                 self.push_settings();
@@ -225,6 +229,7 @@ impl OscApp {
             egui::CollapsingHeader::new(tr("Setup")).default_open(self.tones.result.is_none()).show(ui, |ui| {
                 let words = [
                     tr("Test"),
+                    tr("Generator"),
                     tr("Device"),
                     tr("Sample rate"),
                     tr("Level"),
@@ -245,10 +250,12 @@ impl OscApp {
                         let width = ui.available_width().min(180.0);
                         ui_kit::pick(ui, "tones test", width, &mut t.kind, &all, |k| tr(k.label()).into());
                     });
-                    super::outputs::sound_rows(ui, pal, column, &mut setup.tones_port, &mut t.rate);
+                    if super::outputs::source_rows(ui, pal, column, &mut t.source, &mut setup.tones_port, &mut t.rate) {
+                        t.level = t.source.default_level();
+                    }
                     ui_kit::line(ui, pal, column, tr("Level"), |ui| {
-                        ui_kit::value_box(ui, 80.0, outputs::level_field(&mut t.level, Kind::Sound))
-                            .on_hover_text(tr("Of the loudest the program can play; the system's volume comes on top"));
+                        ui_kit::value_box(ui, 80.0, outputs::level_field(&mut t.level, t.source))
+                            .on_hover_text(tr("Of the loudest the program can play (the sound output; the system's volume comes on top), or the size of the pair from lowest to highest point"));
                     });
                     let banded = matches!(t.kind, Test::Multitone | Test::Noise | Test::Swept);
                     if banded {
@@ -303,7 +310,7 @@ impl OscApp {
             });
             ui.label(
                 RichText::new(fill(
-                    tr("The sound output plays the signal once. Connect what comes out of the system under test to \
+                    tr("The sound output plays the signal once (the test generator, for the three fixed pairs, keeps it on). Connect what comes out of the system under test to \
                         CH{}, AC coupled; the range is the one set for that channel. The scope's converter has 8 \
                         bits, so it cannot see distortion much below 0.5 %."),
                     &[&(setup.tones.input.index() + 1)],

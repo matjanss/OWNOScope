@@ -19,11 +19,13 @@ tones/products views, Save CSV. Remote: `:GENerator:TONes:RUN`, `:STATus?`, `:DA
 `generator_tone_test`. Manual: docs/features/audio-tests.md ("Multitone"). **Findings**: tones
 spaced by the octave cannot be given a low crest factor by any choice of phases (a hill-climb on the
 eighth power and a clip-and-project both stop near 10 dB, as do random phases at 11): the Schroeder phases
-of the textbook give 12.4 dB for log-spaced tones. **Not built: the ESP32.** This machine has no
-PlatformIO, so firmware could be neither built nor tried; the ESP32 has no two-tone wave and no arbitrary
-wave in its list of shapes (the TODO table was ahead of the code). Left for a run with the toolchain:
-a `wave … twotone` command (two sines in the DMA pass), and arbitrary waves for the SDG and JDS6600.
-Nothing recorded on the scope.
+of the textbook give 12.4 dB for log-spaced tones. **The ESP32** plays the three fixed pairs: the firmware already
+added a second sine (`hum`, `humhz`), so the only change there is `humhz` up to 50 kHz (it was 1000; a
+native test reads 250 Hz and 8 kHz in the ratio 4:1 out of the samples). The host sets `Signal{ hum, hum_hz }`
+(`Test::steady`, `Step::Set`: a source that stays on and has nothing to fire). **The firmware was not
+built for the board or uploaded**: PlatformIO core here is 6.1.19 and the pinned platform wants 6.2.0
+(see TODO.md). The swept pair, multitone and noise are not on the ESP32 (no arbitrary wave in its shapes;
+the TODO table was ahead of the code) nor on the SDG and JDS6600. Nothing recorded on the scope.
 
 ## Run 96: Audio tests, the Sweep tab (A2; 2026-12-19, branch `run-96`)
 Agreed with the user: the sweep is played once on the sound output and **recorded every sample** (the

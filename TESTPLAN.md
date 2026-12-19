@@ -35,7 +35,11 @@ Nothing of this has been recorded on the scope; the checks are on simulated syst
       and its filter may take a little off)?
 - [ ] Over SCPI: `:GENerator:SOURce SOUNd`, `:GENerator:TONes:RUN? SMPTE,4,CH1`, `:GENerator:TONes:DATA?`;
       the MCP tool `generator_tone_test`.
-- [ ] The Test generator (ESP32) cannot play these: not built (see TODO.md run 97).
+- [ ] The Test generator (ESP32), after building and uploading the firmware of run 97 (`humhz` up to 50 kHz):
+      pick it under Generator in the Multitone tab, SMPTE/DIN/CCIF, probe from GPIO25 to CH1: the
+      sidebands should read as the generator's own (DAC steps of 13 mV), the low tone 12 dB above
+      the high one. Check `wave 1 sine 250 2 hum=0.5 humhz=8000` by hand first (two lines on the
+      scope, 4:1) and that the DMA path keeps up at 20 kHz (CCIF) with both channels busy.
 
 ### Run 96 (2026-12-19): Audio tests, the Sweep tab (branch `run-96`)
 Nothing of this has been recorded on the scope; the checks are on simulated systems. To do, in this order:

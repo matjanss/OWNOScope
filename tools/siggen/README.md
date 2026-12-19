@@ -58,7 +58,7 @@ each channel. They act at once and stop a running pattern.
 
 | Command | Output |
 | --- | --- |
-| `wave <ch> <square\|sine\|flat\|triangle\|up\|down> <hz> <vpp> [offset=1.65]` | 0.05 Hz to 50 kHz, `vpp` volts from lowest to highest around `offset`. Options `duty=50` (square), `phase=0` (degrees ahead of the other channel at the same frequency), `noise=<volts either way>`, `pink=<the same, most of it low>`, `hum=<vpp>` with `humhz=50`, `spike=<volts>` (50 µs long) with `every=1s` |
+| `wave <ch> <square\|sine\|flat\|triangle\|up\|down> <hz> <vpp> [offset=1.65]` | 0.05 Hz to 50 kHz, `vpp` volts from lowest to highest around `offset`. Options `duty=50` (square), `phase=0` (degrees ahead of the other channel at the same frequency), `noise=<volts either way>`, `pink=<the same, most of it low>`, `hum=<vpp>` with `humhz=50` (1 Hz to 50 kHz: a second sine, so two tones for an intermodulation test: `wave 1 sine 250 2 hum=0.5 humhz=8000` is a DIN pair, 4 to 1), `spike=<volts>` (50 µs long) with `every=1s` |
 | `ramp <ch> <vpp> [time=0ms]` | change a running wave's size, at once or evenly over `time` |
 | `float <ch>` | the pin neither driven nor pulled: the nearest to a probe pulled off |
 | `fire` | on both channels at once: start a `once` burst, or make a `step`'s next edge |

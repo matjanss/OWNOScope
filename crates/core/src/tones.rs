@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::ess::ifft;
 use crate::settings::Chan;
 use crate::spectrum::fft;
-use crate::stimulus::{Kind as Source, SOUND_RATE};
+use crate::stimulus::{Kind as Source, SOUND_RATE, Shape, Signal};
 
 /// Longest signal and shortest, seconds.
 pub const MOST_SECONDS: f64 = 10.0;
@@ -81,6 +81,8 @@ impl Kind {
 #[serde(default)]
 pub struct Test {
     pub kind: Kind,
+    /// What plays it: the sound output, or the test generator (the three fixed pairs).
+    pub source: Source,
     /// The sound output's level, per cent of the loudest the program plays.
     pub level: f64,
     pub input: Chan,
@@ -103,6 +105,7 @@ impl Default for Test {
     fn default() -> Self {
         Test {
             kind: Kind::Smpte,
+            source: Source::Sound,
             level: Source::Sound.default_level(),
             input: Chan::CH1,
             rate: SOUND_RATE,
@@ -123,8 +126,9 @@ impl Test {
         let fit = |v: f64, d: f64, lo: f64, hi: f64| if v.is_finite() { v.clamp(lo, hi) } else { d };
         self.rate = self.rate.clamp(8_000, 384_000);
         let top = TOP * f64::from(self.rate);
-        let (_, level) = Source::Sound.level();
-        self.level = fit(self.level, d.level, *level.start(), *level.end());
+        let (_, level) = self.source.level();
+        let level_default = self.source.default_level();
+        self.level = fit(self.level, level_default, *level.start(), *level.end());
         self.seconds = fit(self.seconds, d.seconds, LEAST_SECONDS, MOST_SECONDS);
         self.crest_db = fit(self.crest_db, d.crest_db, *CREST.start(), *CREST.end());
         self.spacing = fit(self.spacing, d.spacing, 200.0, top / 4.0);
@@ -159,8 +163,29 @@ impl Test {
         }
     }
 
-    /// Whether the signal fits the sample rate.
+    /// What the test generator is set to for the whole time, if that is what plays it: the
+    /// low tone and, as its second sine, the high one.
+    pub fn steady(&self) -> Option<Signal> {
+        let (lo, hi, ratio) = self.kind.pair().filter(|_| self.source == Source::TestGenerator)?;
+        Some(Signal {
+            shape: Shape::Sine,
+            hz: lo,
+            level: self.level * ratio / (ratio + 1.0),
+            offset: self.source.default_offset(),
+            hum: self.level / (ratio + 1.0),
+            hum_hz: hi,
+            ..Signal::default()
+        })
+    }
+
+    /// Whether the signal fits the source and its sample rate.
     pub fn check(&self) -> Result<(), String> {
+        match self.source {
+            Source::Sound => {}
+            Source::TestGenerator if self.kind.pair().is_some() => return Ok(()),
+            Source::TestGenerator => return Err("the test generator plays the three fixed pairs only".into()),
+            _ => return Err("the signals are played by the sound output or the test generator".into()),
+        }
         let top = self.top();
         if top > TOP * f64::from(self.rate) {
             return Err(format!(
