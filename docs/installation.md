@@ -141,6 +141,10 @@ The ARM packages **have not been tried on a Raspberry Pi** yet.
 Unpack the `.zip` into a folder of its own and start `ownoscope.exe`. Windows may warn
 about an unknown publisher. The scope needs the [WinUSB driver](#windows-1).
 
+If the program crashes at start (an `igvk64.dll` error in the event log, a fault in some
+Intel graphics drivers), open a command prompt in its folder and run
+`set WGPU_BACKEND=dx12 && ownoscope.exe`; see [troubleshooting](troubleshooting.md).
+
 ### FreeBSD
 
 **Little tried** (see [what has been tested](about.md#what-has-been-tested)). With the

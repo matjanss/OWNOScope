@@ -5,7 +5,7 @@ What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
 ## Run 91: arbitrary waves and patterns on the card (G5; 2026-12-19, branch `run-91`)
-Discussed first and split: 91 is this, 91b the new decoder-test patterns and the test
+Discussed first and split: 91 is this, 91b (dropped later, user 2026-12-19) the new decoder-test patterns and the test
 generator's arbitrary mode (both need the firmware and its toolchain, which this
 computer did not have). Built: `Wave`, `Source::arbitrary` (SDG, JDS6600, sound output;
 files: WAV, `.oszi`, capture CSV), `Source::pattern` and `generators/pattern.rs` (UART,

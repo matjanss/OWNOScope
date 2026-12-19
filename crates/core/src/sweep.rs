@@ -87,7 +87,7 @@ pub struct Sweep {
 }
 
 /// The fastest timebase of the scope whose screen holds `PERIODS` periods.
-fn timebase(hz: f64, limits: &Limits) -> f64 {
+pub fn timebase(hz: f64, limits: &Limits) -> f64 {
     limits.time_at_least((PERIODS / hz / HDIVS).min(SLOWEST))
 }
 

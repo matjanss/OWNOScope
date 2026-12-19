@@ -47,6 +47,7 @@ pub mod settings;
 pub mod setup;
 pub mod signal_files;
 pub mod softtrig;
+pub mod source_cal;
 pub mod sound;
 pub mod spectrogram;
 pub mod spectrum;
