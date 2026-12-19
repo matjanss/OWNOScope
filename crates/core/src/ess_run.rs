@@ -15,6 +15,7 @@ use crate::settings::{Chan, HDIVS, Pair, Settings};
 use crate::stimulus::{Kind, SOUND_RATE, Shape, Signal, Wave};
 use crate::stream::MOST_RATE;
 use crate::sweep;
+use crate::tones::{self, Test};
 use ownoscope_instruments::generators::{Burst, BurstKind};
 
 /// Seconds the scope is given to take its settings.
@@ -99,20 +100,46 @@ pub enum Step {
 #[derive(Clone, Debug)]
 pub struct Job {
     path: PathBuf,
-    sweep: Sweep,
-    reading: Reading,
+    reader: Reader,
+}
+
+/// What a recording is to be read as.
+#[derive(Clone, Copy, Debug)]
+enum Reader {
+    Sweep { sweep: Sweep, reading: Reading },
+    Tones(Test),
+}
+
+/// What a recording said.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Outcome {
+    Sweep(Analysis),
+    Tones(tones::Analysis),
 }
 
 impl Job {
-    /// The first channel of the recording, deconvolved. The file is removed.
-    pub fn run(&self) -> Result<Analysis, String> {
+    /// The first channel of the recording, read. The file is removed.
+    pub fn read(&self) -> Result<Outcome, String> {
         let read = std::fs::read(&self.path).map_err(|e| format!("could not read the recording: {e}"));
         let _ = std::fs::remove_file(&self.path);
         let signal = crate::signal_files::read(&read?)?;
         let record = signal.ch.iter().flatten().next().ok_or("the recording holds no channel")?;
         let rate = 1.0 / signal.dt;
-        let sweep = Sweep::new(self.sweep.f1, self.sweep.f2, self.sweep.seconds, rate)?;
-        ess::analyze(record, rate, &sweep, self.reading)
+        match self.reader {
+            Reader::Sweep { sweep, reading } => {
+                let sweep = Sweep::new(sweep.f1, sweep.f2, sweep.seconds, rate)?;
+                ess::analyze(record, rate, &sweep, reading).map(Outcome::Sweep)
+            }
+            Reader::Tones(test) => test.analyze(record, rate).map(Outcome::Tones),
+        }
+    }
+
+    /// The same, for a job of a sweep.
+    pub fn run(&self) -> Result<Analysis, String> {
+        match self.read()? {
+            Outcome::Sweep(a) => Ok(a),
+            Outcome::Tones(_) => Err("this is not a sweep".into()),
+        }
     }
 }
 
@@ -131,7 +158,7 @@ pub struct Run {
     pub wanted: Settings,
     /// The settings to restore at the end.
     pub original: Settings,
-    setup: Setup,
+    reader: Reader,
     path: PathBuf,
     /// Seconds recorded, and the rate it is at.
     seconds: f64,
@@ -172,19 +199,53 @@ impl Run {
         let played = Sweep::new(setup.f1, setup.f2, setup.seconds, f64::from(setup.rate))?;
         Sweep::new(setup.f1, setup.f2, setup.seconds, rate)?;
         let samples = played.signal();
-        let wave = Wave::new(&samples, 1.0 / f64::from(setup.rate))?;
+        let sweep = Sweep { f1: setup.f1, f2: setup.f2, seconds: setup.seconds, rate };
+        let reader = Reader::Sweep { sweep, reading: setup.reading };
+        let seconds = LEAD + setup.seconds + setup.reading.gate + 0.5;
+        Run::begin(current, wanted, &samples, setup.rate, setup.level, seconds, reader, path, now)
+    }
+
+    /// The same for one of the tests of `tones.rs`.
+    pub fn start_tones(current: Settings, test: Test, path: PathBuf, now: Duration) -> Result<(Run, Step), String> {
+        test.check()?;
+        let wanted = recording_settings(current, test.input);
+        let rate = wanted.sample_rate();
+        if rate > MOST_RATE * 1.01 {
+            return Err("this scope cannot hand out every sample fast enough".into());
+        }
+        if rate < 2.5 * test.top() {
+            return Err(format!("the scope records {rate:.0} samples a second: too few for {:.0} Hz", test.top()));
+        }
+        let samples = test.samples()?;
+        let seconds = LEAD + test.duration() + 0.5;
+        Run::begin(current, wanted, &samples, test.rate, test.level, seconds, Reader::Tones(test), path, now)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn begin(
+        current: Settings,
+        wanted: Settings,
+        samples: &[f32],
+        out_rate: u32,
+        level: f64,
+        seconds: f64,
+        reader: Reader,
+        path: PathBuf,
+        now: Duration,
+    ) -> Result<(Run, Step), String> {
+        let rate = wanted.sample_rate();
+        let wave = Wave::new(samples, 1.0 / f64::from(out_rate))?;
         let burst = Burst { kind: BurstKind::Cycles, cycles: 1, once: true, ..Burst::default() };
         let signal = Signal {
             shape: Shape::Arbitrary,
             hz: 1.0 / wave.seconds(),
             burst: Some(burst),
-            ..Kind::Sound.sweep_signal(1e3, true, setup.level)
+            ..Kind::Sound.sweep_signal(1e3, true, level)
         };
-        let seconds = LEAD + setup.seconds + setup.reading.gate + 0.5;
         let run = Run {
             wanted,
             original: current,
-            setup,
+            reader,
             path,
             seconds,
             rate,
@@ -276,9 +337,7 @@ impl Run {
             Phase::Recording { ends } => match record {
                 RecordState::Done(_) => {
                     self.phase = Phase::Over;
-                    let sweep =
-                        Sweep { f1: self.setup.f1, f2: self.setup.f2, seconds: self.setup.seconds, rate: self.rate };
-                    Step::Analyse(Job { path: self.path.clone(), sweep, reading: self.setup.reading })
+                    Step::Analyse(Job { path: self.path.clone(), reader: self.reader })
                 }
                 RecordState::Failed(e) => self.fail(format!("the recording failed: {e}")),
                 RecordState::Idle | RecordState::Stop => self.fail("the recording was stopped"),
@@ -347,7 +406,7 @@ mod tests {
         assert!(matches!(run.poll(at(3.0), &RecordState::Running(Progress::default())), Step::Wait));
         assert!(run.progress(at(4.0)) > 0.3 && run.progress(at(4.0)) < 0.6);
         let Step::Analyse(job) = run.poll(at(8.0), &RecordState::Done("written".into())) else { panic!() };
-        assert_eq!(job.sweep.rate, run.rate());
+        assert!(matches!(job.reader, Reader::Sweep { sweep, .. } if sweep.rate == run.rate()));
         assert!(run.over());
     }
 
@@ -412,10 +471,29 @@ mod tests {
             wav.extend(v.to_le_bytes());
         }
         std::fs::write(&path, wav).unwrap();
-        let job = Job { path: path.clone(), sweep, reading: Reading::default() };
+        let job = Job { path: path.clone(), reader: Reader::Sweep { sweep, reading: Reading::default() } };
         let a = job.run().unwrap();
         assert!((a.delay - 1.0).abs() < 2e-3, "{}", a.delay);
         assert!(!path.exists());
         assert!(job.run().is_err());
+    }
+
+    #[test]
+    fn a_tone_test_goes_the_same_way_with_its_own_signal() {
+        let test = Test { kind: tones::Kind::Din, seconds: 3.0, ..Test::default() };
+        let (mut run, step) = Run::start_tones(Settings::default(), test, PathBuf::from("tones.wav"), at(0.0)).unwrap();
+        assert!(matches!(step, Step::Apply(s) if s.ch.iter().filter(|c| c.on).count() == 1));
+        assert!((run.seconds() - (1.0 + 3.0 + 0.5)).abs() < 1e-9);
+        let Step::Play(signal, wave) = run.poll(at(1.0), &RecordState::Idle) else { panic!() };
+        assert!((wave.seconds() - 3.0).abs() < 1e-3 && signal.burst.is_some_and(|b| b.once));
+        assert!(matches!(run.armed(at(1.1)), Step::Record(..)));
+        // The swept test is as long as its steps.
+        let mut swept = Test { kind: tones::Kind::Swept, ..Test::default() };
+        swept.sanitize();
+        let (run, _) = Run::start_tones(Settings::default(), swept, PathBuf::new(), at(0.0)).unwrap();
+        assert!((run.seconds() - (1.5 + swept.duration())).abs() < 1e-9);
+        // A pair the sound output's rate cannot hold is refused.
+        let low = Test { kind: tones::Kind::Ccif, rate: 32_000, ..Test::default() };
+        assert!(Run::start_tones(Settings::default(), low, PathBuf::new(), at(0.0)).is_err());
     }
 }

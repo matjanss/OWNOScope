@@ -62,6 +62,7 @@ pub mod sweep;
 pub mod testutil;
 pub mod timeline;
 pub mod timeline_search;
+pub mod tones;
 pub mod tracking;
 pub mod ts_params;
 pub mod vds1022;
