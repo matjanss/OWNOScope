@@ -4,6 +4,18 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 95: Audio tests, the Impedance tab (A1; 2026-12-19, branch `run-95`)
+Agreed with the user: one window "Audio tests" with a tab per test (runs 96 and 97 add tabs), not
+a window each. `crates/core/src/impedance.rs` (Z = Rref · H / (1 − H) from the Bode reading) and
+`ts_params.rs` (Re from the smallest real part, Fs from the peak, Qms/Qes/Qts from the half-power
+points; Vas from a sealed box or an added mass) are pure and tested on simulated drivers.
+`src/app/audio_window.rs` is the window; it borrows the Bode plot's sweep (`Owner` in
+`bode_window.rs`; the Bode points wait aside meanwhile). Remote control (user: yes):
+`:GENerator:IMPedance:RUN`, `:DATA?`, `:RESult?` and the MCP tool `generator_impedance`.
+Manual: docs/features/audio-tests.md with a wiring drawing (`docs/images/impedance-wiring.svg`) and
+a picture from a simulated driver (`OWNOSCOPE_AUDIO_DEMO=1` makes it). **Nothing measured on the
+scope or with a real driver.** The rail icon (`FUNCTION`) is borrowed: no speaker glyph was checked in the font.
+
 ## Run 94: the generator and the spectrum (G8; 2026-12-19, branch `run-94`)
 Agreed with the user after discussing its use: not a gain trace (Bode does that), but a swept
 peak hold that shows harmonics and spurs. In the spectrum's popup: tune the card to the marker or

@@ -40,6 +40,8 @@ pub struct Held {
     source: Option<(Kind, String, Worker)>,
     points: Vec<Point>,
     summary: String,
+    /// The reference resistor of the last impedance sweep, ohms.
+    rref: f64,
 }
 
 impl Default for Held {
@@ -57,6 +59,7 @@ impl Default for Held {
             source: None,
             points: Vec::new(),
             summary: String::new(),
+            rref: 10.0,
         }
     }
 }
@@ -256,6 +259,51 @@ impl Instrument {
                     .collect::<Vec<_>>()
                     .join(";"),
             )),
+            // The impedance of a device in series with a reference resistor: rref,from,to,
+            // points per decade[,CH<source side>,CH<device>], like the sweep.
+            (["IMP", "RUN"], _) => {
+                let a = |i: usize| -> Result<f64, String> {
+                    number(args.get(i).ok_or(":GENerator:IMPedance:RUN rref,from,to,points per decade[,CH1,CH2]")?)
+                };
+                let (rref, from, to, per_decade) = (a(0)?, a(1)?, a(2)?, a(3)?);
+                if !(rref.is_finite() && rref > 0.0) {
+                    return Err("the reference resistor is a number of ohms above 0".into());
+                }
+                if !(1.0..=1000.0).contains(&per_decade) || from <= 0.0 || to < from {
+                    return Err("sweep from <= to in hertz, 1 to 1000 points per decade".into());
+                }
+                let channels = self.settings().channels();
+                let pair = match (args.get(4), args.get(5)) {
+                    (Some(x), Some(y)) => Pair::new(
+                        Chan::new(super::channel(x, channels)?, channels),
+                        Chan::new(super::channel(y, channels)?, channels),
+                    ),
+                    (None, None) => Pair::default(),
+                    _ => return Err("name both channels of the pair, or neither".into()),
+                };
+                let summary = self.generator_sweep(from, to, per_decade as u32, pair)?;
+                self.generator.rref = rref;
+                let found = crate::impedance::curve(&self.generator.points, rref);
+                let summary = match crate::ts_params::free_air(&found) {
+                    Some(f) => format!("{summary}; {}", parameters(&f)),
+                    None => format!("{summary}; no resonance peak to read parameters from"),
+                };
+                self.generator.summary = summary.clone();
+                query.then_some(Reply::Text(summary))
+            }
+            // Frequency in hertz, size in ohms and phase in degrees of each point.
+            (["IMP", "DATA"], true) => Some(Reply::Text(
+                crate::impedance::curve(&g.points, g.rref)
+                    .iter()
+                    .map(|z| format!("{:e},{:.4},{:.2}", z.hz, z.magnitude, z.phase_deg))
+                    .collect::<Vec<_>>()
+                    .join(";"),
+            )),
+            // Re, Fs, Zmax, Qms, Qes and Qts of the last impedance sweep, as a driver in free air.
+            (["IMP", "RES"], true) => Some(Reply::Text(
+                crate::ts_params::free_air(&crate::impedance::curve(&g.points, g.rref))
+                    .map_or_else(|| "none".to_string(), |f| parameters(&f)),
+            )),
             _ => return Err(format!("unknown generator command {:?}", path.join(":"))),
         };
         Ok(reply)
@@ -330,4 +378,9 @@ impl Instrument {
         }
         result
     }
+}
+
+/// The parameters of a free-air curve as `Re=…,Fs=…` words.
+fn parameters(f: &crate::ts_params::FreeAir) -> String {
+    format!("Re={:.3},Fs={:.2},Zmax={:.3},Qms={:.3},Qes={:.3},Qts={:.3}", f.re, f.fs, f.zmax, f.qms, f.qes, f.qts)
 }

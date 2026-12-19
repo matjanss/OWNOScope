@@ -187,6 +187,22 @@ fn tools() -> Value {
             }), &["from_hz", "to_hz"]),
         ),
         tool(
+            "generator_impedance",
+            "Sweep the chosen source through a reference resistor in series with the device under test, and \
+             return the device's impedance over frequency (ohms and degrees per point) and, where the curve \
+             has a resonance peak, the loudspeaker driver parameters Re, Fs, Zmax, Qms, Qes and Qts. CH1 measures the \
+             source's side of the resistor (device and resistor together), CH2 the device alone, or name \
+             the channels. Takes from seconds to minutes; the scope's settings are put back after.",
+            object(json!({
+                "resistor_ohms": number("the reference resistor, ohms"),
+                "from_hz": number("lowest frequency"),
+                "to_hz": number("highest frequency"),
+                "points_per_decade": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 10 },
+                "source_side_channel": { "type": "integer", "enum": [1, 2, 3, 4], "description": "default 1" },
+                "device_channel": { "type": "integer", "enum": [1, 2, 3, 4], "description": "default 2" },
+            }), &["resistor_ohms", "from_hz", "to_hz"]),
+        ),
+        tool(
             "scope_command",
             "Send SCPI-style commands (separated by ;) for what the other tools do not cover, such as \
              :TRIGger:STATus? or :CAPTure? 30. See the remote control page of the program's manual.",
@@ -474,6 +490,30 @@ fn call(link: &mut Link, name: &str, args: &Map<String, Value>) -> Result<String
                 .collect();
             Ok(json!({ "summary": summary, "points": points }).to_string())
         }
+        "generator_impedance" => {
+            check(
+                &["resistor_ohms", "from_hz", "to_hz", "points_per_decade", "source_side_channel", "device_channel"],
+                args,
+            )?;
+            let get = |key: &str| args.get(key).map(text_of).transpose();
+            let rref = get("resistor_ohms")?.ok_or("resistor_ohms")?;
+            let (from, to) = (get("from_hz")?.ok_or("from_hz")?, get("to_hz")?.ok_or("to_hz")?);
+            let per = get("points_per_decade")?.unwrap_or_else(|| "10".into());
+            let pair = match (get("source_side_channel")?, get("device_channel")?) {
+                (None, None) => String::new(),
+                (a, b) => format!(",CH{},CH{}", a.unwrap_or_else(|| "1".into()), b.unwrap_or_else(|| "2".into())),
+            };
+            let summary = link.ask(&format!(":GENerator:IMPedance:RUN? {rref},{from},{to},{per}{pair}"))?;
+            let data = link.ask(":GENerator:IMPedance:DATA?")?;
+            let points: Vec<Value> = data
+                .split(';')
+                .filter_map(|p| {
+                    let v: Vec<f64> = p.split(',').filter_map(|x| x.parse().ok()).collect();
+                    (v.len() == 3).then(|| json!({ "frequency_hz": v[0], "impedance_ohms": v[1], "phase_deg": v[2] }))
+                })
+                .collect();
+            Ok(json!({ "summary": summary, "points": points }).to_string())
+        }
         "scope_command" => {
             check(&["commands"], args)?;
             let commands = args.get("commands").and_then(Value::as_str).ok_or("commands is a text")?;
@@ -586,7 +626,7 @@ mod tests {
         assert_eq!(replies.len(), 4);
         assert_eq!(replies[0]["result"]["protocolVersion"], "2025-03-26");
         let tools = replies[1]["result"]["tools"].as_array().unwrap();
-        assert!(tools.iter().all(|t| t["inputSchema"]["type"] == "object") && tools.len() == 8);
+        assert!(tools.iter().all(|t| t["inputSchema"]["type"] == "object") && tools.len() == 9);
         assert_eq!(replies[2]["error"]["code"], -32601);
         assert_eq!(replies[3]["result"]["protocolVersion"], "2025-06-18");
         let mut out = Vec::new();

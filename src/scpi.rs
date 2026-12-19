@@ -33,7 +33,7 @@ const MOST_ERRORS: usize = 20;
 pub const NOT_A_NUMBER: &str = "9.9E37";
 
 /// The words of the commands, with the short form in capitals.
-const WORDS: [&str; 68] = [
+const WORDS: [&str; 69] = [
     "RUN",
     "STOP",
     "SINGle",
@@ -98,6 +98,7 @@ const WORDS: [&str; 68] = [
     "OUTPut",
     "FIRe",
     "SWEep",
+    "IMPedance",
     "POINts",
     "LEVel",
     "FREQuency",
@@ -1102,6 +1103,20 @@ mod tests {
         assert_eq!(ask(&mut i, ":GEN:SWE:POIN?"), "0");
         i.line(":GEN:SWE:RUN 100,1000");
         assert!(ask(&mut i, ":SYSTem:ERRor?").contains("points per decade"));
+    }
+
+    #[test]
+    fn the_impedance_sweep_checks_what_it_is_given_and_answers_before_one_ran() {
+        let (_session, mut i) = demo();
+        assert_eq!(ask(&mut i, ":GEN:IMP:DATA?"), "");
+        assert_eq!(ask(&mut i, ":GEN:IMP:RES?"), "none");
+        no_error(&mut i);
+        i.line(":GEN:IMP:RUN 10,100");
+        assert!(ask(&mut i, ":SYSTem:ERRor?").contains("points per decade"));
+        i.line(":GEN:IMP:RUN 0,100,1000,10");
+        assert!(ask(&mut i, ":SYSTem:ERRor?").contains("reference resistor"));
+        i.line(":GEN:IMP:RUN 10,100,1000,10,CH1");
+        assert!(ask(&mut i, ":SYSTem:ERRor?").contains("both channels"));
     }
 
     #[test]

@@ -3841,3 +3841,34 @@ fn a_calibration_is_described_by_its_age() {
     cal.lost = true;
     assert!(describe(Some(&cal), 1_000_000 + 100).starts_with("Stale, the connection was lost"));
 }
+
+/// The Audio tests window's sweep and the Bode plot's share one machine: the Bode plot's
+/// points wait while the other sweeps and are back after, and what the sweep read stays
+/// with the window that asked for it. The source is not there, so the sweep ends at once.
+#[test]
+fn the_audio_window_borrows_the_sweep_and_gives_the_bode_plot_its_points_back() {
+    use super::audio_window::Slot;
+    let ctx = egui::Context::default();
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::Demo;
+    s.audio.sweep.port = "/nonexistent/port".into();
+    let mut app = OscApp::build(&ctx, s, None);
+    draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
+    let kept = vec![crate::bode::Point { hz: 1e3, gain_db: -3.0, phase_deg: -45.0, coherence: None }];
+    app.bode.swept = kept.clone();
+    app.open.audio = true;
+    app.audio_demo();
+    let free = app.audio_points(Slot::Free).len();
+    assert!(free > 10);
+
+    app.start_sweep_as(&ctx, super::bode_window::Owner::Audio);
+    assert!(app.bode.running.is_some() && app.bode.swept.is_empty(), "the Bode points wait aside");
+    app.stop_sweep(String::new());
+    assert!(app.bode.running.is_none());
+    assert_eq!(app.bode.swept, kept, "back in the Bode plot");
+    // The sweep that ended was asked for the loaded slot or the free one: it holds only its own.
+    assert_eq!(app.audio_points(Slot::Loaded).len(), free, "the other measurement is left alone");
+    // Drawn with its window open, both tabs and the results.
+    draw_until(&mut app, &ctx, "the window drawn", |a| a.frame.is_some());
+    app.close();
+}

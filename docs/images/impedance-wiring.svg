@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 340" width="760" height="340" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <title>Wiring for an impedance measurement</title>
+  <rect width="760" height="340" fill="#ffffff"/>
+  <g stroke="#222" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- ground rail -->
+    <path d="M40 240 H690"/>
+    <path d="M365 240 v8 M355 248 h20 M359 254 h12"/>
+    <!-- source -->
+    <rect x="30" y="120" width="110" height="70" rx="6" fill="#f3f3f3"/>
+    <path d="M140 150 H170"/>
+    <path d="M85 190 V240"/>
+    <!-- amplifier -->
+    <path d="M170 115 L170 195 L255 155 Z" fill="#f3f3f3"/>
+    <path d="M255 155 H330"/>
+    <path d="M200 175 V240"/>
+    <!-- node A, resistor, node B -->
+    <path d="M330 155 H355 l6 -14 l12 28 l12 -28 l12 28 l12 -28 l6 14 H435"/>
+    <path d="M435 155 H460 H520"/>
+    <!-- driver -->
+    <rect x="520" y="120" width="100" height="70" rx="6" fill="#f3f3f3"/>
+    <path d="M570 190 V240"/>
+    <!-- oscilloscope -->
+    <rect x="300" y="10" width="220" height="40" rx="6" fill="#f3f3f3"/>
+    <!-- probes -->
+    <path d="M345 50 V155" stroke="#c98a00" stroke-width="3"/>
+    <path d="M460 50 V155" stroke="#0a8fc0" stroke-width="3"/>
+    <!-- ground clips -->
+    <path d="M520 30 H690 V240" stroke="#666" stroke-dasharray="6 5"/>
+  </g>
+  <g fill="#222">
+    <circle cx="345" cy="155" r="4"/>
+    <circle cx="460" cy="155" r="4"/>
+    <circle cx="690" cy="240" r="4"/>
+    <circle cx="85" cy="240" r="3"/><circle cx="200" cy="240" r="3"/><circle cx="570" cy="240" r="3"/>
+  </g>
+  <g text-anchor="middle" fill="#222">
+    <text x="85" y="150" font-weight="bold">Signal</text>
+    <text x="85" y="168">source</text>
+    <text x="205" y="159" font-size="12">amplifier</text>
+    <text x="570" y="150" font-weight="bold">Device</text>
+    <text x="570" y="168">(driver)</text>
+    <text x="410" y="35" font-weight="bold">Oscilloscope</text>
+    <text x="403" y="132">R ref</text>
+    <text x="403" y="196" font-size="12" fill="#555">10 Ω, 1 W or more</text>
+    <text x="365" y="276" fill="#555">common ground</text>
+  </g>
+  <g fill="#222">
+    <text x="272" y="82" fill="#c98a00" font-weight="bold">CH1</text>
+    <text x="272" y="97" font-size="12">probe tip at A</text>
+    <text x="474" y="82" fill="#0a8fc0" font-weight="bold">CH2</text>
+    <text x="474" y="97" font-size="12">probe tip at B</text>
+    <text x="318" y="148" font-weight="bold" font-size="12">A</text>
+    <text x="465" y="148" font-weight="bold" font-size="12">B</text>
+    <text x="560" y="52" font-size="12" fill="#555">both probe grounds</text>
+    <text x="560" y="67" font-size="12" fill="#555">to the common ground</text>
+  </g>
+  <text x="30" y="312" font-size="12" fill="#444">CH1 reads the voltage across the resistor and the device together, CH2 the voltage across</text>
+  <text x="30" y="328" font-size="12" fill="#444">the device alone. The current is the difference of the two, divided by R ref.</text>
+</svg>

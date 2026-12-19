@@ -93,6 +93,15 @@ impl BodeSetup {
     }
 }
 
+/// Which window the running sweep belongs to: they share the machinery, one sweep at a time.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(super) enum Owner {
+    #[default]
+    Bode,
+    /// The Impedance tab of the Audio tests window.
+    Audio,
+}
+
 /// Most levels besides the first.
 const MOST_BANDS: usize = 8;
 
@@ -112,6 +121,9 @@ pub(super) struct BodeState {
     pub(super) note: String,
     /// What the source was measured to put out (`--calibrate-source`), for this sweep.
     cal: Option<crate::source_cal::SourceCal>,
+    /// Whose sweep runs; the Bode plot's own points wait in `stash` while another's does.
+    pub(super) owner: Owner,
+    stash: Vec<Point>,
 }
 
 impl Default for BodeState {
@@ -127,6 +139,8 @@ impl Default for BodeState {
             reading: Err(tr("Waiting for a capture.").into()),
             note: String::new(),
             cal: None,
+            owner: Owner::Bode,
+            stash: Vec::new(),
         }
     }
 }
@@ -212,12 +226,31 @@ impl OscApp {
         }
     }
 
+    /// What the running sweep, or the one about to start, is set up with.
+    fn sweep_setup(&self, owner: Owner) -> BodeSetup {
+        match owner {
+            Owner::Bode => self.s.bode.clone(),
+            Owner::Audio => self.s.audio.sweep.clone(),
+        }
+    }
+
     pub(super) fn start_sweep(&mut self, ctx: &egui::Context) {
+        self.start_sweep_as(ctx, Owner::Bode);
+    }
+
+    pub(super) fn start_sweep_as(&mut self, ctx: &egui::Context, owner: Owner) {
+        // Another's sweep ends first, giving back what it kept.
+        self.stop_sweep(tr("Sweep stopped: another one started.").into());
+        self.bode.owner = owner;
+        if owner == Owner::Audio {
+            self.bode.stash = std::mem::take(&mut self.bode.swept);
+        }
         self.cancel_auto_set();
         self.close_capture();
         // Both set the scope up for themselves: its settings are put back first.
         self.stop_calibration(tr("Calibration stopped: the Bode sweep took the generator.").into());
-        let b = &self.s.bode;
+        let setup = self.sweep_setup(owner);
+        let b = &setup;
         let sine = b.sine;
         // What the source can do.
         let point = b.generator.sweep_signal(b.from, sine, b.level);
@@ -254,6 +287,11 @@ impl OscApp {
         let Some(sweep) = self.bode.running.take() else { return };
         self.s.settings = sweep.original;
         self.outputs.close(User::Bode);
+        if self.bode.owner == Owner::Audio {
+            let points = std::mem::replace(&mut self.bode.swept, std::mem::take(&mut self.bode.stash));
+            self.audio_sweep_ended(points);
+        }
+        self.bode.owner = Owner::Bode;
         self.bode.note = note;
         self.reset_statistics();
     }
@@ -262,7 +300,8 @@ impl OscApp {
         match step {
             Step::Wait => {}
             Step::Generate(hz) => {
-                let b = &self.s.bode;
+                let setup = self.sweep_setup(self.bode.owner);
+                let b = &setup;
                 let level = stimulus::level_at(b.level, &b.bands, hz);
                 // What the source gives for the frequency asked for is not always that.
                 let asked = self.bode.cal.as_ref().map_or(hz, |c| c.asked_for(hz));
@@ -303,7 +342,8 @@ impl OscApp {
                 self.take_step(step);
             }
             Err(e) => {
-                let b = &self.s.bode;
+                let setup = self.sweep_setup(self.bode.owner);
+                let b = &setup;
                 crate::source_cal::mark_lost(&crate::source_cal::key(&format!("{:?}", b.generator), &b.port));
                 self.stop_sweep(format!("Sweep stopped: {e}"));
             }
@@ -313,7 +353,9 @@ impl OscApp {
     pub(super) fn bode_window(&mut self, ctx: &egui::Context) {
         if !self.open.bode {
             // Nothing sweeps behind a closed window.
-            self.stop_sweep(tr("Sweep stopped.").into());
+            if self.bode.owner == Owner::Bode {
+                self.stop_sweep(tr("Sweep stopped.").into());
+            }
             return;
         }
         if self.bode.running.is_some() {
@@ -628,7 +670,7 @@ fn bode_buttons(
 
 /// A field for a level, in the unit of the generator.
 /// The names of the popup's rows, for the width of their column.
-fn popup_words() -> [&'static str; 10] {
+pub(super) fn popup_words() -> [&'static str; 10] {
     [
         tr("Input"),
         tr("Output"),
@@ -644,7 +686,7 @@ fn popup_words() -> [&'static str; 10] {
 }
 
 /// Which generator the sweep sets, and where it is.
-fn generator_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, setup: &mut BodeSetup, external: bool) {
+pub(super) fn generator_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, setup: &mut BodeSetup, external: bool) {
     if outputs::source_rows(ui, pal, column, &mut setup.generator, &mut setup.port, &mut setup.rate) {
         // Another unit.
         setup.level = setup.generator.default_level();
@@ -667,7 +709,7 @@ fn generator_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, setup: &mut Bo
 }
 
 /// The level of the sweep, and where it changes.
-fn level_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, setup: &mut BodeSetup) {
+pub(super) fn level_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, setup: &mut BodeSetup) {
     let kind = setup.generator;
     let tested = kind == Kind::TestGenerator;
     if tested && !setup.sine {
@@ -735,7 +777,7 @@ pub(super) fn parse_frequency(text: &str) -> Option<f64> {
 }
 
 /// The value of a curve at a frequency, straight between its points on the log scale.
-fn interpolate(curve: &[(f64, f64)], hz: f64) -> f64 {
+pub(super) fn interpolate(curve: &[(f64, f64)], hz: f64) -> f64 {
     let after = curve.partition_point(|p| p.0 < hz).clamp(1, curve.len().max(2) - 1);
     let (Some(a), Some(b)) = (curve.get(after - 1), curve.get(after)) else {
         return curve.first().map_or(0.0, |p| p.1);
@@ -745,18 +787,18 @@ fn interpolate(curve: &[(f64, f64)], hz: f64) -> f64 {
 }
 
 /// One of the two charts.
-struct Chart<'a> {
-    name: &'a str,
-    unit: &'a str,
+pub(super) struct Chart<'a> {
+    pub(super) name: &'a str,
+    pub(super) unit: &'a str,
     /// Grid steps to choose from.
-    steps: &'a [f64],
+    pub(super) steps: &'a [f64],
     /// A level to mark, and a frequency with its colour.
-    level: Option<f64>,
-    mark: Option<(f64, Color32)>,
+    pub(super) level: Option<f64>,
+    pub(super) mark: Option<(f64, Color32)>,
 }
 
 impl Chart<'_> {
-    fn draw(
+    pub(super) fn draw(
         &self,
         ui: &mut Ui,
         pal: &theme::Palette,

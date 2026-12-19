@@ -4010,3 +4010,45 @@ Führt die Quelle der Generatorkarte durch den Bereich und hält die Spitzen: wa
 
  captures each
  Aufnahmen je
+Added mass
+Zusatzmasse
+Audio tests
+Audiotests
+Box volume
+Gehäusevolumen
+CH{} measures the source's side of the resistor, CH{} the device across it.
+CH{} misst die Quellenseite des Widerstands, CH{} das Gerät dahinter.
+Cone diameter
+Membrandurchmesser
+Free air
+Freiluft
+Impedance
+Impedanz
+Impedance and Thiele-Small parameters of a loudspeaker driver
+Impedanz und Thiele-Small-Parameter eines Lautsprechers
+In a box
+Im Gehäuse
+Loaded
+Belastet
+Resistor
+Widerstand
+Second measurement
+Zweite Messung
+Source side
+Quellenseite
+Sweep it again in the box or with the mass, after a free-air sweep
+Nach dem Freiluft-Durchlauf noch einmal im Gehäuse oder mit der Masse messen
+Sweep stopped: another one started.
+Durchlauf beendet: ein anderer wurde gestartet.
+Sweep the driver as it is
+Den Lautsprecher so durchfahren, wie er ist
+Sweep the driver in free air for its parameters.
+Den Lautsprecher in Freiluft durchfahren, um seine Parameter zu erhalten.
+The reference resistor between the source and the device. Its size should be near the device's: about 10 Ω for a loudspeaker driver
+Der Referenzwiderstand zwischen Quelle und Gerät. Er sollte ungefähr so groß sein wie das Gerät: etwa 10 Ω bei einem Lautsprecher
+▶ Free air
+▶ Freiluft
+▶ Loaded
+▶ Belastet
+Setup
+Einrichtung

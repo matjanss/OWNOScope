@@ -130,6 +130,9 @@ The output stays as it is when the connection ends.
 | `:GENerator:SWEep:RUN from,to,per decade[,CH<a>,CH<b>]` | A stepped [Bode sweep](../features/bode.md#sweep) with the source's signal (sine unless the shape is square): CH1 to CH2 unless named. It waits until the sweep is over (from seconds to minutes: use a client that waits that long), puts the scope's settings back and switches the source off. With `?` it answers how it went |
 | `:GENerator:SWEep:DATA?` | The points of the last sweep: `hz,gain dB,phase degrees` separated by `;` |
 | `:GENerator:SWEep:POINts?`, `:GENerator:SWEep:STATus?` | How many points, and how it went |
+| `:GENerator:IMPedance:RUN rref,from,to,per decade[,CH<a>,CH<b>]` | The [impedance sweep](../features/audio-tests.md#impedance): a sweep like the one above through the reference resistor `rref` (ohms), CH<a> at the source's side of it (CH1 unless named), CH<b> across the device (CH2). With `?` it answers how it went, ending with the driver parameters (`Re=…,Fs=…,Zmax=…,Qms=…,Qes=…,Qts=…`) or that there is no resonance peak to read them from |
+| `:GENerator:IMPedance:DATA?` | The points of the last impedance sweep: `hz,ohms,phase degrees` separated by `;` |
+| `:GENerator:IMPedance:RESult?` | The parameters of that curve as a driver in free air, or `none` |
 
 ### Pass or fail (the mask test)
 
