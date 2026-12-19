@@ -24,6 +24,8 @@ of a card folds the two cards of its row to their number, volts/div and coupling
 unfolds them. The `>` beside the channel's number folds the two to one line: number,
 name and switch. With four channels, CH1 and CH2 fold apart from CH3 and CH4. A channel that is off keeps its card, greyed.
 
+![The inspector: the two channel cards, the Timebase card and the Trigger card.](../images/cards.png)
+
 | Setting | What it does |
 | --- | --- |
 | Channel on | Switches the channel off altogether, in the scope too. With one channel off, captures come about a third faster; the highest sample rate stays 100 MS/s. Keys 1 and 2 |
@@ -240,6 +242,8 @@ without a window always ignore crosstalk.
 **Identify** (next to Auto set) names what is on the inputs, for an unknown signal
 where you would otherwise have to guess the decoder and its settings first. It looks at
 the capture on the screen and opens a window with one card per input:
+
+![The Identify window: one card per input with what was found and an Apply button.](../images/identify.png)
 
 - **Flat or steady:** DC level; a single edge.
 - **Two levels** (a logic signal): a **clock**, **PWM** or a **pulse train** when the

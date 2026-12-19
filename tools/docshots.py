@@ -241,6 +241,23 @@ shot(
 shot("probe-compensation", ["square 1 1k"], {"settings": {"tdiv": 2e-4, "ch": [{"vdiv_idx": 7}, {}]}}, views="probe", crop=(30, 53, 431, 344))
 shot("status-demo", [], {}, crop=(0, 0, 1360, 45), env={"OWNOSCOPE_NOLIVE": "1"})
 
+# ---- Run 101: pictures for what had none ----
+UART_LOG = ["clear", "uart 1 9600 8N1 48 65 6c 6c 6f 21", "run period=20ms"]
+shot("cards", ["pair 1k delay=200us"], {"settings": {"tdiv": 2e-4}}, crop=(1030, 45, 1360, 780))
+shot("settings-appearance", [], {}, crop=(41, 61, 740, 593), env={**DEMO, "OWNOSCOPE_PREFS": "Appearance"})
+shot("settings-files", [], {}, crop=(41, 61, 740, 593), env={**DEMO, "OWNOSCOPE_PREFS": "Files"})
+shot("settings-connection", [], {}, crop=(41, 61, 740, 593), env={"OWNOSCOPE_PREFS": "Scope connection"})
+shot("settings-auto-set", [], {}, crop=(41, 61, 740, 593), env={**DEMO, "OWNOSCOPE_PREFS": "Run and auto set"})
+shot("settings-computer", [], {}, crop=(41, 61, 740, 593), env={**DEMO, "OWNOSCOPE_PREFS": "Computer & remote"})
+shot("trigger-software", ["pair 1k delay=200us"], {"settings": {"tdiv": 2e-4}}, views="softtrig", crop=(1030, 440, 1360, 820))
+shot("decoded-log", UART_LOG, UART, views="declog", crop=(30, 53, 1016, 692))
+shot("trigger-hunt", UART_LOG, UART, views="hunt", crop=(30, 53, 1016, 692))
+shot("identify", ["pair 1k delay=200us"], {"settings": {"tdiv": 2e-4}}, views="identify", crop=(30, 53, 1016, 692))
+shot("scrollback-settings", ["pair 1k"], {"settings": {"tdiv": 2e-4}}, crop=(60, 53, 700, 692), env={"OWNOSCOPE_POPUP": "scrollback"})
+shot("bode-settings", ["pair 1k"], PAIR_FILTER, crop=(35, 53, 700, 692), env={"OWNOSCOPE_POPUP": "bode"})
+shot("references", ["pair 1k delay=200us"], {"settings": {"tdiv": 2e-4}}, crop=(60, 53, 700, 692), env={"OWNOSCOPE_POPUP": "references"})
+
+
 def siggen(commands):
     cmd = [BIN, "--siggen", "; ".join(commands)]
     port = os.environ.get("DOCSHOTS_PORT") or next(iter(sorted(Path("/dev").glob("cu.usbserial*"))), None)

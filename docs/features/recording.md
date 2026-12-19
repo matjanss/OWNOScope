@@ -72,6 +72,8 @@ Without the window:
 like and writes its messages to a file, for example the NMEA 0183 sentences of a GPS
 receiver. The signal is read without gaps, so no message is missed between captures.
 
+![The Decoded log window: channel, baud rate, format, what to read it as and where to write it.](../images/decoded-log.png)
+
 1. Put the line on one of the channels and set the timebase to **5 ms/div or slower** (100 kS/s;
    a baud rate needs four samples a bit, so 9600 baud is fine, 19 200 is the highest standard rate that fits).
 2. Choose the channel, baud rate, data bits, parity, stop bits and idle level, what to

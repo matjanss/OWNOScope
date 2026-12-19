@@ -12,6 +12,8 @@ What the scope has seen is kept on one line of time, shown as a strip under the 
 It is the only place to look back at: captures, the signal between them, search and
 series files all work from it.
 
+![The scrollback settings popup: what to keep, and how much memory.](../images/scrollback-settings.png)
+
 - **Faster than 5 ms/div** the strip holds the captures, with the time between them that
   no capture saw left empty.
 - **At 5 ms/div and slower** (up to 100 000 samples per second) the signal is read

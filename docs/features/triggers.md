@@ -134,6 +134,8 @@ keep only those that match: the **Software** tab of the Trigger card. Opening th
 changes nothing in the scope's own trigger, which stays as the Regular or Alternate tab
 set it; a line at the top of the tab says what it is, with the mode under it.
 
+![The Software tab of the Trigger card: look for a runt pulse, with its levels.](../images/trigger-software.png)
+
 The scope captures as it always does (its own trigger still decides where each capture
 sits). Captures that do not match are never shown, counted, logged, mask tested or marked
 on the [scrollback strip](history-testing.md#scrollback).
@@ -179,6 +181,8 @@ screen. It puts the scope in Normal mode and tries trigger levels one after the 
 at each of a list of holdoffs, waiting at every step for the scope to trigger. It stops
 on the first capture that triggers, with the scope stopped on that capture and the level
 and holdoff that caught it in the window.
+
+![The Trigger hunt window: the levels and holdoffs to try, and the Start hunt button.](../images/trigger-hunt.png)
 
 - **Levels:** the first and last level in volts and how many steps lie between them,
   evenly. They belong to the channel the trigger is set to. Levels beyond five divisions
