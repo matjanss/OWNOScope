@@ -35,8 +35,15 @@ sound output has not been measured on the scope.
 | DC (a steady **Voltage**) | yes | yes | yes | no |
 | White noise | yes | yes | yes | yes |
 | Pink noise | yes | no (white) | no (white) | yes |
+| Arbitrary (a wave from a file) | not yet | yes | yes | yes |
 | Floating (as a probe pulled off) | yes | no | no | no |
 
+- **File** (Arbitrary): a sound file (WAV), an `.oszi` file or a capture of this program
+  (CSV). The first channel it has, all of it, is one period; its size is scaled to fill
+  the **Level**, about the **Offset**, and **Frequency** is how often a second it is played
+  (it starts at one over the file's length, so the file plays at its own speed). The SDG
+  takes 8192 points, the JDS6600 2048: a longer file is thinned. The SDG's and the
+  JDS6600's commands for it are from their descriptions and not tried on a device.
 - **Frequency**: drag it or type it, with k or M. **1 kHz** and **A440** (concert pitch)
   set the reference tones. Where the generator puts out something else, the card says so.
 - **Level**: peak to peak in volts; for the sound output, in percent of the loudest the
@@ -57,8 +64,25 @@ The sound output always plays on both sides, left and right.
 
 ## Mode
 
-With the test generator and the sound output, **Mode** says what is done with the shape;
-only that mode's rows are shown. The Siglent SDG and the JDS6600 do not have it here.
+With the test generator and the sound output, **Mode** says what is done with the shape
+(or, as **Pattern**, that it is a pattern); only that mode's rows are shown. The Siglent SDG and the JDS6600 do not have it here.
+
+### Pattern
+
+A digital pattern, played over and over: **Protocol** (UART, I2C, SPI, pulses, and on the
+test generator CAN, LIN and 1-Wire), its rate, its **Bytes** in hex and the rows its
+protocol has (a serial **Format** such as 8N1, an I2C or CAN **Address**, **SPI mode**,
+the pulses' **Width**, **Rest** and **Count**). **Fault** puts in a mistake for a decoder
+to find: wrong parity, a missing stop bit, no acknowledge, a wrong CRC or checksum.
+**Every** is the time from one repetition to the next.
+
+- The **test generator** plays it from its own commands (the lines are in
+  `tools/siggen/README.md`, "Patterns"): CH1 and CH2 as that page says (I2C and SPI: clock
+  left, data right), 0 to 3.3 V.
+- The **sound output** plays the first four as samples, clock or the one serial line on
+  the left and data on the right, at 48 kHz: UART up to about 9600 baud, I2C and SPI up to
+  about 2 kHz clock. It is for trying a decoder: the line's level drifts back to 0 V and
+  a real receiver would need a comparator. A pattern too long for **Every** is refused.
 
 ### Steady
 

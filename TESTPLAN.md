@@ -21,6 +21,20 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 91 (2026-12-19): arbitrary waves and patterns (branch `run-91`, not merged)
+By unit tests only (the encoders' bits, the commands' text, the sound voice's samples);
+no scope, generator or sound cable here, and the SDG and JDS6600 commands are from
+descriptions. Try it, then say whether to merge.
+- [ ] Sound output, Shape Arbitrary, a WAV of a few periods of a sine: scope shows it at the
+      file's own frequency; a capture saved from the program plays back like the original
+- [ ] Sound output, Mode Pattern, UART 9600 8N1 `48 65` and I2C 2 kHz: the decoders read
+      them (left to CH1, right to CH2); Fault "Wrong parity" shows as an error
+- [ ] Test generator, Mode Pattern: UART, I2C, SPI, CAN, LIN, 1-Wire and pulses play as the
+      commands of `tools/siggen/README.md` do; Fault rows give the faults
+- [ ] Siglent SDG (if there is one): Arbitrary sends the wave (`C1:WVDT`, `C1:ARWV`); check
+      its screen. JDS6600: `:a01=` and wave 36
+- [ ] `--bench` has no case for this yet: add "generator patterns" when the board is wired
+
 ### Run 90b (2026-12-17): one behaviour for the scope graph (branch `graph-view`, not merged)
 By automated tests on the demo signal only: no VDS1022 was on USB. Try it, then say
 whether to merge.
