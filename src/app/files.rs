@@ -296,6 +296,7 @@ mod tests {
             "fft_source",
             "fft_window",
             "fft_span",
+            "fft_width",
             "fft_from",
             "fft_marker",
             "fft_reference",

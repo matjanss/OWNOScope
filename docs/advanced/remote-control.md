@@ -111,6 +111,26 @@ Without a held capture, each query waits for a new capture made with the setting
 they are (or reads the last one when stopped). **To read several values or both
 channels from the same capture, send `:CAPTure?` first.**
 
+### Signal generator
+
+The [signal sources](../features/generator.md) can be driven over the same connection. The
+source belongs to the connection that chose it (another connection has its own, and a
+source the window holds is busy there: one device, one user). Nothing is read from or
+written to files, so a sweep takes no [calibration](../features/generator.md) of the source.
+The output stays as it is when the connection ends.
+
+| Command | |
+| --- | --- |
+| `:GENerator:SOURce TEST\|SIGlent\|JDS6600\|SOUNd[,"<port>"]` | Choose the source and where it is (an empty port finds it); its level goes back to the source's usual one. Opened when first needed |
+| `:GENerator:SOURce?` | Kind, port and `open` or `closed` |
+| `:GENerator:SHAPe SINe\|SQUare\|PULSe\|TRIangle\|RAMP\|RDOWn\|DC\|NOISe\|PINK` | An error where the source has no such shape |
+| `:GENerator:FREQuency <hz>`, `:LEVel <v>`, `:OFFSet <v>`, `:DUTY <percent>` | The level is in the source's own unit (volts peak to peak; percent of full scale for the sound output); with the output on, the change goes out at once. Each has a query |
+| `:GENerator:OUTPut ON\|OFF` | Put the signal out, or switch the source off; `?` says which. A failed start leaves it off |
+| `:GENerator:FIRe` | Start the burst that waits, or make the edge |
+| `:GENerator:SWEep:RUN from,to,per decade[,CH<a>,CH<b>]` | A stepped [Bode sweep](../features/bode.md#sweep) with the source's signal (sine unless the shape is square): CH1 to CH2 unless named. It waits until the sweep is over (from seconds to minutes: use a client that waits that long), puts the scope's settings back and switches the source off. With `?` it answers how it went |
+| `:GENerator:SWEep:DATA?` | The points of the last sweep: `hz,gain dB,phase degrees` separated by `;` |
+| `:GENerator:SWEep:POINts?`, `:GENerator:SWEep:STATus?` | How many points, and how it went |
+
 ### Pass or fail (the mask test)
 
 | Command | |

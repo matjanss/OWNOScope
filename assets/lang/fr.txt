@@ -2337,6 +2337,9 @@ Logiciel
 Type a value and press Enter, or pick one from the list
 Saisir une valeur puis Entrée, ou la choisir dans la liste
 
+Type a value and press Enter, pick one from the list or turn the wheel over the spectrum
+Saisir une valeur puis Entrée, la choisir dans la liste ou tourner la molette sur le spectre
+
 Spectrogram
 Spectrogramme
 

@@ -208,8 +208,11 @@ pub struct Saved {
     fft: bool,
     fft_source: usize,
     fft_window: Window,
-    /// Index into the list of frequency spans.
+    /// Index into the list of frequency spans: only what files from before `fft_width` hold.
     fft_span: usize,
+    /// Hertz across the spectrum, wherever the wheel and the popup have put it; 0 until then,
+    /// when `fft_span` says.
+    fft_width: f64,
     /// Frequency at the left edge of the spectrum.
     fft_from: f64,
     /// The spectrogram's own span, an index into `views::SPANS`, and its left edge.
@@ -391,6 +394,7 @@ impl Default for Saved {
             fft_source: 0,
             fft_window: Window::Hann,
             fft_span: 0,
+            fft_width: 0.0,
             fft_from: 0.0,
             spectrogram_span: 0,
             spectrogram_from: 0.0,
@@ -550,6 +554,7 @@ impl Saved {
             s.zoom_middle = 0.0;
         }
         s.fft_span = s.fft_span.min(views::SPANS.len() - 1);
+        s.fft_width = if s.fft_width.is_finite() { s.fft_width.max(0.0) } else { 0.0 };
         s.spectrogram_span = s.spectrogram_span.min(views::SPANS.len() - 1);
         s.spectrogram_view.sanitize();
         let within = |v: f64, lo: f64, hi: f64, usual: f64| if v.is_finite() { v.clamp(lo, hi) } else { usual };
@@ -600,6 +605,8 @@ enum Drag {
     CursorF(usize),
     /// Moving the spectrum sideways; the frequency that was at its left edge.
     Spectrum(f64),
+    /// The same on a logarithmic axis: the frequencies at its left and right edge.
+    SpectrumLog(f64, f64),
     /// Moving the zoom window; where it was taken hold of, from its middle.
     Zoom(egui::Vec2),
     /// Selecting an area to zoom into, from this corner.

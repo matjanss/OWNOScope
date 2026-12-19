@@ -172,7 +172,7 @@ impl OscApp {
                         (((pane.plot.center().y - y) / pane.div_h()) as f64 - cursor_offset) * cursor_per_div;
                 }
                 // Moved above; the rest are dragged on the spectrum, never on this screen.
-                Drag::Pan | Drag::CursorF(_) | Drag::Spectrum(_) => {}
+                Drag::Pan | Drag::CursorF(_) | Drag::Spectrum(_) | Drag::SpectrumLog(..) => {}
             }
         }
         if resp.drag_stopped() {

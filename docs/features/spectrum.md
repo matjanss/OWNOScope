@@ -44,7 +44,7 @@ beside them, the button again or Esc closes them. Source and window are shared w
 | Scale | **dB** (logarithmic, to see weak and strong together) or **Linear** RMS volts or amps |
 | Unit | **dBV** (against 1 V RMS), **dBm** (power into 50 Ω; voltages only) or **dBu** (against 0.775 V; voltages only) |
 | Top of scale | The reference level: follows the signal, or **Fixed** |
-| Span | How wide a stretch of frequencies is shown |
+| Span | How wide a stretch of frequencies is shown: type it, pick a usual one from the list, or turn the wheel over the spectrum |
 | Starts at | Where that stretch begins; or drag the spectrum sideways |
 | Finer steps in a narrow span | [Zoom FFT](#zoom-fft) |
 
@@ -91,8 +91,12 @@ power.
   Off by default. It moves with the window, the record's length and the averaging; a
   peak only a few dB above it may be noise.
 - **Logarithmic frequency axis**: every decade the same width, from the first
-  frequency above zero, with lines at 1, 2 and 5 of each decade. Off by default; the
-  spectrum is then not dragged sideways.
+  frequency above zero, with lines at 1, 2 and 5 of each decade. Off by default. The
+  wheel and dragging work on it too, in the logarithm.
+- **Wheel and drag**: the wheel over the spectrum narrows (turned away from you) and
+  widens the span about the pointer, so that the frequency under it stays put, down to a
+  few bins; drag the picture sideways to move through the band and pick out peaks. The span
+  is kept in hertz, so it stays when the timebase changes.
 - **Phase of each frequency**: drawn below the spectrum, for the capture on screen. 0° is
   a cosine at its peak at the trigger; a sine rising there reads −90°.
 

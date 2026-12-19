@@ -2337,6 +2337,9 @@ Software
 Type a value and press Enter, or pick one from the list
 Wert eintippen und Enter drücken oder aus der Liste wählen
 
+Type a value and press Enter, pick one from the list or turn the wheel over the spectrum
+Wert eintippen und Enter drücken, aus der Liste wählen oder das Rad über dem Spektrum drehen
+
 Spectrogram
 Spektrogramm
 

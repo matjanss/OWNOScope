@@ -41,6 +41,15 @@ pub(super) fn factor_text(f: f64) -> String {
 }
 /// Parts of the full frequency range the spectrum can show, starting at 0 Hz.
 pub(super) const SPANS: [f64; 7] = [1.0, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01];
+
+/// Hertz across a spectrum that reaches `max_hz`: `width` where one was set, else the
+/// part of it that `SPANS[index]` says.
+pub(super) fn spectrum_width(width: f64, index: usize, max_hz: f64) -> f64 {
+    match width > 0.0 {
+        true => width.min(max_hz),
+        false => max_hz * SPANS[index.min(SPANS.len() - 1)],
+    }
+}
 /// The window of the transform, with the shape number of a Kaiser window.
 pub(super) fn window_choice(ui: &mut Ui, id: &str, window: &mut Window) {
     // The list names the kinds: a Kaiser window keeps its β while it stays one.
@@ -695,9 +704,15 @@ impl OscApp {
         })
     }
 
+    /// Hertz across the spectrum of `max_hz`: the one set, or the fixed fraction an older
+    /// file chose.
+    fn fft_width(&self, max_hz: f64) -> f64 {
+        spectrum_width(self.s.fft_width, self.s.fft_span, max_hz)
+    }
+
     /// The frequencies at the left and right edge of the spectrum.
     fn spectrum_edges(&self, max_hz: f64) -> (f64, f64) {
-        let width = max_hz * SPANS[self.s.fft_span.min(SPANS.len() - 1)];
+        let width = self.fft_width(max_hz);
         let from = self.s.fft_from.clamp(0.0, (max_hz - width).max(0.0));
         (from, from + width)
     }
@@ -1078,17 +1093,41 @@ impl OscApp {
                 let i = if distance(0) <= distance(1) { 0 } else { 1 };
                 (distance(i) < 8.0).then_some(Drag::CursorF(i))
             });
-            // Anywhere else the spectrum itself is moved sideways (on a linear axis).
-            if self.drag.is_none() && !log {
-                self.drag = Some(Drag::Spectrum(from));
+            // Anywhere else the spectrum itself is moved sideways.
+            if self.drag.is_none() {
+                self.drag = Some(if log { Drag::SpectrumLog(axes.low, until) } else { Drag::Spectrum(from) });
             }
         }
         if resp.dragged()
-            && let (Some(Drag::Spectrum(began)), Some(p), Some(origin)) =
-                (self.drag, resp.interact_pointer_pos(), ui.input(|i| i.pointer.press_origin()))
+            && let (Some(p), Some(origin)) = (resp.interact_pointer_pos(), ui.input(|i| i.pointer.press_origin()))
         {
-            let moved = ((p.x - origin.x) / plot.width()) as f64 * span;
-            self.s.fft_from = (began - moved).clamp(0.0, (spec.max_hz() - span).max(0.0));
+            let moved = ((p.x - origin.x) / plot.width()) as f64;
+            let (bin, max) = (spec.bin_hz, spec.max_hz());
+            match self.drag {
+                Some(Drag::Spectrum(began)) => {
+                    let (a, b) = spectrum_axes::pan_linear((began, began + span), moved, max);
+                    (self.s.fft_from, self.s.fft_width) = (a, b - a);
+                }
+                Some(Drag::SpectrumLog(low, until)) => {
+                    let (a, b) = spectrum_axes::pan_log((low, until), moved, bin, max);
+                    (self.s.fft_from, self.s.fft_width) = (a, b - a);
+                }
+                _ => {}
+            }
+        }
+        // The wheel zooms about the pointer, which keeps the frequency under it (turned
+        // away from the user: closer, as on the scope screen).
+        if resp.hovered()
+            && let (Some(p), Some((turn, _))) = (resp.hover_pos().filter(|p| plot.contains(*p)), ui_kit::wheel_turn(ui))
+        {
+            let part = ((p.x - plot.left()) / plot.width()) as f64;
+            let factor = 1.3f64.powf(turn as f64);
+            let (bin, max) = (spec.bin_hz, spec.max_hz());
+            let (a, b) = match log {
+                true => spectrum_axes::zoom_log((axes.low, until), part, factor, bin, max),
+                false => spectrum_axes::zoom_linear((from, until), part, factor, bin, max),
+            };
+            (self.s.fft_from, self.s.fft_width) = (a, b - a);
         }
         // A click puts the marker there, or on a peak close by.
         if resp.clicked()
