@@ -3070,6 +3070,42 @@ fn the_spectrum_holds_marks_and_rates_the_signal() {
 }
 
 #[test]
+fn the_spectrum_tunes_the_generator_and_tracks() {
+    use spectrum::TraceMode;
+    let s = Saved {
+        fft: true,
+        fft_mode: TraceMode::Live,
+        fft_span: 3,
+        settings: Settings { time_per_div: 2e-3, ..Settings::default() },
+        ..Saved::default()
+    };
+    let mut app = draw(s, [1360.0, 820.0]);
+    // Tuned to the marker: the card follows and switches on.
+    app.s.fft_marker = Some(2500.0);
+    app.tune_generator();
+    assert_eq!(app.s.generator.signal.hz, 2500.0);
+    assert!(app.generator.on);
+    // The span on screen goes to Bode.
+    app.span_to_bode();
+    assert!(app.open.bode && app.s.bode.source == bode_window::Source::Sweep);
+    let (from, until) = app.spectrum_edges(app.spectrum().unwrap().0.max_hz());
+    assert_eq!((app.s.bode.from, app.s.bode.to), (from.max(crate::sweep::LOWEST_HZ), until));
+    // Tracking steps the card's frequency, holds peaks, and gives the card back.
+    app.s.settings.running = true;
+    app.track.steps = 3;
+    app.track.captures = 1;
+    app.start_tracking();
+    assert!(app.track.running.is_some(), "{}", app.track.note);
+    assert_eq!(app.s.fft_mode, TraceMode::PeakHold);
+    let first = app.s.generator.signal.hz;
+    assert!((from.max(1.0)..=until).contains(&first), "{first}");
+    app.stop_tracking("stopped".into());
+    assert_eq!(app.s.generator.signal.hz, 2500.0);
+    assert!(app.track.running.is_none());
+    app.close();
+}
+
+#[test]
 fn channel_names_show_and_are_saved_with_captures() {
     let mut app = draw(Saved { statistics: true, ..Saved::default() }, [1360.0, 820.0]);
     let before = app.stats.n;
@@ -3658,6 +3694,55 @@ fn a_bode_sweep_of_the_window_on_the_test_generator() {
     for p in points {
         assert!(p.gain_db.abs() < 1.0 && p.phase_deg.abs() < 5.0, "{p:?}");
     }
+    app.close();
+}
+
+/// Tracking on the real scope with the test generator's CH1 wired to the scope.
+#[test]
+#[ignore = "needs the scope and the test generator (tools/siggen)"]
+fn tracking_the_spectrum_on_the_test_generator() {
+    use spectrum::TraceMode;
+    fn pump(app: &mut OscApp, ctx: &egui::Context) {
+        let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+        output.textures_delta.clear();
+    }
+    let (ctx, mut app) = on_the_scope();
+    app.s.fft = true;
+    (app.s.fft_from, app.s.fft_width) = (0.0, 6000.0);
+    app.s.settings.time_per_div = 1e-3;
+    app.s.panel.generator_open = true;
+    app.s.generator.port = "/dev/cu.usbserial-0001".into();
+    app.s.generator.signal.shape = ownoscope_instruments::generators::Shape::Sine;
+    app.s.generator.signal.hz = 1000.0;
+    draw_within(&mut app, &ctx, 40, "captures at 1 ms/div", |a| {
+        a.frame.as_ref().is_some_and(|f| f.settings.time_per_div == 1e-3)
+    });
+    app.track.steps = 5;
+    app.track.captures = 3;
+    app.start_tracking();
+    assert!(app.track.running.is_some(), "{}", app.track.note);
+    let mut asked = Vec::new();
+    for _ in 0..4000 {
+        if app.track.running.is_none() {
+            break;
+        }
+        if asked.last() != Some(&app.s.generator.signal.hz) {
+            asked.push(app.s.generator.signal.hz);
+        }
+        pump(&mut app, &ctx);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    eprintln!("asked {asked:?}; note: {}", app.track.note);
+    assert!(app.track.running.is_none(), "still tracking: {}", app.track.note);
+    assert!(app.track.note.starts_with("Tracking done"), "{}", app.track.note);
+    assert_eq!(app.s.fft_mode, TraceMode::PeakHold);
+    let (spec, _) = app.spectrum().unwrap();
+    let found = spec.markable(usize::MAX, app.s.fft_excursion);
+    let peaks: Vec<f64> = found.iter().map(|c| c.hz).collect();
+    eprintln!("peaks {peaks:?}");
+    let near = |hz: f64| peaks.iter().any(|p| (p - hz).abs() < 100.0);
+    let seen = asked.iter().filter(|&&hz| near(hz)).count();
+    assert!(seen >= 3, "only {seen} of {asked:?} left a peak: {peaks:?}");
     app.close();
 }
 

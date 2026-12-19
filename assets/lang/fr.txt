@@ -3947,3 +3947,66 @@ Balayage arrêté : la source est en cours d’étalonnage.
 Switched off: the source is being calibrated.
 Éteint : la source est en cours d’étalonnage.
 
+
+Nothing to tune to: there is no peak yet.
+Rien à accorder : aucun pic pour l'instant.
+
+Tracking stopped: the generator was tuned by hand.
+Suivi arrêté : le générateur a été accordé à la main.
+
+Generator tuned to {}.
+Générateur accordé sur {}.
+
+Bode sweep range set to {} to {}.
+Plage du balayage de Bode : {} à {}.
+
+Start the scope first: tracking needs captures.
+Démarrez d'abord l'oscilloscope : le suivi a besoin de captures.
+
+Open the spectrum first.
+Ouvrez d'abord le spectre.
+
+Tracking needs a steady, repeating signal on the generator card.
+Le suivi demande un signal stable et périodique sur la carte du générateur.
+
+Tracking…
+Suivi…
+
+Tracking stopped: the generator went off.
+Suivi arrêté : le générateur s'est éteint.
+
+Tracking stopped: the generator was changed.
+Suivi arrêté : le générateur a été modifié.
+
+Tracking stopped: the spectrum was closed.
+Suivi arrêté : le spectre a été fermé.
+
+Tracking gave up: no captures arrived.
+Suivi abandonné : aucune capture reçue.
+
+Tune to marker or peak
+Accorder sur le marqueur ou le pic
+
+Sets the Signal generator card to this frequency and switches it on
+Règle la carte du générateur sur cette fréquence et l'allume
+
+Sweep this span in Bode
+Balayer cette plage dans Bode
+
+Takes the frequencies on screen as the range of the Bode window's sweep
+Prend les fréquences affichées comme plage du balayage de Bode
+
+Stop tracking
+Arrêter le suivi
+
+Tracking stopped.
+Suivi arrêté.
+
+Track this span
+Suivre cette plage
+
+Steps the generator card's source across the span and holds the peaks: what the thing under test does at each frequency, harmonics and spurs included
+Fait parcourir la plage à la source de la carte et garde les pics : ce que fait l'objet testé à chaque fréquence, harmoniques et raies parasites comprises
+
+ captures each
+ captures chacun

@@ -59,5 +59,6 @@ pub mod sweep;
 pub mod testutil;
 pub mod timeline;
 pub mod timeline_search;
+pub mod tracking;
 pub mod vds1022;
 pub mod vendor;

@@ -122,6 +122,22 @@ table on the clipboard as tab-separated text.
 
 The number of captures is shown; **Reset** starts again.
 
+### Tune, sweep and track with a generator
+
+The popup's **Generator** rows join the spectrum to the Signal generator card:
+
+- **Tune to marker or peak** sets the card to the marker's frequency (or the strongest peak
+  without a marker) and switches it on. Click a peak to put the marker on it first.
+- **Sweep this span in Bode** takes the frequencies on screen as the range of the Bode window's
+  sweep and opens it. With a narrow, zoomed span this is the fine sweep around one frequency.
+- **Track this span** steps the card's source across the span (the number of steps and of
+  captures at each are the boxes beside it) while the trace is on Peak hold. What the thing
+  under test does at each drive frequency stays on the spectrum: its response, and the
+  harmonics and spurs the drive makes. The Trace stays on Peak hold afterwards; **Reset**
+  clears it. The card's frequency is put back. It stops if the card is touched or switched off, the
+  spectrum is closed, or no captures come. It needs the scope running and a steady, repeating
+  signal on the card. It measures no gain: for that, and for phase, use the Bode window.
+
 ## Quality readings
 
 ![A 891 Hz sine from the test generator with THD, SNR and the other quality readings.](../images/spectrum-sine.png)

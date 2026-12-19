@@ -82,6 +82,7 @@ mod spectrum_cache;
 mod spectrum_settings;
 mod theme;
 mod timeline_bar;
+mod tracking;
 use theme::Semibold;
 mod icons;
 mod inspector;
@@ -765,6 +766,7 @@ pub struct OscApp {
     probe_help: probe_window::ProbeHelp,
     bode: bode_window::BodeState,
     generator: generator_card::GeneratorState,
+    track: tracking::TrackState,
     /// The signal sources in use.
     outputs: outputs::Outputs,
     /// Measuring a source from the generator card.
@@ -1064,6 +1066,7 @@ impl OscApp {
             probe_help: Default::default(),
             bode: Default::default(),
             generator: Default::default(),
+            track: Default::default(),
             outputs: Default::default(),
             source_cal: Default::default(),
             drawing_zone: false,
@@ -1223,6 +1226,7 @@ impl OscApp {
             self.follow_signal();
             self.selftest_frame();
             self.bode_frame();
+            self.track_frame();
             self.calibration_frame();
             if self.frame.as_ref().is_some_and(|f| f.triggered) {
                 self.collect_statistics();
@@ -1429,6 +1433,7 @@ impl OscApp {
         self.keep_screen_on();
         self.keep_awake_for_recording();
         self.check_sweep();
+        self.check_tracking();
         self.check_calibration();
         self.check_generator(&ctx);
         self.check_hunt();

@@ -706,12 +706,12 @@ impl OscApp {
 
     /// Hertz across the spectrum of `max_hz`: the one set, or the fixed fraction an older
     /// file chose.
-    fn fft_width(&self, max_hz: f64) -> f64 {
+    pub(super) fn fft_width(&self, max_hz: f64) -> f64 {
         spectrum_width(self.s.fft_width, self.s.fft_span, max_hz)
     }
 
     /// The frequencies at the left and right edge of the spectrum.
-    fn spectrum_edges(&self, max_hz: f64) -> (f64, f64) {
+    pub(super) fn spectrum_edges(&self, max_hz: f64) -> (f64, f64) {
         let width = self.fft_width(max_hz);
         let from = self.s.fft_from.clamp(0.0, (max_hz - width).max(0.0));
         (from, from + width)

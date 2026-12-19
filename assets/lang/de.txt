@@ -3947,3 +3947,66 @@ Sweep angehalten: Die Quelle wird kalibriert.
 Switched off: the source is being calibrated.
 Ausgeschaltet: Die Quelle wird kalibriert.
 
+
+Nothing to tune to: there is no peak yet.
+Nichts zum Abstimmen: Es gibt noch keinen Gipfel.
+
+Tracking stopped: the generator was tuned by hand.
+Verfolgung angehalten: Der Generator wurde von Hand abgestimmt.
+
+Generator tuned to {}.
+Generator auf {} abgestimmt.
+
+Bode sweep range set to {} to {}.
+Bereich des Bode-Durchlaufs: {} bis {}.
+
+Start the scope first: tracking needs captures.
+Zuerst das Oszilloskop starten: Die Verfolgung braucht Aufnahmen.
+
+Open the spectrum first.
+Zuerst das Spektrum öffnen.
+
+Tracking needs a steady, repeating signal on the generator card.
+Die Verfolgung braucht ein gleichmäßiges, periodisches Signal auf der Generatorkarte.
+
+Tracking…
+Verfolgung …
+
+Tracking stopped: the generator went off.
+Verfolgung angehalten: Der Generator wurde ausgeschaltet.
+
+Tracking stopped: the generator was changed.
+Verfolgung angehalten: Der Generator wurde geändert.
+
+Tracking stopped: the spectrum was closed.
+Verfolgung angehalten: Das Spektrum wurde geschlossen.
+
+Tracking gave up: no captures arrived.
+Verfolgung aufgegeben: Es kamen keine Aufnahmen.
+
+Tune to marker or peak
+Auf Marker oder Gipfel abstimmen
+
+Sets the Signal generator card to this frequency and switches it on
+Stellt die Generatorkarte auf diese Frequenz und schaltet sie ein
+
+Sweep this span in Bode
+Diesen Bereich in Bode durchlaufen
+
+Takes the frequencies on screen as the range of the Bode window's sweep
+Übernimmt die Frequenzen auf dem Bildschirm als Bereich des Bode-Durchlaufs
+
+Stop tracking
+Verfolgung beenden
+
+Tracking stopped.
+Verfolgung angehalten.
+
+Track this span
+Diesen Bereich verfolgen
+
+Steps the generator card's source across the span and holds the peaks: what the thing under test does at each frequency, harmonics and spurs included
+Führt die Quelle der Generatorkarte durch den Bereich und hält die Spitzen: was das Prüfobjekt bei jeder Frequenz tut, mit Oberwellen und Störlinien
+
+ captures each
+ Aufnahmen je
