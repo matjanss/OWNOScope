@@ -423,10 +423,13 @@ fn call(link: &mut Link, name: &str, args: &Map<String, Value>) -> Result<String
                 if port.contains(['"', ';', '\n']) {
                     return Err("port: no quotes, semicolons or line breaks".into());
                 }
-                let kind = v.as_str().filter(|k| k.chars().all(|c| c.is_ascii_alphanumeric())).ok_or("source: one word")?;
+                let kind =
+                    v.as_str().filter(|k| k.chars().all(|c| c.is_ascii_alphanumeric())).ok_or("source: one word")?;
                 out.push(format!(":GENerator:SOURce {kind},\"{port}\""));
             }
-            for (key, word) in [("shape", "SHAPe"), ("frequency_hz", "FREQuency"), ("level", "LEVel"), ("offset", "OFFSet")] {
+            for (key, word) in
+                [("shape", "SHAPe"), ("frequency_hz", "FREQuency"), ("level", "LEVel"), ("offset", "OFFSet")]
+            {
                 if let Some(v) = args.get(key) {
                     out.push(format!(":GENerator:{word} {}", text_of(v)?));
                 }
@@ -437,7 +440,14 @@ fn call(link: &mut Link, name: &str, args: &Map<String, Value>) -> Result<String
             for command in &out {
                 link.ask(command)?;
             }
-            let state = [("source", ":GENerator:SOURce?"), ("shape", ":GENerator:SHAPe?"), ("frequency_hz", ":GENerator:FREQuency?"), ("level", ":GENerator:LEVel?"), ("offset", ":GENerator:OFFSet?"), ("output", ":GENerator:OUTPut?")];
+            let state = [
+                ("source", ":GENerator:SOURce?"),
+                ("shape", ":GENerator:SHAPe?"),
+                ("frequency_hz", ":GENerator:FREQuency?"),
+                ("level", ":GENerator:LEVel?"),
+                ("offset", ":GENerator:OFFSet?"),
+                ("output", ":GENerator:OUTPut?"),
+            ];
             let mut now = Map::new();
             for (key, query) in state {
                 now.insert(key.into(), json!(link.ask(query)?));

@@ -80,6 +80,59 @@ impl Axes {
     }
 }
 
+/// A stretch of the frequency axis: where it starts and ends, `from` being 0 when a
+/// logarithmic axis starts at its first bin.
+pub(super) type Stretch = (f64, f64);
+
+/// The stretch of a linear axis `from..until` after zooming by `factor` (above 1 closer)
+/// about the place `part` (0 to 1) across it, which keeps its frequency. Never narrower
+/// than `least` and never beyond 0 and `max`.
+pub(super) fn zoom_linear((from, until): Stretch, part: f64, factor: f64, least: f64, max: f64) -> Stretch {
+    let width = ((until - from) / factor).clamp(least.min(max), max);
+    let at = from + part * (until - from);
+    let start = (at - part * width).clamp(0.0, max - width);
+    (start, start + width)
+}
+
+/// The same on a logarithmic axis, which runs from `low` (the first bin or more) to
+/// `until`: the zoom is in the logarithm, so a decade keeps its width on screen.
+pub(super) fn zoom_log((low, until): Stretch, part: f64, factor: f64, bin: f64, max: f64) -> Stretch {
+    let bin = bin.max(1e-9);
+    let low = low.max(bin);
+    // Not narrower than a bin above the lower end.
+    let least = (1.0 + bin / low).ln().max(1e-6);
+    let decades = ((until / low).ln() / factor).clamp(least, (max / bin).ln());
+    let at = low * (part * (until / low).ln()).exp();
+    shift_log(at.ln() - part * decades, decades, bin, max)
+}
+
+/// The logarithmic stretch of `decades` that starts at the logarithm `start`, moved to lie
+/// between the first bin and `max`. A start at the first bin is a stretch from 0.
+fn shift_log(start: f64, decades: f64, bin: f64, max: f64) -> Stretch {
+    let (lowest, highest) = (bin.ln(), max.ln());
+    let start = start.clamp(lowest, (highest - decades).max(lowest));
+    let low = start.exp();
+    // The ends are exact where the stretch reaches them.
+    let until = (start + decades).exp();
+    (if low <= bin * (1.0 + 1e-9) { 0.0 } else { low }, if until >= max * (1.0 - 1e-9) { max } else { until })
+}
+
+/// A logarithmic stretch moved by `part` of its width on screen (a positive
+/// part drags the picture to the right, so the stretch moves to lower frequencies).
+pub(super) fn pan_log((low, until): Stretch, moved: f64, bin: f64, max: f64) -> Stretch {
+    let bin = bin.max(1e-9);
+    let low = low.max(bin);
+    let decades = (until / low).ln();
+    shift_log(low.ln() - moved * decades, decades, bin, max)
+}
+
+/// A linear stretch moved the same way.
+pub(super) fn pan_linear((from, until): Stretch, moved: f64, max: f64) -> Stretch {
+    let width = until - from;
+    let start = (from - moved * width).clamp(0.0, (max - width).max(0.0));
+    (start, start + width)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,5 +199,43 @@ mod tests {
         assert!((a.y_of(-400.0) - 420.0).abs() < 1e-2);
         let two = 20.0 * 2f64.log10();
         assert!((a.y_of(two) - 220.0).abs() < 1e-2);
+    }
+
+    #[test]
+    fn a_zoom_keeps_the_frequency_under_the_pointer() {
+        let (from, until) = zoom_linear((0.0, 1000.0), 0.25, 2.0, 10.0, 1000.0);
+        assert_eq!((from, until), (125.0, 625.0));
+        // 250 Hz was a quarter across before and is now.
+        assert!((from + 0.25 * (until - from) - 250.0).abs() < 1e-9);
+        // Out again, past the full range: kept inside it.
+        assert_eq!(zoom_linear((125.0, 625.0), 0.25, 0.1, 10.0, 1000.0), (0.0, 1000.0));
+        // In as far as a bin allows, and no further.
+        let (a, b) = zoom_linear((0.0, 1000.0), 0.5, 1e9, 10.0, 1000.0);
+        assert!((b - a - 10.0).abs() < 1e-9 && a < 500.0 && b > 500.0);
+    }
+
+    #[test]
+    fn a_logarithmic_zoom_keeps_the_frequency_and_the_decades_in_proportion() {
+        // 10 Hz to 100 kHz: four decades.
+        let part = 0.5;
+        let at = 10.0 * (part * (1e5f64 / 10.0).ln()).exp();
+        let (from, until) = zoom_log((10.0, 1e5), part, 2.0, 10.0, 1e5);
+        let low = if from == 0.0 { 10.0 } else { from };
+        assert!(((until / low).ln() - (1e4f64).ln() / 2.0).abs() < 1e-9);
+        let back = low * (part * (until / low).ln()).exp();
+        assert!((back - at).abs() / at < 1e-9);
+        // All the way out is the whole axis, which starts at 0.
+        assert_eq!(zoom_log((from.max(10.0), until), part, 0.01, 10.0, 1e5), (0.0, 1e5));
+    }
+
+    #[test]
+    fn panning_moves_the_stretch_and_stops_at_the_ends() {
+        assert_eq!(pan_linear((100.0, 200.0), 0.5, 1000.0), (50.0, 150.0));
+        assert_eq!(pan_linear((100.0, 200.0), 5.0, 1000.0), (0.0, 100.0));
+        assert_eq!(pan_linear((900.0, 1000.0), -5.0, 1000.0), (900.0, 1000.0));
+        let (low, until) = pan_log((100.0, 10_000.0), -0.5, 10.0, 1e5);
+        assert!((low - 1000.0).abs() < 1e-6 && (until - 1e5).abs() < 1e-3, "{low} {until}");
+        // Left as far as the first bin: the stretch then starts at 0.
+        assert_eq!(pan_log((100.0, 10_000.0), 5.0, 10.0, 1e5).0, 0.0);
     }
 }

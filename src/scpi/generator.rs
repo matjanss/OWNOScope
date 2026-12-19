@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use super::{Instrument, Reply, choice, flag, number, switch, value};
 use crate::acquisition::Command;
 use crate::bode::{self, Point};
-use crate::stimulus::{self, Kind, SOUND_RATE, Shape, Signal, Stimulus};
 use crate::settings::{Chan, Pair};
+use crate::stimulus::{self, Kind, SOUND_RATE, Shape, Signal, Stimulus};
 use crate::sweep::{Step, Sweep};
 
 /// What the shapes are called in commands, in the order of `SHAPES`.
@@ -48,7 +48,11 @@ impl Default for Held {
         Held {
             kind,
             port: String::new(),
-            signal: Signal { shape: Shape::Sine, level: kind.default_level(), ..kind.sweep_signal(1000.0, true, kind.default_level()) },
+            signal: Signal {
+                shape: Shape::Sine,
+                level: kind.default_level(),
+                ..kind.sweep_signal(1000.0, true, kind.default_level())
+            },
             on: false,
             source: None,
             points: Vec::new(),
@@ -240,13 +244,17 @@ impl Instrument {
                 };
                 let summary = self.generator_sweep(from, to, per_decade as u32, pair)?;
                 self.generator.summary = summary.clone();
-                query.then(|| Reply::Text(summary))
+                query.then_some(Reply::Text(summary))
             }
             (["SWE", "STAT"], true) => Some(Reply::Text(g.summary.clone())),
             (["SWE", "POIN"], true) => Some(Reply::Text(g.points.len().to_string())),
             // Frequency, gain in dB and phase in degrees of each point, points between semicolons.
             (["SWE", "DATA"], true) => Some(Reply::Text(
-                g.points.iter().map(|p| format!("{:e},{:.3},{:.2}", p.hz, p.gain_db, p.phase_deg)).collect::<Vec<_>>().join(";"),
+                g.points
+                    .iter()
+                    .map(|p| format!("{:e},{:.3},{:.2}", p.hz, p.gain_db, p.phase_deg))
+                    .collect::<Vec<_>>()
+                    .join(";"),
             )),
             _ => return Err(format!("unknown generator command {:?}", path.join(":"))),
         };

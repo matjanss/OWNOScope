@@ -66,7 +66,7 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       the whole record (as OOS's `codes::refine_lane` does); a full-record edge search
       scales with record length and capture rate. `make_frame` without filters is 52 ms
       at 10M samples, most of it the timing test's copy. Not tried with a real scope
-- [!] SW: scroll to zoom the FFT's bandwidth (asked for by the user, 2026-12-10). The
+- [X] SW: scroll to zoom the FFT's bandwidth (asked for by the user, 2026-12-10). The
       scroll wheel over the scope graph changes the timebase, zooming in and out of the
       signal in time; the wheel over the FFT panel should do the same for its frequency
       span, widening and narrowing the band shown. Builds on the spectrum's span setting
@@ -117,7 +117,7 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       answered); claim only what was tried. Keeping the computer awake works only under
       GNOME (the screen also through `xset`); the generator's port is not searched for
       there (`--port /dev/cuaU0`)
-- [!] SW: mouse-wheel zoom on the spectrum, on the linear and the logarithmic axis (user,
+- [X] SW: mouse-wheel zoom on the spectrum, on the linear and the logarithmic axis (user,
       2026-12-14; found missing while trying the cleanup). Today the span is one of seven
       fixed fractions of the full range (`SPANS`, `fft_span`) picked in the popup, and
       dragging sideways works on the linear axis only. Wanted: the wheel zooms about the

@@ -1,7 +1,8 @@
 //! What the popup of the spectrum holds.
 
+use super::bode_window::parse_frequency;
 use super::controls::spectrum_sources;
-use super::views::{SPANS, window_choice};
+use super::views::{SPANS, spectrum_width, window_choice};
 use super::*;
 use crate::lang::{fill, tr};
 
@@ -80,12 +81,30 @@ impl OscApp {
                 }
             });
         }
+        // A span is typed, picked from the usual ones or made with the wheel over the spectrum.
+        let shown = spectrum_width(s.fft_width, s.fft_span, full);
         ui_kit::line(ui, pal, column, tr("Span"), |ui| {
-            let all: [usize; SPANS.len()] = std::array::from_fn(|i| i);
-            let name = |i: &usize| fmt_si(full * SPANS[*i], "Hz");
-            ui_kit::pick(ui, "ffts", ui.available_width().min(130.0), &mut s.fft_span, &all, name);
+            let (mut typed, mut picked) = (None, shown);
+            ui_kit::type_or_pick(
+                ui,
+                "fft span",
+                ui.available_width().min(130.0),
+                &fmt_si(shown, "Hz"),
+                |text| typed = parse_frequency(text),
+                |ui| {
+                    for part in SPANS {
+                        ui.selectable_value(&mut picked, full * part, fmt_si(full * part, "Hz"));
+                    }
+                },
+            )
+            .on_hover_text(tr(
+                "Type a value and press Enter, pick one from the list or turn the wheel over the spectrum",
+            ));
+            if let Some(hz) = typed.or((picked != shown).then_some(picked)).filter(|hz| hz.is_finite() && *hz > 0.0) {
+                s.fft_width = hz.clamp(full * 1e-4, full);
+            }
         });
-        let width = full * SPANS[s.fft_span.min(SPANS.len() - 1)];
+        let width = spectrum_width(s.fft_width, s.fft_span, full);
         if width < full {
             ui_kit::line(ui, pal, column, tr("Starts at"), |ui| {
                 let drag = egui::DragValue::new(&mut s.fft_from)

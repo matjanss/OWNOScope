@@ -21,6 +21,16 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 93 (2026-12-19): generator over remote control, wheel zoom on the spectrum (branch `run-93`)
+Unit tests (commands, MCP tools, the axis maths, the wheel and drag in the headless window).
+On the ESP32 (this computer, port `/dev/cu.usbserial-0001`): `:GENerator:` source, shape, level and
+output through `--scpi`, 1 kHz square read back 3.16 Vpp on CH1; a sweep with CH2 unwired stopped
+with "no signal on CH2" and left the source off. Not tried: a sweep through a real filter; the
+SDG, JDS6600 and sound output over remote control; a sweep longer than `--scpi-query`'s wait
+(use a client that waits). Your tests: wire a filter CH1 to CH2 and run `:GENerator:SWEep:RUN?
+100,100k,5` from a script, compare with the Bode window; turn the wheel over the spectrum on both
+axes with a signal, drag it sideways, type a span in the popup.
+
 ### Run 92b (2026-12-19): the Calibrate button (branch `run-92b`, not merged)
 Unit tests (the procedure against simulated captures, the turns with the sweep, the age
 texts), and on the ESP32 and VDS1022i (GPIO25 to CH1, GPIO26 to CH2, 2026-12-19): `--calibrate-source

@@ -2496,6 +2496,61 @@ fn boxes_of_text_move_and_cursors_move_in_the_zoom_window_too() {
     app.close();
 }
 
+/// The wheel over the spectrum narrows and widens the span about the pointer, and a drag
+/// moves it, on the linear and the logarithmic axis; the popup shows the span.
+#[test]
+fn the_wheel_zooms_the_spectrum_and_a_drag_moves_it() {
+    let ctx = egui::Context::default();
+    let mut s = Saved { fft: true, ..Saved::default() };
+    s.settings.source = SourcePref::Demo;
+    let mut app = OscApp::build(&ctx, s, None);
+    let mut ui = Clicker::new(ctx);
+    draw_until(&mut app, &ui.ctx.clone(), "a capture", |a| a.frame.is_some());
+    settle(&mut ui, &mut app);
+    let icon = ui.at("Spectrum settings")[0].center();
+    // The icon is at the plot's top left corner.
+    let over = icon + vec2(400.0, 150.0);
+    let wheel = |away: bool| egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: vec2(0.0, if away { 2.0 } else { -2.0 }),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: egui::Modifiers::NONE,
+    };
+    for log in [false, true] {
+        (app.s.fft_log, app.s.fft_from, app.s.fft_width) = (log, 0.0, 0.0);
+        ui.frame(&mut app, vec![egui::Event::PointerMoved(over)]);
+        ui.frame(&mut app, vec![wheel(true)]);
+        let (from, width) = (app.s.fft_from, app.s.fft_width);
+        assert!(width > 0.0 && from + width <= app.spectrum().unwrap().0.max_hz() + 1.0, "log {log}: {from} {width}");
+        ui.frame(&mut app, vec![wheel(true)]);
+        assert!(app.s.fft_width < width, "log {log}: closer still");
+        // The other way, far enough to show it all again.
+        for _ in 0..12 {
+            ui.frame(&mut app, vec![wheel(false)]);
+        }
+        let all = app.spectrum().unwrap().0.max_hz();
+        assert!((app.s.fft_from, app.s.fft_width) == (0.0, all), "log {log}: {} {}", app.s.fft_from, app.s.fft_width);
+        // Zoomed in, a drag to the right moves the view towards lower frequencies.
+        for _ in 0..4 {
+            ui.frame(&mut app, vec![wheel(true)]);
+        }
+        let moved = (app.s.fft_from, app.s.fft_width);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: over,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        ui.frame(&mut app, vec![button(true)]);
+        ui.frame(&mut app, vec![egui::Event::PointerMoved(over + vec2(20.0, 0.0))]);
+        ui.frame(&mut app, vec![egui::Event::PointerMoved(over + vec2(40.0, 0.0))]);
+        ui.frame(&mut app, vec![button(false)]);
+        assert!(app.s.fft_from < moved.0 || moved.0 == 0.0, "log {log}: {moved:?} to {} ", app.s.fft_from);
+    }
+    app.close();
+}
+
 #[test]
 fn the_spectrum_and_the_zoom_window_are_set_from_their_corners() {
     let ctx = egui::Context::default();

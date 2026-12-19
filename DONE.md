@@ -4,6 +4,19 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 93: the generator over remote control (G7; 2026-12-19, branch `run-93`)
+Agreed with the user: remote control only; reverse-direction triggering (the scope's trigger fires
+the generator) is left in TODO.md. `:GENerator:` commands in `src/scpi/generator.rs` (source,
+shape, frequency, level, offset, duty, output, fire, and a blocking `SWEep:RUN` with `DATA?`),
+the source on a thread of its own per connection (sources are not `Send`), no file read or
+written; MCP tools `generator_set` and `generator_sweep`. Tried on the ESP32 on this computer:
+set and output work; a sweep ran and stopped correctly with CH2 unwired. Manual:
+docs/advanced/remote-control.md, mcp.md.
+Also the two wheel items of BACKLOG.md: the wheel over the spectrum zooms its span about the
+pointer (linear and logarithmic axis), dragging works on both, the span is a number of hertz
+(`fft_width`, old files' `fft_span` still read) typed or picked in the popup
+(`spectrum_axes.rs` has the maths, tested).
+
 ## Run 92b: the Calibrate button (G6b; 2026-12-19, branch `run-92b`)
 The procedure moved into the core as a state machine (`source_cal::Calibrator`, steps like the
 sweep's), driven by `--calibrate-source` and by the Calibrate row of the generator card
