@@ -132,11 +132,9 @@ pub fn now() -> u64 {
 /// Note that the connection to a source failed: its calibration is called stale until
 /// it is measured again.
 pub fn mark_lost(key: &str) {
-    if let Some(mut cal) = SourceCal::load(key) {
-        if !cal.lost {
-            cal.lost = true;
-            let _ = cal.save();
-        }
+    if let Some(mut cal) = SourceCal::load(key).filter(|c| !c.lost) {
+        cal.lost = true;
+        let _ = cal.save();
     }
 }
 
