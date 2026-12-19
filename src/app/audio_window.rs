@@ -99,6 +99,12 @@ impl AudioState {
 }
 
 impl OscApp {
+    /// The points of one measurement (for the tests).
+    #[cfg(test)]
+    pub(super) fn audio_points(&self, slot: Slot) -> &[Point] {
+        self.audio.slot(slot)
+    }
+
     /// A sweep of this window has ended: keep its points.
     pub(super) fn audio_sweep_ended(&mut self, points: Vec<Point>) {
         match self.audio.target {

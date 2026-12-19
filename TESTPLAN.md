@@ -21,6 +21,21 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 95 (2026-12-19): Audio tests, the Impedance tab (branch `run-95`)
+Nothing of this has been measured; the checks are on simulated drivers. To do, in this order:
+- [ ] With the test generator (GPIO25 to CH1, GPIO26 to CH2) and no parts: Tools › Audio tests,
+      Impedance, generator "Test generator", **Self-test on both outputs**, Resistor 100 Ω: the sweep
+      should end with "no resonance" and the impedance undefined (CH1 = CH2 gives an open circuit,
+      which is left out); checks the sweep path in the new window and that the Bode plot's points are
+      back after it.
+- [ ] With a 100 Ω resistor as Rref and another 100 Ω as the device (test generator through
+      GPIO25 to the pair, CH1 at the top, CH2 between them): the curve is flat at 100 Ω, phase near
+      0° (docs: "Check the setup with a resistor"). Then a 10 Ω with the sound output and an amplifier.
+- [ ] A real driver in free air: Re within a few percent of an ohmmeter's, Fs where a tone generator
+      finds the loudest point; then in a sealed box of known volume (Vas) and with an added mass.
+- [ ] Over SCPI: `--scpi` with the demo cannot sweep; `:GENerator:IMPedance:RUN?` against the
+      real wiring above, and the MCP tool `generator_impedance`.
+
 ### Run 94 (2026-12-19): the generator and the spectrum (branch `run-94`)
 Unit tests for the tracking state machine and the headless window (tune, span to Bode, start and
 stop of tracking). Tried on the scope and the ESP32 (2026-12-19, ignored test `tracking_the_spectrum_on_the_test_generator`, port given): a 5-step tracking sweep over 0 to 6 kHz ran to the end and 4 of 5 steps left a peak (the first, at one bin, was below the 100 Hz match). Not tried: clicking the buttons, a filter between generator and scope. On macOS the window's generator search did not find the ESP32 (`/dev/cu.usbserial-0001`): give its port. Your tests: with the ESP32 on CH1,

@@ -126,10 +126,9 @@ Hover a point in a chart to read its frequency and value. "Save CSV…" saves th
 | **Vas** | The volume of air that is as stiff as the driver's suspension (needs the second measurement) |
 | **Mms** | The moving mass, when Vas is measured with an added mass |
 
-Qms and Qes come from the width of the peak where the impedance is the square root of
-Zmax / Re times Re, so the curve must reach well on both sides of the peak. The program
-shows "—" for a result it cannot work out, and tells you what is missing under the
-charts. The voice coil's inductance is not fitted: it affects the curve above the
+Qms and Qes come from the width of the peak, measured where the impedance has fallen to
+Re times the square root of Zmax / Re, so the curve must reach well on both sides of the
+peak. The program shows "—" for a result it cannot work out. The voice coil's inductance is not fitted: it affects the curve above the
 resonance, not the figures.
 
 ### Vas: the second measurement
