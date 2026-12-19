@@ -207,6 +207,8 @@ impl OscApp {
         });
         ui_kit::chip(ui, pal, &mut self.open.components, tr("Frequency list"))
             .on_hover_text(tr("The separate frequencies in the signal and their levels"));
+        ui.separator();
+        self.tracking_rows(ui);
         ui.label(RichText::new(tr("A slower timebase gives finer frequency steps.")).weak().small());
     }
 }

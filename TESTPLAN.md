@@ -21,6 +21,14 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 94 (2026-12-19): the generator and the spectrum (branch `run-94`)
+Unit tests for the tracking state machine and the headless window (tune, span to Bode, start and
+stop of tracking). Not tried on the scope or the generator. Your tests: with the ESP32 on CH1,
+click a peak and press "Tune to marker or peak" (the card goes on at that frequency); zoom to a
+narrow span and press "Sweep this span in Bode"; with a filter or an amplifier driven to
+distortion between generator and CH1, press "Track this span" and look for the response and its
+harmonics left in the peak hold; touch the card's frequency during it (it must stop).
+
 ### Run 93 (2026-12-19): generator over remote control, wheel zoom on the spectrum (branch `run-93`)
 Unit tests (commands, MCP tools, the axis maths, the wheel and drag in the headless window).
 On the ESP32 (this computer, port `/dev/cu.usbserial-0001`): `:GENerator:` source, shape, level and

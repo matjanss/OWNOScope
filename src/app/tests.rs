@@ -3070,6 +3070,42 @@ fn the_spectrum_holds_marks_and_rates_the_signal() {
 }
 
 #[test]
+fn the_spectrum_tunes_the_generator_and_tracks() {
+    use spectrum::TraceMode;
+    let s = Saved {
+        fft: true,
+        fft_mode: TraceMode::Live,
+        fft_span: 3,
+        settings: Settings { time_per_div: 2e-3, ..Settings::default() },
+        ..Saved::default()
+    };
+    let mut app = draw(s, [1360.0, 820.0]);
+    // Tuned to the marker: the card follows and switches on.
+    app.s.fft_marker = Some(2500.0);
+    app.tune_generator();
+    assert_eq!(app.s.generator.signal.hz, 2500.0);
+    assert!(app.generator.on);
+    // The span on screen goes to Bode.
+    app.span_to_bode();
+    assert!(app.open.bode && app.s.bode.source == bode_window::Source::Sweep);
+    let (from, until) = app.spectrum_edges(app.spectrum().unwrap().0.max_hz());
+    assert_eq!((app.s.bode.from, app.s.bode.to), (from.max(crate::sweep::LOWEST_HZ), until));
+    // Tracking steps the card's frequency, holds peaks, and gives the card back.
+    app.s.settings.running = true;
+    app.track.steps = 3;
+    app.track.captures = 1;
+    app.start_tracking();
+    assert!(app.track.running.is_some(), "{}", app.track.note);
+    assert_eq!(app.s.fft_mode, TraceMode::PeakHold);
+    let first = app.s.generator.signal.hz;
+    assert!((from.max(1.0)..=until).contains(&first), "{first}");
+    app.stop_tracking("stopped".into());
+    assert_eq!(app.s.generator.signal.hz, 2500.0);
+    assert!(app.track.running.is_none());
+    app.close();
+}
+
+#[test]
 fn channel_names_show_and_are_saved_with_captures() {
     let mut app = draw(Saved { statistics: true, ..Saved::default() }, [1360.0, 820.0]);
     let before = app.stats.n;
