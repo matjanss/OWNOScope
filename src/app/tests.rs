@@ -2523,6 +2523,8 @@ fn the_wheel_zooms_the_spectrum_and_a_drag_moves_it() {
         ui.frame(&mut app, vec![wheel(true)]);
         let (from, width) = (app.s.fft_from, app.s.fft_width);
         assert!(width > 0.0 && from + width <= app.spectrum().unwrap().0.max_hz() + 1.0, "log {log}: {from} {width}");
+        // The bar came with the first turn: a frame for the pointer to find the new layout.
+        ui.frame(&mut app, vec![egui::Event::PointerMoved(over)]);
         ui.frame(&mut app, vec![wheel(true)]);
         assert!(app.s.fft_width < width, "log {log}: closer still");
         // The other way, far enough to show it all again.
@@ -2535,6 +2537,21 @@ fn the_wheel_zooms_the_spectrum_and_a_drag_moves_it() {
         for _ in 0..4 {
             ui.frame(&mut app, vec![wheel(true)]);
         }
+        // The bar under it takes the view along the band: a click at its end goes there.
+        ui.frame(&mut app, Vec::new());
+        let bar = ui.at("Part of the band shown")[0];
+        let end = pos2(bar.right() - 2.0, bar.center().y);
+        let press = |pressed| egui::Event::PointerButton {
+            pos: end,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        ui.frame(&mut app, vec![egui::Event::PointerMoved(end), press(true)]);
+        ui.frame(&mut app, vec![press(false)]);
+        let all = app.spectrum().unwrap().0.max_hz();
+        assert!(app.s.fft_from + app.s.fft_width > 0.8 * all, "log {log}: bar {} {}", app.s.fft_from, app.s.fft_width);
+        ui.frame(&mut app, vec![egui::Event::PointerMoved(over)]);
         let moved = (app.s.fft_from, app.s.fft_width);
         let button = |pressed| egui::Event::PointerButton {
             pos: over,

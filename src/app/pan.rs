@@ -13,7 +13,7 @@ use crate::timeline::Around;
 const MARGIN: f64 = 0.03;
 
 /// Height of the bar under the screen.
-const BAR: f32 = 10.0;
+pub(super) const BAR: f32 = 10.0;
 /// A screen lower than this keeps all its height.
 const LOWEST: f32 = 120.0;
 

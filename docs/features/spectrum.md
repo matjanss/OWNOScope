@@ -96,7 +96,7 @@ power.
 - **Wheel and drag**: the wheel over the spectrum narrows (turned away from you) and
   widens the span about the pointer, so that the frequency under it stays put, down to a
   few bins; drag the picture sideways to move through the band and pick out peaks. The span
-  is kept in hertz, so it stays when the timebase changes.
+  is kept in hertz, so it stays when the timebase changes. Zoomed in, a bar under the spectrum shows where in the whole band the view lies (in the logarithm on a logarithmic axis); drag its handle, or click beside it, to move along.
 - **Phase of each frequency**: drawn below the spectrum, for the capture on screen. 0° is
   a cosine at its peak at the trigger; a sine rising there reads −90°.
 

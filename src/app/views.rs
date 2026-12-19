@@ -802,8 +802,71 @@ impl OscApp {
     }
 
     pub(super) fn spectrum_view(&mut self, ui: &mut Ui) {
-        if let Some(at) = self.spectrum_plot(ui) {
-            self.corner_button(ui, at, Corner::Spectrum);
+        // Zoomed in, a bar under the spectrum shows where in the band the view is.
+        let band = self
+            .spectrum()
+            .map(|(s, _)| (s.max_hz(), s.bin_hz))
+            .filter(|&(max, _)| self.fft_width(max) < max * 0.999 && ui.available_height() >= 120.0);
+        let Some((max, bin)) = band else {
+            if let Some(at) = self.spectrum_plot(ui) {
+                self.corner_button(ui, at, Corner::Spectrum);
+            }
+            return;
+        };
+        let size = ui.available_size() - vec2(0.0, pan::BAR + ui.spacing().item_spacing.y);
+        ui.allocate_ui(size, |ui| {
+            if let Some(at) = self.spectrum_plot(ui) {
+                self.corner_button(ui, at, Corner::Spectrum);
+            }
+        });
+        self.spectrum_bar(ui, max, bin);
+    }
+
+    /// The bar under a zoomed spectrum: the whole band, with the part shown lit. On a
+    /// logarithmic axis it is drawn in the logarithm, as the spectrum is.
+    fn spectrum_bar(&mut self, ui: &mut Ui, max: f64, bin: f64) {
+        let pal = self.screen_pal();
+        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), pan::BAR), Sense::click_and_drag());
+        let (from, until) = self.spectrum_edges(max);
+        let log = self.s.fft_log;
+        let low = from.max(bin);
+        // Where a frequency lies along the bar, 0 to 1.
+        let along = |hz: f64| if log { (hz.max(bin) / bin).ln() / (max / bin).ln() } else { hz / max };
+        let x = |hz: f64| rect.left() + along(hz) as f32 * rect.width();
+        let radius = CornerRadius::same((pan::BAR / 2.0) as u8);
+        ui.painter().rect(rect, radius, pal.background, Stroke::new(1.0, pal.line), StrokeKind::Inside);
+        let (a, b) = (x(if log { low } else { from }), x(until));
+        let width = (b - a).max(16.0);
+        let middle = ((a + b) / 2.0).clamp(rect.left() + width / 2.0, rect.right() - width / 2.0);
+        let handle = Rect::from_center_size(pos2(middle, rect.center().y), vec2(width, pan::BAR - 2.0));
+        let lit = resp.hovered() || resp.dragged();
+        ui.painter().rect_filled(handle, radius, pal.veil(if lit { 110 } else { 70 }));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ScrollBar, true, tr("Part of the band shown")));
+        // Moving the handle by `dx` pixels, as the part of the view's own width that
+        // the drag on the spectrum counts in (positive moves towards lower frequencies).
+        let shown = if log { (until / low).ln() / (max / bin).ln() } else { (until - from) / max };
+        let moves = |dx: f32| -(dx / rect.width()) as f64 / shown.max(1e-9);
+        let mut by = 0.0;
+        if resp.drag_started()
+            && let Some(p) = ui.input(|i| i.pointer.press_origin())
+            && !handle.x_range().contains(p.x)
+        {
+            by += moves(p.x - middle);
+        }
+        if resp.dragged() {
+            by += moves(resp.drag_delta().x);
+        } else if resp.clicked()
+            && let Some(p) = resp.interact_pointer_pos()
+        {
+            by += moves(p.x - middle);
+        }
+        if by != 0.0 {
+            let (a, b) = if log {
+                spectrum_axes::pan_log((low, until), by, bin, max)
+            } else {
+                spectrum_axes::pan_linear((from, until), by, max)
+            };
+            (self.s.fft_from, self.s.fft_width) = (a, b - a);
         }
     }
 

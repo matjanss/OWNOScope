@@ -3839,6 +3839,9 @@ Sur l’écran : le long d’une capture qui contient plus qu’il ne montre
 Part of the signal shown
 Partie du signal affichée
 
+Part of the band shown
+Partie de la bande affichée
+
 Baud
 Débit en bauds
 

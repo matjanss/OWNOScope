@@ -3839,6 +3839,9 @@ Over the screen: along a capture that holds more than it shows
 Part of the signal shown
 Gezeigter Teil des Signals
 
+Part of the band shown
+Angezeigter Teil des Bandes
+
 Baud
 Baudrate
 
