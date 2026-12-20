@@ -46,10 +46,25 @@ fn main() -> eframe::Result {
         attach_console();
     }
     take_scpi_log(&mut args);
+    if args.len() == 1 {
+        finish_update_start();
+    }
     match run_command(&args) {
         Some(0) => Ok(()),
         Some(code) => std::process::exit(code),
         None => run_window(&args),
+    }
+}
+
+/// A new version that never gets to run for a while is taken back after a few starts: then
+/// the old files are put back and the old program started.
+fn finish_update_start() {
+    let Some(folder) = ownoscope_core::data_folder::get().map(|f| f.join("updates")) else { return };
+    if updates::apply::on_start(&folder, env!("CARGO_PKG_VERSION")) == updates::apply::Started::RolledBack {
+        if let Ok(exe) = std::env::current_exe() {
+            updates::apply::relaunch(&exe);
+        }
+        std::process::exit(0);
     }
 }
 

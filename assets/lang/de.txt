@@ -2379,18 +2379,9 @@ Auf eine Flanke triggern, deren Dauer
 Demo signal and settings for this window; closing it puts them back.
 Demosignal und Einstellungen für dieses Fenster; beim Schließen werden sie zurückgesetzt.
 
-Check for new versions at startup?
-Beim Start nach neuen Versionen suchen?
-
-OWNO Scope can ask GitHub each time it starts whether a newer version is out, and tell you if there is one.
-OWNO Scope kann bei jedem Start bei GitHub nachfragen, ob eine neuere Version erschienen ist, und es dann melden.
-
 
 You can change this later under Settings → About OWNO Scope.
 Später änderbar unter Einstellungen → Über OWNO Scope.
-
-Check at startup
-Beim Start suchen
 
 Do not check
 Nicht suchen
@@ -2403,9 +2394,6 @@ Sie verwenden Version {}.
 
 Download page
 Download-Seite
-
-Check for new versions at startup
-Beim Start nach neuen Versionen suchen
 
 
 Could not check: {}
@@ -4185,15 +4173,6 @@ In den Audiotests wählen
 A pre-release: its new functions still need polishing.
 Eine Vorabversion: ihre neuen Funktionen brauchen noch Feinschliff.
 
-Allow updating from here
-Aktualisieren von hier erlauben
-
-Allow updating from the notice
-Aktualisieren über den Hinweis erlauben
-
-Asks GitHub for the latest version. Nothing is downloaded by the check.
-Fragt bei GitHub nach der neuesten Version. Die Prüfung lädt nichts herunter.
-
 Copy command
 Befehl kopieren
 
@@ -4206,20 +4185,8 @@ Wird heruntergeladen… {} von {} MB
 Include pre-releases
 Vorabversionen einbeziehen
 
-Installed. Restart OWNO Scope to use the new version.
-Installiert. OWNO Scope neu starten, um die neue Version zu verwenden.
-
-Installing… a password may be asked for in another window.
-Wird installiert… ein Passwort wird eventuell in einem anderen Fenster abgefragt.
-
 Later
 Später
-
-Only the version number is asked for; nothing is downloaded by the check. To get a new version yourself, visit:
-Gefragt wird nur nach der Versionsnummer; die Prüfung lädt nichts herunter. Eine neue Version gibt es hier:
-
-Otherwise the notice only links to the download page. You can change this under Settings → About OWNO Scope.
-Sonst verweist der Hinweis nur auf die Download-Seite. Später änderbar unter Einstellungen → Über OWNO Scope.
 
 Releases marked as pre-releases (0.6.1 style) are unstable development versions.
 Als Vorabversion gekennzeichnete Veröffentlichungen (Stil 0.6.1) sind instabile Entwicklungsversionen.
@@ -4230,23 +4197,68 @@ Jetzt neu starten
 Tell me only
 Nur melden
 
-The notice gets an Update button. It downloads only when you click it, checks the package against the release's SHA256SUMS and asks before restarting.
-Der Hinweis erhält eine Schaltfläche „Aktualisieren“. Geladen wird nur nach dem Klick; das Paket wird mit SHA256SUMS der Version geprüft, und vor dem Neustart wird gefragt.
-
-The package comes from the project's release page only and is checked against the release's SHA256SUMS; if anything fails, the version you have stays. Nothing restarts without asking.
-Das Paket kommt nur von der Release-Seite des Projekts und wird mit SHA256SUMS der Version geprüft; schlägt etwas fehl, bleibt Ihre Version. Ohne Nachfrage wird nichts neu gestartet.
-
 The update failed; the version you have stays.
 Die Aktualisierung ist fehlgeschlagen; Ihre Version bleibt.
 
 This needs a password and a terminal. Run, and then restart:
 Dafür sind ein Passwort und ein Terminal nötig. Ausführen und danach neu starten:
 
-Update from the notice too?
-Auch über den Hinweis aktualisieren?
-
 Update now
 Jetzt aktualisieren
 
-When a new version is out, the notice shows its release notes. It can also fetch and install it for you, but only when you click Update there.
-Ist eine neue Version erschienen, zeigt der Hinweis ihre Versionshinweise. Er kann sie auch laden und installieren, aber nur nach einem Klick auf „Aktualisieren“.
+Asks GitHub for the latest version at the start and says when there is one. Nothing is fetched before you click Update now.
+Fragt beim Start bei GitHub nach der neuesten Version und meldet, wenn es eine gibt. Geladen wird erst nach einem Klick auf „Jetzt aktualisieren“.
+
+Fetches a new version in the background and asks once whether to restart and update. The package is checked against the release's SHA256SUMS.
+Lädt eine neue Version im Hintergrund und fragt einmal, ob neu gestartet und aktualisiert werden soll. Das Paket wird mit SHA256SUMS der Version geprüft.
+
+Fetches the new version in the background and asks once: restart and update now? It never restarts on its own.
+Lädt die neue Version im Hintergrund und fragt einmal: jetzt neu starten und aktualisieren? Von selbst wird nie neu gestartet.
+
+Fetching OWNO Scope {}…
+OWNO Scope {} wird geladen…
+
+Fetching OWNO Scope {}… {} %
+OWNO Scope {} wird geladen… {} %
+
+Install updates automatically
+Aktualisierungen automatisch installieren
+
+New versions
+Neue Versionen
+
+New versions of OWNO Scope
+Neue Versionen von OWNO Scope
+
+Not updated from here: {}
+Von hier nicht aktualisiert: {}
+
+Nothing is asked from GitHub.
+Bei GitHub wird nichts abgefragt.
+
+OWNO Scope can ask GitHub each time it starts whether a newer version is out. Only the version number is asked for. What should it do when there is one?
+OWNO Scope kann bei jedem Start bei GitHub fragen, ob eine neuere Version erschienen ist. Gefragt wird nur nach der Versionsnummer. Was soll geschehen, wenn es eine gibt?
+
+OWNO Scope {} is ready
+OWNO Scope {} ist bereit
+
+Packages come from the project's release page only and are checked against the release's SHA256SUMS; if anything fails, the version you have stays. A hacked release page would not be noticed by the check. To get a version yourself, visit:
+Pakete kommen nur von der Release-Seite des Projekts und werden mit SHA256SUMS der Version geprüft; schlägt etwas fehl, bleibt Ihre Version. Eine gehackte Release-Seite würde die Prüfung nicht bemerken. Eine Version selbst holen:
+
+Restart and update
+Neu starten und aktualisieren
+
+Restart and update now?
+Jetzt neu starten und aktualisieren?
+
+Shows the release notes and a link; fetches and installs only when you click Update now.
+Zeigt die Versionshinweise und einen Link; geladen und installiert wird nur nach einem Klick auf „Jetzt aktualisieren“.
+
+Updated. Restart OWNO Scope to use the new version.
+Aktualisiert. OWNO Scope neu starten, um die neue Version zu verwenden.
+
+Updating… a password may be asked for in another window.
+Wird aktualisiert… ein Passwort wird eventuell in einem anderen Fenster abgefragt.
+
+Waits until the recording, sweep or log has ended.
+Wartet, bis Aufnahme, Wobbelung oder Protokoll beendet ist.

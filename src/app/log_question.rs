@@ -13,7 +13,7 @@ impl OscApp {
         }
         // Only the real window asks, and one question at a time.
         if !self.updates.enabled
-            || self.s.check_updates.is_none()
+            || self.s.update_mode.is_none()
             || self.updates.asking()
             || self.s.scpi_log_asked
             || self.log_question_later

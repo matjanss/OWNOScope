@@ -1,6 +1,8 @@
 //! Whether a newer release is out. Only the number of the latest release is asked for,
 //! and only when the user has agreed: nothing is downloaded or installed.
 
+pub mod apply;
+
 use std::time::Duration;
 
 /// Where releases are downloaded from, by the user.
@@ -111,17 +113,23 @@ impl Release {
     /// The package for this platform that the program fetches itself. Linux and FreeBSD
     /// are installed by `install.sh`, which chooses and fetches its own.
     pub fn package(&self, platform: &str) -> Option<&Asset> {
-        self.asset(&format!("ownoscope-{}-{platform}.zip", self.version))
+        let kind = if platform.starts_with("macos") || platform.starts_with("windows") { "zip" } else { "tar.gz" };
+        self.asset(&format!("ownoscope-{}-{platform}.{kind}", self.version))
     }
 }
 
-/// The platform's name in the packages' file names, where the program fetches the
-/// package itself.
+/// The platform's name in the packages' file names.
 pub fn own_platform() -> Option<&'static str> {
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         Some("macos-arm64")
     } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
         Some("windows-x86_64")
+    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        Some("linux-x86_64")
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        Some("linux-aarch64")
+    } else if cfg!(all(target_os = "freebsd", target_arch = "x86_64")) {
+        Some("freebsd15-x86_64")
     } else {
         None
     }
@@ -180,19 +188,25 @@ pub fn describe(prereleases: bool) -> Result<String, String> {
         return Ok(text);
     }
     text.push_str(&format!("release page: {}\n", release.version.page()));
-    match own_platform() {
-        Some(platform) => match release.package(platform) {
-            Some(asset) => text.push_str(&format!(
-                "Update now would download {} and check it against SHA256SUMS, then show it in the file manager\n",
-                asset.name
-            )),
-            None => text.push_str(&format!("this release has no package for {platform}\n")),
-        },
-        None => text.push_str(
-            "Update now would run the release's install.sh (it downloads the package for this system, \
+    let route = apply::route();
+    match (&route, own_platform()) {
+        (apply::Route::Script, _) => text.push_str(
+            "Updating would run the release's install.sh (it downloads the package for this system, \
              checks it against SHA256SUMS and installs it with apt, dnf, pkg or into /usr/local), asking for the \
              password in a dialog where there is one, else showing the command for a terminal\n",
         ),
+        (route, Some(platform)) => match release.package(platform) {
+            Some(asset) => text.push_str(&format!(
+                "Updating would download {} and check it against SHA256SUMS, then {}\n",
+                asset.name,
+                match route {
+                    apply::Route::Manual(why) => format!("show it in the file manager ({why})"),
+                    _ => "replace this program with it and restart, keeping the old one until the new has run".into(),
+                }
+            )),
+            None => text.push_str(&format!("this release has no package for {platform}\n")),
+        },
+        (_, None) => text.push_str("there is no package for this system\n"),
     }
     if !release.notes.is_empty() {
         text.push_str(&format!("\nrelease notes:\n{}\n", release.notes));
@@ -237,8 +251,20 @@ pub fn download(
     let wanted = listed_checksum(&sums, &asset.name)
         .ok_or_else(|| format!("SHA256SUMS does not list {}: nothing was installed", asset.name))?;
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    // Nothing of an earlier release or a stopped download stays.
+    apply::clean(folder, Some(&asset.name));
     let part = folder.join(format!("{}.part", asset.name));
     let target = folder.join(&asset.name);
+    // A package fetched and checked before is kept; it is checked again.
+    if let Ok(bytes) = std::fs::read(&target) {
+        use sha2::{Digest, Sha256};
+        let got: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+        if got == wanted {
+            progress(bytes.len() as u64, bytes.len() as u64);
+            return Ok(target);
+        }
+        let _ = std::fs::remove_file(&target);
+    }
     let result = (|| {
         let mut response =
             agent().get(&asset.url).header("User-Agent", "ownoscope").call().map_err(|e| e.to_string())?;
@@ -322,6 +348,8 @@ pub fn install(version: Version, folder: &std::path::Path) -> Install {
         .env("OWNOSCOPE_ROOT", root)
         .stdin(std::process::Stdio::null())
         .output();
+    // Nothing of the update stays in the data folder (the script is written again each time).
+    let _ = std::fs::remove_file(&script);
     match output {
         Ok(o) => {
             let said = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
@@ -533,6 +561,25 @@ mod tests {
             }
             let _ = std::fs::remove_dir_all(dir);
         }
+    }
+
+    #[test]
+    fn a_kept_package_is_not_fetched_again_and_old_files_go() {
+        let package: Vec<u8> = (0..5000u32).map(|i| (i % 7) as u8).collect();
+        let name = "ownoscope-9.0.0-macos-arm64.zip";
+        let sums = format!("{}  {name}\n", sum(&package));
+        let base = serve(vec![("/download/SHA256SUMS", sums.into_bytes())], None);
+        let dir = folder("kept");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(name), &package).unwrap();
+        std::fs::write(dir.join("ownoscope-8.0.0-macos-arm64.zip"), b"older").unwrap();
+        std::fs::write(dir.join("half.zip.part"), b"half").unwrap();
+        // The server has no package: only the kept file can satisfy this.
+        let path =
+            download(&Api::local(&base), &release(&base, "macos-arm64"), "macos-arm64", &dir, &mut |_, _| {}).unwrap();
+        assert_eq!(std::fs::read(path).unwrap(), package);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "only the package is left");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
