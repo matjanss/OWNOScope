@@ -163,3 +163,7 @@ The values are taken over whole periods where there is a fundamental.
 > **Never connect the probes to the mains directly.** The channel grounds of the scope
 > are joined, and may be joined to your computer. Use an isolated current probe or
 > current transformer, and a differential probe or a low-voltage transformer.
+
+---
+
+Unfamiliar word? See the [glossary](../glossary.md).

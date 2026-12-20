@@ -218,7 +218,7 @@ workspace's root (`vds1022::blocks::data`).
 - `softtrig.rs` triggers made in software (the capture thread drops captures that do
   not match; in roll mode it gives the trigger places; its `tokens` are the decoded
   fields, shared with the search for decoded frames), `autorange.rs` ranges and level
-  that follow the signal (the numbers are agreed: docs/features/acquisition.md,
+  that follow the signal (the numbers are agreed: docs/features/following-the-signal.md,
   "Following the signal"; `autorange/sim.rs` tests it against a simulated converter)
 - `selftest.rs` zero and noise of every range (a state machine like auto set)
 - `formula.rs` math expressions (`MathOp::Formula`, kept `Copy` in a fixed buffer),

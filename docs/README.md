@@ -24,6 +24,7 @@ See the [glossary](glossary.md).
 | Page | What is in it |
 | --- | --- |
 | [Channels and acquisition](features/acquisition.md) | Volts/div, time/div, probes, filters, averaging, peak detect, roll mode, auto set |
+| [Following the signal](features/following-the-signal.md) | Auto range and keep on the signal: range, position and level that follow it |
 | [Triggers](features/triggers.md) | Edge, pulse, slope, video, external, alternate and software triggers, multi port |
 | [The screen and its views](features/display.md) | Zoom, split screen, persistence, XY, phosphor screen, reference traces, colours and languages |
 | [Measurements and math](features/measurements.md) | Readings, statistics, cursors, delay, trend, frequency counter, math traces |

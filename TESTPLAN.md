@@ -21,6 +21,16 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 101 (2026-12-20): the manual's pictures (branches `run-101`, `run-101b`)
+Pictures were taken on the VDS1022 with the ESP32 (macOS). To look at:
+- [ ] Go through `docs/` once in a browser (GitHub renders the SVGs): are the new pictures where the
+      text needs them, do the drawings say the right thing (wiring of the shunt, Bode, generator)?
+- [ ] Auto mode with a trigger level beyond the signal (4 V on a 3.3 V square wave): a live scope
+      showed no trace in the pictures. By hand: does Auto free-run as the manual says?
+- [ ] PS/2 and Wiegand pictures were taken with the channels inverted (the generator rests low);
+      with a real keyboard or reader the lines rest high and need no inverting.
+- [ ] Pictures still missing: see TODO.md, run 101.
+
 ### Run 97 (2026-12-19): Audio tests, the Multitone tab (branch `run-97`)
 Nothing of this has been recorded on the scope; the checks are on simulated systems. To do:
 - [ ] Sound output straight to CH1: Multitone tab, SMPTE: IMD should read the scope's and sound card's

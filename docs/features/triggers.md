@@ -231,3 +231,7 @@ slower (roll mode) there are none either way.
 
 **The output voltages of the last two have not been measured**; how to set them is known
 from FlorentBR's description only.
+
+---
+
+Unfamiliar word? See the [glossary](../glossary.md).
