@@ -3815,8 +3815,9 @@ fn calibrating_a_source_takes_the_device_and_gives_up_when_it_is_not_there() {
     draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
     let before = app.s.settings;
 
+    // Switched on and not yet opened: the missing port must not switch it off first,
+    // as it does at its own time on a slow machine.
     app.generator_on();
-    app.check_generator(&ctx);
     app.start_calibration(&ctx);
     assert!(app.source_cal.running() && !app.generator.on && app.generator.note.contains("calibration"));
     assert_ne!(app.s.settings, before);

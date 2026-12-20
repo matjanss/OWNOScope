@@ -451,12 +451,10 @@ mod tests {
         if system != "Linux" {
             return;
         }
-        std::fs::write(
-            release.join("SHA256SUMS"),
-            format!("{}  ownoscope-9.0.0-linux-x86_64.tar.gz\n", "0".repeat(64)),
-        )
-        .unwrap();
-        std::fs::write(release.join("ownoscope-9.0.0-linux-x86_64.tar.gz"), b"not a package").unwrap();
+        // x86_64 or aarch64, as the packages are named.
+        let package = format!("ownoscope-9.0.0-linux-{}.tar.gz", std::env::consts::ARCH);
+        std::fs::write(release.join("SHA256SUMS"), format!("{}  {package}\n", "0".repeat(64))).unwrap();
+        std::fs::write(release.join(&package), b"not a package").unwrap();
         std::fs::write(dir.join("install.sh"), install_script(Version([9, 0, 0]))).unwrap();
         let out = std::process::Command::new("sh")
             .arg(dir.join("install.sh"))
