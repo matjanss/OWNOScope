@@ -62,13 +62,7 @@ assume the VDS1022 (`COUNTS_PER_DIV`, `ideal_snr`, `RELIABLE_DB`, `effective_bit
 run 108 (it needs `i32` or `f32` in `Samples`, and the sound input quantises to 16 today).
 **Discuss the items of runs 107 and 108 with the user before starting each.**
 
-- [ ] **Run 108: what depends on the depth, and the drivers.** `Capabilities.bits` read by
-  `effective_bits` (starts at 8.0), `ideal_snr` (`6.02 * 8.0`), `RELIABLE_DB`, the quality
-  readout and `docs/features/audio-tests.md` (the scope's floor, lines 255 and 313);
-  `levels::common`'s 256 bins at 16 bits; the mock SCPI server's −128..127 clamp; the
-  SDS1104X-E word width (`WIDTH WORD`, only if the survey allows: nothing on the fake is
-  evidence); the sound input's 24-bit path if the user decides for it. A manual page on bit
-  depth (acquisition.md) and the table of what has been tested (`docs/about.md`).
+- [x] **Run 108** done on `run-108` ([DONE.md](DONE.md)); the drivers' part (SDS word width) is in BACKLOG.md.
 
 ## More audio tests — proposed run 102c (user, 2026-12-19)
 

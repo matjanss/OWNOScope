@@ -184,8 +184,13 @@ impl OscApp {
             "Below the spectrum, for the capture on screen: 0° is a cosine at its peak at the trigger, \
              a sine rising there reads −90°",
         ));
-        ui_kit::toggle_row(ui, pal, &mut s.fft_limit_line, tr("8-bit limit line"))
-            .on_hover_text(tr("45 dB below the strongest: what lies lower may be the converter's own doing"));
+        let bits = s.settings.limits.bits();
+        let db = format!("{:.0}", spectrum::reliable_db(bits));
+        ui_kit::toggle_row(ui, pal, &mut s.fft_limit_line, &fill(tr("{}-bit limit line"), &[&bits.to_string()]))
+            .on_hover_text(fill(
+                tr("{} dB below the strongest: what lies lower may be the converter's own doing"),
+                &[&db],
+            ));
         ui_kit::toggle_row(ui, pal, &mut s.fft_noise_floor, tr("Noise floor line")).on_hover_text(tr(
             "The level of a frequency that holds only noise in the spectrum shown: the middle of all levels",
         ));

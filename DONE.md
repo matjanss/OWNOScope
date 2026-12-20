@@ -4,6 +4,16 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 108: what depends on the depth (2026-12-20, branch `run-108`)
+Agreed with the user: 24 bits dropped completely; the SDS1104X-E `WIDTH WORD` dropped too (`tools/survey/FINDINGS.md`
+has no recording of it; it needs a survey, see BACKLOG.md). `Settings::effective_bits` starts from
+`limits.bits()`; `spectrum::ideal_snr(bits, fill)`; `spectrum::reliable_db(bits)` is `RELIABLE_DB` moved 6.02 dB a bit
+(an estimate: no wider converter measured); the quality box, the limit line, its label and the settings toggle name
+and use the source's bits (lang files take `{}`). Found, no change needed: the mock SCPI server is an 8-bit
+instrument on the wire (bytes, announces `bits: 8`), so its clamp is right; `levels::common`'s 256 bins span min to
+max, not codes. Found: the Blackman-Harris window leaks about 90 dB, so a perfect 16-bit sine reads some 14.5 ENOB
+(documented, tested). Manual: acquisition.md "Bit depth", spectrum.md, audio-tests.md.
+
 ## Run 107: wide samples in the timeline (2026-12-20, branch `run-107`)
 Decided with the user: `i16` (memory of the capped timeline doubles; the same limit holds half the time), 16 bits
 the limit, no 24-bit path. The timeline's pieces and marks, `Live.ring`, `Timeline::samples()`, the engine's
