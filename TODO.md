@@ -94,7 +94,7 @@ Items, in the order suggested:
 - [ ] **Shorter, clearer pages** (done: `following-the-signal.md` split off `acquisition.md`; `development.md` is marked as for contributors in the index; the trigger Level row is a table of its own): `acquisition.md` (342 lines) could be split; move
   `development.md` (735 lines, for contributors) out of the user index; split the Level row
   of the trigger Basics table into short rules and a separate shortcuts table.
-- [x] **Before and after pictures** (done: Auto/Normal, Sample/High resolution; trigger level and holdoff left) where behaviour surprises (trigger level and holdoff,
+- [x] **Before and after pictures** (done: Auto/Normal, Sample/High resolution; trigger level and holdoff left: tried 2026-12-20, a holdoff pair on a 0x55 burst looked the same, since the scope triggers on the first edge in both; needs a signal where a mid-burst edge would be caught) where behaviour surprises (trigger level and holdoff,
   high resolution against sample, Auto against Normal); peak detect already has one.
 - [x] **A glossary** (`docs/glossary.md`; linking it from the pages that use the words is left) (holdoff, coherence, crest factor, IMD, Vas, coupling, …) linked from
   the pages that use the words.
