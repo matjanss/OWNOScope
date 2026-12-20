@@ -18,6 +18,9 @@ use crate::lang::{self, tr};
 /// The shortest time between two pictures of a window that nobody is using.
 const SELDOM: Duration = Duration::from_millis(100);
 
+/// The same for a view that shows every capture as it comes.
+const LIVELY: Duration = Duration::from_millis(33);
+
 /// Where a window's flag "it is open" is kept.
 pub(super) type OpenFlag = fn(&mut OscApp) -> &mut bool;
 
@@ -43,13 +46,21 @@ pub(super) struct ToolWindow {
     pos: [f32; 2],
     size: [f32; 2],
     resizable: bool,
+    /// The shortest time between two pictures while nobody uses it.
+    every: Duration,
 }
 
 pub(super) fn tool_window(title: &'static str) -> ToolWindow {
-    ToolWindow { title, pos: [40.0, 60.0], size: [400.0, 360.0], resizable: true }
+    ToolWindow { title, pos: [40.0, 60.0], size: [400.0, 360.0], resizable: true, every: SELDOM }
 }
 
 impl ToolWindow {
+    /// For a view that moves with every capture (a waterfall): drawn more often than usual.
+    pub(super) fn lively(mut self) -> Self {
+        self.every = LIVELY;
+        self
+    }
+
     /// Where it opens inside the main window, clear of the toolbar and its buttons.
     /// A window of its own is placed by the system.
     pub(super) fn default_pos(mut self, pos: [f32; 2]) -> Self {
@@ -100,7 +111,7 @@ impl ToolWindow {
             .with_inner_size(self.size)
             .with_min_inner_size(vec2(280.0, 160.0))
             .with_window_level(level);
-        let title = self.title;
+        let (title, every) = (self.title, self.every);
         let id = ViewportId::from_hash_of(self.title);
         let shared = app.windows.app.clone();
         ctx.show_viewport_deferred(id, builder, move |ui, _| {
@@ -108,7 +119,7 @@ impl ToolWindow {
             // Held only while the main window draws, which a file dialog opened from
             // there could interrupt: then this picture waits.
             let Ok(mut app) = app.try_lock() else {
-                ui.ctx().request_repaint_after(SELDOM);
+                ui.ctx().request_repaint_after(every);
                 return;
             };
             app.windows.drawn.insert(id, Instant::now());
@@ -129,8 +140,8 @@ impl ToolWindow {
             }
         });
         // The main window changed: this one follows, but no more often than it needs.
-        let since = app.windows.drawn.get(&id).map_or(SELDOM, |t| t.elapsed());
-        ctx.request_repaint_after_for(SELDOM.saturating_sub(since).max(Duration::from_millis(1)), id);
+        let since = app.windows.drawn.get(&id).map_or(every, |t| t.elapsed());
+        ctx.request_repaint_after_for(every.saturating_sub(since).max(Duration::from_millis(1)), id);
     }
 }
 

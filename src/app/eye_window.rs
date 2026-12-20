@@ -64,7 +64,7 @@ impl OscApp {
             return;
         }
         self.collect_eye();
-        tool_window("Eye diagram").default_pos([40.0, 60.0]).default_size([520.0, 460.0]).show(
+        tool_window("Eye diagram").lively().default_pos([40.0, 60.0]).default_size([520.0, 460.0]).show(
             self,
             ctx,
             |app| &mut app.open.eye,

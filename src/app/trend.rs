@@ -201,7 +201,12 @@ impl OscApp {
         if !self.open.trend {
             return;
         }
-        tool_window("Trend").default_size([560.0, 420.0]).show(self, ctx, |app| &mut app.open.trend, Self::trend_body);
+        tool_window("Trend").lively().default_size([560.0, 420.0]).show(
+            self,
+            ctx,
+            |app| &mut app.open.trend,
+            Self::trend_body,
+        );
     }
 
     fn trend_body(&mut self, ui: &mut Ui) {

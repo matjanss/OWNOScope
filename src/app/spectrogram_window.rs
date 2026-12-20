@@ -194,7 +194,7 @@ impl OscApp {
             return;
         }
         self.collect_spectrogram();
-        tool_window("Spectrogram").default_pos([60.0, 120.0]).default_size([760.0, 600.0]).show(
+        tool_window("Spectrogram").lively().default_pos([60.0, 120.0]).default_size([760.0, 600.0]).show(
             self,
             ctx,
             |app| &mut app.open.spectrogram,
