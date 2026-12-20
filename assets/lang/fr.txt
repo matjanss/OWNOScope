@@ -4262,3 +4262,51 @@ Mise à jour… un mot de passe peut être demandé dans une autre fenêtre.
 
 Waits until the recording, sweep or log has ended.
 Attend la fin de l'enregistrement, du balayage ou du journal.
+
+Trimmers
+Trimmers
+
+One
+Un
+
+Several
+Plusieurs
+
+A ×10 probe with one screw
+Une sonde ×10 avec une vis
+
+A fast probe with a screw at the plug and others at its head or box
+Une sonde rapide avec une vis à la fiche et d'autres à la tête ou au boîtier
+
+This scope samples at {} MS/s at most, too slowly to see what the screws at the probe's head change: only the one at the plug can be set here. Use a scope of 500 MS/s or more for the others.
+Cet oscilloscope échantillonne à {} MS/s au plus, trop lentement pour voir ce que changent les vis de la tête de la sonde : seule celle de la fiche peut être réglée ici. Pour les autres, utiliser un oscilloscope de 500 MS/s ou plus.
+
+Screw
+Vis
+
+Low frequency (at the plug)
+Basse fréquence (à la fiche)
+
+Turn until the top after the edge is flat: no slope, no sag.
+Tourner jusqu'à ce que le plateau après le front soit plat : sans pente, sans affaissement.
+
+Mid (the knee)
+Moyenne (le coude)
+
+Turn until the knee after the edge is round and no more: no bump, no lag.
+Tourner jusqu'à ce que le coude après le front soit juste arrondi : sans bosse, sans retard.
+
+High frequency (probe head or box)
+Haute fréquence (tête ou boîtier de la sonde)
+
+Turn until the first edge is sharp, with no overshoot or ringing.
+Tourner jusqu'à ce que le premier front soit net, sans dépassement ni oscillation.
+
+This timebase shows too few samples of what this screw changes: choose a faster one.
+Cette base de temps montre trop peu d'échantillons de ce que change cette vis : en choisir une plus rapide.
+
+Off by {} % of the step.
+Écart de {} % de l'échelon.
+
+The edge as it is, with the ideal one in grey
+Le front tel qu'il est, avec l'idéal en gris

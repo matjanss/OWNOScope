@@ -4262,3 +4262,51 @@ Wird aktualisiert… ein Passwort wird eventuell in einem anderen Fenster abgefr
 
 Waits until the recording, sweep or log has ended.
 Wartet, bis Aufnahme, Wobbelung oder Protokoll beendet ist.
+
+Trimmers
+Trimmer
+
+One
+Einer
+
+Several
+Mehrere
+
+A ×10 probe with one screw
+Ein ×10-Tastkopf mit einer Schraube
+
+A fast probe with a screw at the plug and others at its head or box
+Ein schneller Tastkopf mit einer Schraube am Stecker und weiteren am Kopf oder Kästchen
+
+This scope samples at {} MS/s at most, too slowly to see what the screws at the probe's head change: only the one at the plug can be set here. Use a scope of 500 MS/s or more for the others.
+Dieses Oszilloskop tastet höchstens mit {} MS/s ab, zu langsam, um zu sehen, was die Schrauben am Tastkopf ändern: nur die am Stecker lässt sich hier einstellen. Für die anderen ein Oszilloskop ab 500 MS/s verwenden.
+
+Screw
+Schraube
+
+Low frequency (at the plug)
+Niederfrequenz (am Stecker)
+
+Turn until the top after the edge is flat: no slope, no sag.
+Drehen, bis die Fläche nach der Flanke eben ist: ohne Neigung, ohne Durchhang.
+
+Mid (the knee)
+Mitte (der Knick)
+
+Turn until the knee after the edge is round and no more: no bump, no lag.
+Drehen, bis der Knick nach der Flanke genau rund ist: ohne Beule, ohne Verzögerung.
+
+High frequency (probe head or box)
+Hochfrequenz (Tastkopf oder Kästchen)
+
+Turn until the first edge is sharp, with no overshoot or ringing.
+Drehen, bis die erste Flanke scharf ist, ohne Überschwingen oder Klingeln.
+
+This timebase shows too few samples of what this screw changes: choose a faster one.
+Diese Zeitbasis zeigt zu wenige Messpunkte von dem, was diese Schraube ändert: eine schnellere wählen.
+
+Off by {} % of the step.
+Abweichung {} % des Sprungs.
+
+The edge as it is, with the ideal one in grey
+Die Flanke, wie sie ist, mit der idealen in Grau

@@ -26,34 +26,6 @@ The generator choice (one generator) and the sound card as input are done, run 1
   (`audio_window.rs`) and the runs 96 and 97 code; `BACKLOG.md` section A lists what is
   parked.
 
-## Probe compensation for probes with several trimmers — proposed run 103 (from BACKLOG.md; user, 2026-12-07 and 2026-12-19)
-
-Today `crates/core/src/probecomp.rs` and `src/app/probe_window.rs` judge the corners of the
-1 kHz square in time and say "under", "over" or "compensated": right for the one screw of a
-×10 probe on the VDS1022. Faster probes (100 MHz and up, on the scopes of the later runs) have
-several set screws: a low-frequency trimmer at the plug and further ones at the probe's head
-or box for the high end, each acting on a different part of the edge. The window must guide
-the user through all of them.
-
-- [ ] **Read the square wave by its odd harmonics** (the user's idea: "the phase relations of
-  the odd harmonics of the 1 kHz square"): amplitude and phase of the 1st, 3rd, 5th … against
-  the ideal 1/n of a square, which says which part of the frequency response is off, and so
-  which screw. Pure and tested in `probecomp.rs`, next to the corner reading, which stays
-  for the one-screw probe.
-- [ ] **A probe type in the window:** one trimmer (today's), or several, each with a name the
-  user can match to the screw ("low frequency", "mid", "high frequency / head"; the
-  manufacturers' names differ, so say what each does on the wave: the flat top, the knee, the
-  first edge and its ringing). Steps in order, one screw at a time, as manufacturers
-  describe it, each with its own verdict, "better or worse" and a small picture of the
-  wave with the ideal drawn over it.
-- [ ] **Say when the scope cannot judge it:** the VDS1022 (25 MHz, 100 MS/s) cannot see what the
-  high-frequency screws change; the window then offers the low-frequency step only and
-  says why, from `Capabilities` (bandwidth and sample rate), not from the scope's name.
-- [ ] **The manual's page** (`docs/features/maintenance.md`, "Probe compensation") and its
-  picture follow, with a drawing of what each screw does to the edge. A bench test where the
-  generator can feed it; the multi-screw part cannot be tried without a fast scope and
-  probe, so say so under "Your tests" in TESTPLAN.md.
-
 ## Bus statistics — proposed run 105 (from BACKLOG.md; brainstorm score 7)
 
 - [ ] **Frames, errors, frames a second and bus load, over time in the Trend window**, for

@@ -34,6 +34,29 @@ next one:
 It also says whether your last turn made things better or worse. Which way to turn
 differs between probes.
 
+### Probes with several screws
+
+Fast probes (100 MHz and up) have a screw at the plug for the flat top and others at the
+probe's head or box for the knee and the first edge. Choose **Several** under *Trimmers*
+and set the screws in order, one at a time (the numbers 1, 2, 3):
+
+| Screw | Acts on | Turn until |
+| --- | --- | --- |
+| 1, low frequency (at the plug) | The top after the edge | It is flat, without slope or sag |
+| 2, mid (the knee) | The bend after the edge | It is round, without bump or lag |
+| 3, high frequency (head or box) | The first edge | It is sharp, without overshoot or ringing |
+
+The names differ between makers, so go by what the screw does to the wave. Screws 2 and 3
+are judged from the **odd harmonics** of the 1 kHz square (1st, 3rd, 5th …): a square
+wave has them at 1/n of the first, and the part of the response a screw changes shows as
+the harmonics of its band being too weak (rounded) or too strong (peaked). Each screw has
+its verdict, "better or worse", and a picture of the edge with the ideal one in grey.
+
+The scope must be able to see it. A scope that samples below 500 MS/s (the VDS1022 at
+100 MS/s) offers screw 1 only, and the window says so. The timebase must also show enough
+samples across the edge of the screw being set: choose a faster one if the window asks.
+The square wave should be about 50 % duty (the probe output is).
+
 ## Self-test
 
 With **nothing connected** to the inputs, or both held at 0 V: **Tools** → **Self-test…**,

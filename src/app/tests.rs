@@ -410,8 +410,9 @@ fn the_probe_helper_judges_the_demo_square_wave() {
     s.settings.time_per_div = 500e-6;
     let mut app = OscApp::build(&ctx, s, None);
     app.open.probe = true;
-    for channel in [0, 1] {
+    for (channel, kind) in [(0, ProbeKind::One), (1, ProbeKind::One), (0, ProbeKind::Several)] {
         app.probe_help.channel = channel;
+        app.probe_help.kind = kind;
         let started = Instant::now();
         let mut passes = 0;
         while passes < 20 || app.frame.is_none() {
@@ -420,6 +421,52 @@ fn the_probe_helper_judges_the_demo_square_wave() {
             output.textures_delta.clear();
             passes += 1;
             std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+    app.close();
+}
+
+#[test]
+fn the_probe_helper_guides_through_several_screws() {
+    let ctx = egui::Context::default();
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::Demo;
+    s.settings.running = false;
+    let mut app = OscApp::build(&ctx, s, None);
+    app.s.settings.running = false;
+    let settings = Settings { time_per_div: 500e-6, hpos: 0.0, ..*app.st() };
+    app.s.settings = settings;
+    // A 1 kHz square, 0.1 us apart, with a peak after each edge.
+    let wave: Vec<f32> = (0..30000)
+        .map(|i| {
+            let t = (i + 300) % 10000;
+            let level = if t < 5000 { 1.0 } else { 0.0 };
+            level + if t % 5000 < 300 { 0.2 * (-((t % 5000) as f32) / 100.0).exp() } else { 0.0 }
+        })
+        .collect();
+    let mut frame = crate::testutil::frame(settings, [Some(wave), None]);
+    frame.dt = 1e-7;
+    app.show_capture(export::Capture { frame, view: settings }, std::path::Path::new("probe.csv"));
+    app.open.probe = true;
+    app.probe_help.channel = 0;
+    app.probe_help.kind = ProbeKind::Several;
+    // A scope of 100 MS/s offers the first screw only; one of 1 GS/s all three.
+    for (rate, steps) in [(1e8, 1), (1e9, 3)] {
+        app.probe_help.rate = Some(rate);
+        assert_eq!(app.probe_steps(), steps);
+    }
+    for step in 0..3 {
+        app.probe_help.step = step;
+        app.probe_help.seen = None;
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+            output.textures_delta.clear();
+        }
+        let help = &app.probe_help;
+        match step {
+            // The flat top and the knee are judged; samples 0.1 us apart show nothing of the third.
+            0 | 1 => assert!(help.coaches[step].now.is_some() && help.problem.is_none(), "{step}"),
+            _ => assert!(help.problem.is_some(), "{step}"),
         }
     }
     app.close();
