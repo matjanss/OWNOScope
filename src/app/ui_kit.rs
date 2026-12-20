@@ -1,4 +1,4 @@
-//! Our own small widgets in the style of the window (UI.md): cards, a segmented control,
+//! Our own small widgets in the style of the window (docs/history/ui-design.md): cards, a segmented control,
 //! icon buttons, a toggle and a stepper. Each is made of egui's own widgets or painted
 //! from one response, so keyboard use and screen readers keep working.
 

@@ -85,7 +85,7 @@ pub(super) struct Palette {
     pub references: [Color32; references::MAX],
 }
 
-/// "Graphite" (UI.md): neutral greys in layers, a green accent from the logo.
+/// "Graphite" (docs/history/ui-design.md): neutral greys in layers, a green accent from the logo.
 pub(super) const DARK: Palette = Palette {
     dark: true,
     win: Color32::from_rgb(0x14, 0x16, 0x1a),
@@ -204,7 +204,7 @@ impl Semibold for RichText {
     }
 }
 
-/// Corner radii (UI.md Q8): controls, and cards, windows and the screen.
+/// Corner radii (docs/history/ui-design.md, Q8): controls, and cards, windows and the screen.
 /// The colour that marks state: selected, on, focused.
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 pub enum Accent {
@@ -1074,7 +1074,7 @@ mod tests {
 
     use super::*;
 
-    /// UI.md Q15: text 4.5:1 (SC 1.4.3), controls and states 3:1 (SC 1.4.11), checked
+    /// docs/history/ui-design.md, Q15: text 4.5:1 (SC 1.4.3), controls and states 3:1 (SC 1.4.11), checked
     /// on every surface they sit on, in both themes.
     #[test]
     fn the_palettes_meet_the_contrast_targets() {

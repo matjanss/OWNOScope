@@ -1,4 +1,4 @@
-//! The right-hand inspector: channel, timebase and trigger cards (UI.md, layout A'), and
+//! The right-hand inspector: channel, timebase and trigger cards (docs/history/ui-design.md, layout A'), and
 //! under them the signal generator's (generator_card.rs).
 
 use super::*;

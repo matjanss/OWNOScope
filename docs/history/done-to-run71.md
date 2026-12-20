@@ -1171,18 +1171,18 @@ stay egui's. The software trigger's pane kept its stock choices.
 Decided 2026-12-02 (night): the user is asleep and wants every remaining item below done in
 one go, without waiting. Commit each item on `ui-redesign` as it works; what needs a Mac,
 the scope or a look goes under "Your tests" in TESTPLAN.md. Do not push.
-Questions and recommendations are in UI.md; do not start building before its
+Questions and recommendations are in ui-design.md; do not start building before its
 "Decisions" section is filled in. Steps, in order:
-- [x] Research (online): the list in UI.md section 4; write takeaways into section 7
+- [x] Research (online): the list in ui-design.md section 4; write takeaways into section 7
       (done 2026-12-02)
 - [x] Reference sheet from the linked UI kits (palette, radii, buttons, sliders): notes
-      in UI.md section 7; the kits' images are not copied into the repo
-- [x] Mockups: 3 styles x dark/light, layouts A' and C', component sheets (UI.md
+      in ui-design.md section 7; the kits' images are not copied into the repo
+- [x] Mockups: 3 styles x dark/light, layouts A' and C', component sheets (ui-design.md
       section 5). Sources in `assets/mockups/project/` (`mock.css` holds all the
       tokens), published as a private artifact (2026-12-02). Not yet looked at by
       the user. PNGs of all 18 boards in `assets/mockups/png/` (rendered with
       Firefox from the same CSS; regenerate when `mock.css` changes)
-- [x] Choose style, layout, accent, font; record in UI.md "Decisions" (Graphite, layout
+- [x] Choose style, layout, accent, font; record in ui-design.md "Decisions" (Graphite, layout
       A', dark default, screen dark in light theme: 2026-12-02)
 - [x] Global style pass: palette (layered greys, grey screen background), radii,
       spacing, light theme check against contrast targets (palette contrast test in
@@ -1191,7 +1191,7 @@ Questions and recommendations are in UI.md; do not start building before its
 - [x] Fonts: Inter Regular/Medium/SemiBold bundled (Medium is the body; `.semibold()`
       replaces `.strong()`); readouts keep egui's Hack (no tabular Inter feature in egui).
       Still to check: macOS and Windows screenshots (needs the user's Mac)
-- [x] Icon font (bundle the Phosphor font file ourselves, no crate; UI.md section 7)
+- [x] Icon font (bundle the Phosphor font file ourselves, no crate; ui-design.md section 7)
       plus `ui_kit.rs`: buttons, icon buttons, segmented control, toggle,
       slider with value field, dropdown, stepper (Phosphor Regular in its own font family `icons`: Inter has pictures on the same private-use characters; `ui_kit.rs` has card, segmented, icon button, toggle, stepper; no slider with value field or dropdown of our own: egui's are restyled; 2026-12-02)
 - [x] Top bar rebuilt (logo mark, run controls, status pill, Tools/Settings/Help);
@@ -1200,7 +1200,7 @@ Questions and recommendations are in UI.md; do not start building before its
       tabs Measure / Cursors & Math / Decode / Display / Capture);
       layout behind a switch until the old one is removed (no `Layout` switch was built: the old panel was removed at once)
 - [x] Views and tools: left rail plus Tools menu
-- [x] Preferences window rebuilt (sections, search); P1 settings from UI.md section 3 (sections, search, accent, density, size, folder for file dialogs, reset; the other P1/P2 items of UI.md section 3 and export/import of settings are not built)
+- [x] Preferences window rebuilt (sections, search); P1 settings from ui-design.md section 3 (sections, search, accent, density, size, folder for file dialogs, reset; the other P1/P2 items of ui-design.md section 3 and export/import of settings are not built)
 - [x] German and French lines for every new or renamed text
 - [x] Contrast, keyboard and small-screen (1366x768) checks; frame time check (palette contrast test over 8 palettes, draw test at 1366x768 and 900x560, frame time 0.76 ms; keyboard and screen reader to be tried: TESTPLAN.md; the inspector is about 550 px wide because the Trigger card needs that much: narrower rows would give the screen more room)
 - [x] Re-take the manual's screenshots, update docs/ (overview, settings pages) (all of `tools/docshots.py` retaken on the scope and generator; crops of the views set by eye; `DOCSHOTS_DATA` runs them with a copy of the calibration, so the saved window state is not touched)
