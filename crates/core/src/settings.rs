@@ -1110,13 +1110,13 @@ impl Settings {
         let ch = &self.ch[self.trigger.source];
         // Near an end of the converter's range the signal cannot go far beyond the
         // level to arm the trigger: leave it one count to do so.
-        let (bottom, top) = ch.adc_range();
+        let (bottom, top) = ch.adc_range_at(self.counts_per_div());
         let (level, slope) = self.trigger.point();
         let room = match slope {
             Slope::Rising => level - bottom,
             Slope::Falling => top - level,
         };
-        (0.15 * ch.vdiv()).min((room - 1.5 * ch.vdiv() / COUNTS_PER_DIV).max(0.0))
+        (0.15 * ch.vdiv()).min((room - 1.5 * ch.vdiv() / self.counts_per_div()).max(0.0))
     }
 }
 

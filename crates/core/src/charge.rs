@@ -7,7 +7,7 @@
 
 use crate::acquisition::{Frame, SourceKind, clock_text};
 use crate::settings::MAX_CHANNELS;
-use crate::settings::{ChannelSettings, Coupling, Settings};
+use crate::settings::{COUNTS_PER_DIV, ChannelSettings, Coupling, Settings};
 
 /// Seconds from one point of the curves to the next, to begin with.
 const EVERY: f64 = 0.2;
@@ -45,11 +45,12 @@ struct Means {
     clipped: bool,
 }
 
-fn means(ch: &ChannelSettings, i: &[f32], v: Option<&[f32]>) -> Option<Means> {
+fn means(ch: &ChannelSettings, per_div: f64, i: &[f32], v: Option<&[f32]>) -> Option<Means> {
     // A channel showing amps has done the division already.
     let per_amp = if ch.current { 1.0 } else { ch.volts_per_amp };
     let (lo, hi) = {
-        let (a, b) = (ch.volts(-ENDS), ch.volts(ENDS));
+        let ends = ENDS * per_div / COUNTS_PER_DIV;
+        let (a, b) = (ch.volts_at(-ends, per_div), ch.volts_at(ends, per_div));
         // Half a step inside, for the rounding of the samples.
         let room = (a - b).abs() / ENDS / 4.0;
         (a.min(b) + room, a.max(b) - room)
@@ -239,7 +240,7 @@ impl Charge {
         let seen = n as f64 / rate;
         let span = seen + std::mem::take(&mut self.owed);
         let v = ch[1].filter(|_| !s.ch[1].current);
-        self.add(&s.ch[0], source, ch[0].unwrap_or_default(), v, (span, seen), at);
+        self.add(s, source, ch[0].unwrap_or_default(), v, (span, seen), at);
     }
 
     /// A capture, where the signal is not read without gaps.
@@ -260,20 +261,20 @@ impl Charge {
         };
         let seen = (n as f64 * f.dt).min(span);
         let v = v.map(|v| &v[v.len() - n..]);
-        self.add(&s.ch[0], f.source, &i[i.len() - n..], v, (span, seen), f.time);
+        self.add(s, f.source, &i[i.len() - n..], v, (span, seen), f.time);
     }
 
     /// `span` seconds counted, of which `seen` were these samples.
     fn add(
         &mut self,
-        ch: &ChannelSettings,
+        s: &Settings,
         source: SourceKind,
         i: &[f32],
         v: Option<&[f32]>,
         (span, seen): (f64, f64),
         at: f64,
     ) {
-        let Some(m) = means(ch, i, v) else { return };
+        let Some(m) = means(&s.ch[0], s.counts_per_div(), i, v) else { return };
         self.other_source = self.running && self.source.is_some_and(|s| s != source);
         if self.other_source {
             // A demo signal must not run on a count of the scope.
@@ -281,7 +282,7 @@ impl Charge {
             return;
         }
         self.last = Some(at);
-        self.ch = Some((*ch, at));
+        self.ch = Some((s.ch[0], at));
         let w = &mut self.window;
         w.0 += span;
         w.2 += m.amps * span;
@@ -506,12 +507,27 @@ mod tests {
     fn a_shunt_in_volts_and_a_channel_in_amps_read_alike() {
         let mut ch = settings().ch[0];
         ch.volts_per_amp = 0.1;
-        let volts = means(&ch, &[0.2, 0.2], None).unwrap();
+        let volts = means(&ch, COUNTS_PER_DIV, &[0.2, 0.2], None).unwrap();
         ch.current = true;
-        let amps = means(&ch, &[2.0, 2.0], None).unwrap();
+        let amps = means(&ch, COUNTS_PER_DIV, &[2.0, 2.0], None).unwrap();
         assert!(near(volts.amps, 2.0) && near(amps.amps, 2.0));
         let end = ch.volts(127.0) as f32;
-        assert!(means(&ch, &[end], None).unwrap().clipped && !amps.clipped);
+        assert!(means(&ch, COUNTS_PER_DIV, &[end], None).unwrap().clipped && !amps.clipped);
+    }
+
+    #[test]
+    fn a_sixteen_bit_converter_clips_at_its_own_end() {
+        use ownoscope_instruments::owon_vds::device;
+        let mut capabilities = device::capabilities(5);
+        capabilities.bits = 16;
+        let s = Settings { limits: crate::limits::Limits::of(&capabilities), ..settings() };
+        let ch = s.ch[0];
+        let per_div = s.counts_per_div();
+        // 5.1 divisions up is the 8-bit end; a 16-bit converter is nowhere near clipping there.
+        let eight = ch.volts_at(127.0 * per_div / COUNTS_PER_DIV, per_div) as f32;
+        assert!(!means(&ch, per_div, &[eight * 0.98], None).unwrap().clipped);
+        let end = ch.volts_at(32767.0, per_div) as f32;
+        assert!(means(&ch, per_div, &[end], None).unwrap().clipped);
     }
 
     #[test]

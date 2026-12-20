@@ -15,8 +15,12 @@ sound input's tone is 0.5 V in the timeline and the gapless read. `live::can` no
 Tests: `engine/tests.rs` (12 and 16 bits, the sound input through the timeline), `timeline.rs`.
 Leftover done (2026-12-20): `analysis.rs` (`min_swing`, clipping, the math division's zero) and `autorange.rs`
 (`extremes`, its step) take the step from `Settings::volts_per_step(c)` (`vdiv / counts_per_div`) and
-`ChannelSettings::adc_range_at(per_div)`; test `a_wide_converter_is_judged_by_its_own_step`. Left over: TODO.md,
-"Run 107 (leftover)".
+`ChannelSettings::adc_range_at(per_div)`; test `a_wide_converter_is_judged_by_its_own_step`.
+Then every other reader of 8-bit readings: the timeline search (readings to volts, `too_coarse`: it found nothing on a
+16-bit source before), averaged values put back (`put_averages`), the timeline bar's frames, the decoded log's read,
+the charge count's clipping ends, the trigger hysteresis, the export's full scale and the spectrum's fill. Tests:
+`timeline_search`, `charge`. Checked and left: `setup.rs`, `autoset.rs`, the SCPI import, the demo and `vendor.rs` are the
+VDS1022's or OWON's files (8-bit by definition); persistence and the other exports work from volts.
 
 ## Run 106: stop the wrap (2026-12-20, branch `run-106`)
 First of the bit-depth runs (TODO.md, "Full bit depth"). `engine::counts` cut every code to a byte, so a 16-bit

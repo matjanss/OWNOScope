@@ -93,7 +93,9 @@ impl Job<'_> {
         let start = run.start + first as f64 * run.dt;
         let raw = self.timeline.read().samples(start, last - first);
         let mut ch: [Option<Vec<f32>>; MAX_CHANNELS] = Default::default();
-        ch[c] = Some(raw[c].as_ref()?.iter().map(|&x| s.ch[c].volts(x as f64) as f32).collect::<Vec<_>>());
+        ch[c] = Some(
+            raw[c].as_ref()?.iter().map(|&x| s.ch[c].volts_at(x as f64, s.counts_per_div()) as f32).collect::<Vec<_>>(),
+        );
         acquisition::filter(s, &run.made.corrections, run.dt, &mut ch, &mut Default::default());
         let mut d = ch[c].take()?;
         // Where captures were averaged, the average is what was seen.
@@ -429,8 +431,11 @@ fn cut(piece: &Frame, d: &Decoding, found: &[softtrig::Token]) -> usize {
 
 /// Whether the range of these settings could not have shown what is looked for.
 fn too_coarse(s: &Settings, c: usize, q: &Query, levels: (f64, f64), swing: Option<f64>) -> bool {
-    let ends = [s.ch[c].volts(-125.0), s.ch[c].volts(125.0)];
-    let (bottom, top) = (ends[0].min(ends[1]), ends[0].max(ends[1]));
+    let (bottom, top) = {
+        let reach = 125.0 * s.counts_per_div() / crate::settings::COUNTS_PER_DIV;
+        let ends = [s.ch[c].volts_at(-reach, s.counts_per_div()), s.ch[c].volts_at(reach, s.counts_per_div())];
+        (ends[0].min(ends[1]), ends[0].max(ends[1]))
+    };
     // The levels have to be within what the converter reaches, and what lies between
     // them has to be more than its noise.
     let outside = levels.0 <= bottom || levels.1 >= top;
@@ -657,6 +662,31 @@ mod tests {
         assert_eq!(out.hits.iter().map(|h| h.seq).collect::<Vec<_>>(), [Some(7)], "{:?}", out.hits);
         let rare = run(&t, Query { what: What::Rarest, ..q });
         assert_eq!(rare.hits[0].seq, Some(7));
+    }
+
+    /// A 16-bit source (the sound input): readings are 256 times as fine, and the search
+    /// finds the same pulses, by volts (run 107).
+    #[test]
+    fn a_sixteen_bit_source_is_searched_by_volts() {
+        use ownoscope_instruments::owon_vds::device;
+        let mut capabilities = device::capabilities(5);
+        capabilities.bits = 16;
+        let s = Settings { limits: crate::limits::Limits::of(&capabilities), ..settings() };
+        let per_div = s.counts_per_div();
+        let at = |v: f64| s.ch[0].counts_at(v, per_div);
+        let mut d = vec![at(0.0); 100_000];
+        d[30_000..30_050].fill(at(2.0));
+        d[60_000..60_050].fill(at(0.8));
+        let mut t = Timeline::default();
+        for part in d.chunks(5000) {
+            t.add_stream(&s, SourceKind::Demo, &Default::default(), [Some(part), None, None, None], 0, 100.0);
+        }
+        let t = Store::new(t);
+        let start = t.read().span().unwrap().0;
+        let q = Query { auto_levels: false, low: 1.0, high: 1.0, ..Query::default() };
+        let out = run(&t, q);
+        let found: Vec<usize> = out.hits.iter().map(|h| ((h.at() - start) / 1e-5 + 0.4).ceil() as usize).collect();
+        assert_eq!(found, [30_000], "{:?}", out.hits);
     }
 
     #[test]

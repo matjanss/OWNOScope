@@ -379,7 +379,9 @@ impl OscApp {
     fn frame_of(&self, view: View, zero: f64, now: &Settings) -> Frame {
         let mut settings = view.made.settings;
         let mut ch: [Option<Vec<f32>>; MAX_CHANNELS] = std::array::from_fn(|c| {
-            view.ch[c].as_ref().map(|d| d.iter().map(|&x| settings.ch[c].volts(x as f64) as f32).collect())
+            view.ch[c].as_ref().map(|d| {
+                d.iter().map(|&x| settings.ch[c].volts_at(x as f64, settings.counts_per_div()) as f32).collect()
+            })
         });
         let mut unprocessed = Default::default();
         acquisition::filter(&settings, &view.made.corrections, view.dt, &mut ch, &mut unprocessed);

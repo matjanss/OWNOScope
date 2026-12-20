@@ -489,7 +489,7 @@ impl Timeline {
             let shift = ((m.start - start) / dt).round() as isize;
             for (k, &x) in average.iter().enumerate() {
                 if let Some(v) = usize::try_from(k as isize + shift).ok().and_then(|at| values.get_mut(at)) {
-                    *v = settings.ch[c].volts(x as f64) as f32;
+                    *v = settings.ch[c].volts_at(x as f64, settings.counts_per_div()) as f32;
                 }
             }
         }
