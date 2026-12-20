@@ -10,31 +10,6 @@ the place its priority gives it; the user picks what moves into a run.
 Not in a run; the user picks from here (2026-12-04). Highest priority first, as agreed
 so far. Tags: **SW** = software only · **USB** = needs protocol work first.
 
-- [X] SW, **high priority**: auto set takes 9 s instead of 2.5 s when a signal's
-      frequency is an exact multiple of the sample rate (user, 2026-12-13). Found with the
-      generator at exactly 100 kHz: about a third of runs, old and new build alike (not
-      caused by the layered rebuild); 99.5 and 99.9 kHz: 20 of 20 runs at 2.5 s. At
-      10 ms/div the scope samples at 50 kS/s, so 100 kHz lands on the same point of the
-      wave every time: **Fine** then sees a flat trace (0.24 Vpp of noise, under the
-      minimum swing) although **Coarse** just measured 3.8 Vpp, and the "slow signal that
-      has not changed yet" retry looks twice at 100 ms/div (5 kS/s, again a whole number
-      of periods: it only passes by luck) for 3.3 s each. Fix (option 1 of the
-      discussion): in `Phase::Fine` (`crates/core/src/autoset.rs`), when Coarse saw a
-      swing well above the noise (about ten times what Fine reads, and over the 30 mV
-      floor) and Fine sees none, that is a signal too fast for the timebase: go straight
-      to the fast-to-slow search with Coarse's ranges and levels, and skip the 100 ms/div
-      retry. Pure logic, nothing scope-specific. To test: a unit test with a simulated
-      wave at an exact multiple of the sample rate (the existing ones never are); an
-      idle channel must still say "No changing signal found" without a search; on the
-      scope 25 or more runs each at 25, 50, 100 and 200 kHz; the bench's auto set and
-      auto ranging cases. Not done, and not on the backlog yet (user: only this one):
-      peak detect for the Coarse and Fine looks (fixes the cause, but changes noise and
-      crosstalk behaviour and needs a capability flag), and the hardware frequency
-      counter (`hw_freq`, VDS1022 only; could also skip about 1 s of the search)
-- [ ] Retake the manual's pictures that need the scope, with `tools/docshots.py` (scope
-      and generator; left over from run 70): only the overview, zoom, spectrum and
-      icon-rail ones show the new panels and the gear of run 71
-
 - [ ] **Equivalent-time folding** (idea, not placed in a run; discuss first;
       **high priority**; from the review of dekajoule's OOS, 2026-12-07, read for ideas
       only: GPL, nothing copied; its `dsp/src/bandwidth.rs`). Reconstruct a repetitive
@@ -66,15 +41,6 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       the whole record (as OOS's `codes::refine_lane` does); a full-record edge search
       scales with record length and capture rate. `make_frame` without filters is 52 ms
       at 10M samples, most of it the timing test's copy. Not tried with a real scope
-- [X] SW: scroll to zoom the FFT's bandwidth (asked for by the user, 2026-12-10). The
-      scroll wheel over the scope graph changes the timebase, zooming in and out of the
-      signal in time; the wheel over the FFT panel should do the same for its frequency
-      span, widening and narrowing the band shown. Builds on the spectrum's span setting
-      and [zoom FFT](docs/features/spectrum.md#zoom-fft). With it (user, 2026-12-10):
-      drag the FFT view left and right when the bandwidth allows it, to move through the
-      band and pick out peaks in a busy view: zoomed in to say 1 MHz where the timebase
-      allows 10 MHz, the 1 MHz shown can be dragged anywhere within the 10 MHz. Priority
-      not yet given
 - [ ] Device and register-map profiles: a file the user can edit gives I2C/SPI registers
       names and scaling ("humidity: 47.2 %") (brainstorm, score 8; the artifact "OWNOScope
       — feature brainstorm backlog", https://claude.ai/artifact/9DdFti44SAWuu2jjBNN6Dk,
@@ -105,18 +71,6 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       answered); claim only what was tried. Keeping the computer awake works only under
       GNOME (the screen also through `xset`); the generator's port is not searched for
       there (`--port /dev/cuaU0`)
-- [X] SW: mouse-wheel zoom on the spectrum, on the linear and the logarithmic axis (user,
-      2026-12-14; found missing while trying the cleanup). Today the span is one of seven
-      fixed fractions of the full range (`SPANS`, `fft_span`) picked in the popup, and
-      dragging sideways works on the linear axis only. Wanted: the wheel zooms about the
-      pointer (the frequency under it stays put), on both axes; on the log axis the
-      zoom is in log space (`Axes::hz_of` and `x_of` already do the maths, so the new
-      span and start come from them), and dragging sideways should work there too.
-      Needs a free span (a number, not an index into `SPANS`; old files with `fft_span`
-      must still open, `files.rs` lists it) kept within one bin and the full range, and
-      the popup's Span and Starts-at boxes showing it. The wheel over the scope screen
-      already does something (`screen.rs`): check how that is done and keep to it
-
 - [ ] **Deep records** on the SDS1104X-E, beyond 70K (was run 85; user, 2026-12-16: not needed for
       what the program does, 70K is in run 84; the survey called 700K and deeper "experimental,
       issues likely", and nothing draws more than about 5000 points):
@@ -228,70 +182,3 @@ SDS2504X Plus, SDS814X HD, Rigol DS1104Z, Hameg HMO3054); the rest is in git's h
       machine with VISA
 - [ ] The OWNO Scope server reports its capabilities, so that another scope can sit
       behind it (`crates/instruments/src/owno_scpi.rs` assumes the VDS1022's)
-
-## Signal generator & test-signal applications — feature overview (reference only, from
-the "OWNOScope" claude.ai Project chat, 2026-12-17)
-
-Not a priority order and not itself a set of runs: a flat table of every feature that
-chat covered, so one is easy to find again. The runs it led to (G1–G8, A1–A3, E1–E3,
-with what each builds on and the order between them) are in TODO.md, "Signal generator
-and test-signal applications". **TODO.md leads**: where the two differ, it counts. Items
-below with no run are not placed in that progression.
-
-### Already built (not new work; found while grounding the chat against the code)
-| Feature | Where |
-| --- | --- |
-| Four stimulus sources behind one `Source`/`Stimulus` trait: test generator (ESP32), Siglent SDG, JDS6600, sound output | `stimulus.rs`, `generators.rs` |
-| Sound input as a Scope Connection (the PC's sound card as a capture source, not just output) | `acquisition/session.rs`, `sound.rs` |
-| Stepped frequency sweep | `sweep.rs` |
-| Bode plot, three ways: sweep, from captures (broadband cross-spectrum with coherence), by hand | `bode.rs`, docs/features/bode.md |
-| ESP32 test generator: steady levels, DC (8-bit DAC), square/pair/sine, shaped waves with noise/hum/spike, ramp, float | `tools/siggen` |
-| ESP32 protocol patterns: UART, I2C, SPI, CAN, LIN, 1-Wire, plain pulses, each with fault injection | `tools/siggen` |
-| A sync flag on the sweep (captures started on the generator's own sync, on the multi port) | `sweep.rs` |
-| Cable fault finding by reflection (TDR) | already above in this file, score 5 |
-
-### G — Generator
-| Feature | Run | Note |
-| --- | --- | --- |
-| Shared generator parts moved out of the Bode window; each test window chooses its own source and signal settings; one device, one user | G1 | |
-| Signal generator window: the generic one, for setting a source by hand | G2 | sine or square, frequency, level, output on/off |
-| Standard waveforms (pulse, triangle, sawtooth, DC, noise, two-output phase) and offset | G3 | the full table of waveforms per source is in TODO.md |
-| Protocol patterns in the generator window | G5 | |
-| Self-calibration against the open scope: frequency, amplitude (as a curve, not one point), sound-output latency | G6 | replaces the hand-measured `EXACT`/`COARSE` constants in `sweep.rs` |
-| A trust ladder when more than one source is connected (an external generator outranks the sound card and the ESP32) | G6 | |
-| Calibration staleness (a timestamp, a nudge to redo it) | G6 | |
-| Expose the generator and a sweep run over the existing SCPI/MCP layer | G7 | |
-| Tracking-generator mode: sweep in step with the spectrum/SA view | G8 | |
-| Modulation output (AM/FM/FSK/PSK/ASK) | G4 | a professional-generator feature |
-| Arbitrary waveform import (a WAV, or a capture OWNOScope itself took, played back) | G5 | |
-| Click a peak on the FFT/SA view to tune the generator there | G8 | |
-| Output impedance selection (50 Ω / high-Z) | G3 | |
-| Output protection: short-circuit/overcurrent shutdown, a DC-blocking toggle | G3 | matters once a speaker jig is actually driven (ties to A1) |
-| Reverse-direction triggering: the scope's trigger fires the generator, not the other way round | G7 | |
-| A zoomed/fine sweep around one frequency of interest | G8 | the generator-side mirror of Zoom FFT |
-| Quick reference-tone presets (1 kHz, A440, a noise burst) | G2 | cheap once waveform/noise generation exists anyway |
-| List/step-sequence mode (discrete points, no sweep math) | G4 | |
-| Save/recall a generator setup as a named preset | G2 | |
-| Pulse with separate rise/fall control | G3 | only where the hardware allows it |
-| Standalone ESP32 mode (replays a stored pattern with no host connected) | G5 | |
-
-### A — Audio/acoustic test applications
-| Feature | Run | Note |
-| --- | --- | --- |
-| Thiele-Small / impedance window | A1 | needs a reference-resistor jig (and a sealed enclosure of known volume for the full two-measurement method); own window, user's idea, not Bode's |
-| Exponential sine sweep (ESS / Farina method): sweep once, deconvolve for the impulse response, distortion orders separated out | A2 | in the audio measurement window; chosen over MLS: no LTI assumption, separates distortion by order |
-| Multitone/IMD test signals (e.g. the SMPTE/DIN pairs) | A3 | in the audio measurement window |
-| Crest-factor-controlled noise (peak-to-RMS, not just white/pink) | A3 | in the audio measurement window |
-
-### E — General electronics test applications
-| Feature | Run | Note |
-| --- | --- | --- |
-| TDR (cable fault finding by reflection) | E1 | the item already above in this file, score 5; placed in this progression, not duplicated; needs the single edge of G4 |
-| Burst/gate output | G4 | |
-| Curve tracer: a slow DC ramp through a current-sense resistor, plotted in XY mode | E2 | reuses the existing `ramp`/`dc` commands |
-| Standard PRBS7/15/23 pattern, used with the jitter and eye-diagram windows | E3 | |
-
-### Left out on purpose
-| Item | Why |
-| --- | --- |
-| A "clap" or other ambient broadband stimulus, captured once for a transfer function | Already is what Bode's "from captures" way does (broadband, cross-spectrum, coherence) |
