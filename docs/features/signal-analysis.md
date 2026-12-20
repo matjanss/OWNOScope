@@ -69,6 +69,8 @@ source first to learn the floor**, and compare with that.
 The "Breakdown" tab takes the **time error** of every edge (how early or late it is
 against a steady clock) and looks for causes in it.
 
+![The four parts the Breakdown tab looks for, each shown as the time error of edge after edge: a tone, duty-cycle distortion, data-dependent jitter and the random rest.](../images/jitter-parts.svg)
+
 First say what the signal is:
 
 - **Clock** — a clock or pulse train. "Intended duty" is how much of each period the

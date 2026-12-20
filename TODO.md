@@ -77,7 +77,7 @@ Items, in the order suggested:
   Pages with no image at all: `files.md`, `about.md`, `advanced/remote-control.md`,
   `network-instruments.md`, `command-line.md`, `mcp.md`. Each new shot is a `shot(…)` in
   `tools/docshots.py`; a window needs an `OWNOSCOPE_POPUP` name or a `views=` entry.
-- [ ] **Schematic drawings** (done: generator wiring, Bode, shunt, trigger anatomy, network, scope's trigger vs the program's, roll mode, eye folding, multi port, crosstalk; **left:** the jitter's parts) as plain SVG in the style of `impedance-wiring.svg` (760 wide,
+- [x] **Schematic drawings** (done: generator wiring, Bode, shunt, trigger anatomy, network, scope's trigger vs the program's, roll mode, eye folding, multi port, crosstalk, jitter parts) as plain SVG in the style of `impedance-wiring.svg` (760 wide,
   CH1 orange, CH2 blue, ground dashed; no scope needed): the generator's wiring
   (`advanced/test-generator.md`, now a table), Bode connections and the sweep's sources
   (`bode.md`), shunt or current probe and the joined grounds (`recording.md` Charge counting,
