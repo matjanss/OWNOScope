@@ -263,6 +263,7 @@ shot("trigger-software", ["pair 1k delay=200us"], {"settings": {"tdiv": 2e-4}}, 
 shot("decoded-log", UART_LOG, UART, views="declog", crop=(30, 53, 1016, 692))
 shot("trigger-hunt", UART_LOG, UART, views="hunt", crop=(30, 53, 1016, 692))
 shot("identify", ["pair 1k delay=200us"], {"settings": {"tdiv": 2e-4}}, views="identify", crop=(30, 53, 1016, 692))
+shot("timeline-bar", ["square 1 50"], {"settings": {"tdiv": 1e-2}})
 shot("scrollback-settings", ["pair 1k"], {"settings": {"tdiv": 2e-4}}, crop=(60, 53, 700, 692), env={"OWNOSCOPE_POPUP": "scrollback"})
 shot("bode-settings", ["pair 1k"], PAIR_FILTER, crop=(35, 53, 700, 692), env={"OWNOSCOPE_POPUP": "bode"})
 shot("references", ["pair 1k delay=200us"], {"settings": {"tdiv": 2e-4}}, crop=(60, 53, 700, 692), env={"OWNOSCOPE_POPUP": "references"})

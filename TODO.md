@@ -66,7 +66,7 @@ Items, in the order suggested:
 - [x] **Retake the pictures** (done 2026-12-19 on `run-101`, on a Mac: `tools/docshots.py` now finds the port, writes versioned setups, works in a copy of the data folder and waits longer) with `tools/docshots.py` (needs the scope, the generator wired up
   and an unblanked screen; `BACKLOG.md` already has this) and diff them against the old ones
   before trusting any.
-- [ ] **Pictures for what has none** (done: cards, Settings sections, Identify, references, decoded log, trigger hunt, software trigger, scrollback settings, Bode settings; **left:** PN532, the split-wire view (needs two UART ends), timeline bar, Tools menu, source picker with the LAN search, pages with no image; the decoders, shortcuts and before-and-after pairs of 2026-12-20 are done, see DONE.md): the timeline bar and scrollback (`history-testing.md`
+- [ ] **Pictures for what has none** (done: cards, Settings sections, Identify, references, decoded log, trigger hunt, software trigger, scrollback settings, Bode settings; **left:** PN532, the split-wire view (needs two UART ends), Tools menu (docshots cannot click yet; the timeline bar is done, with little history in it: `moves` did not show), source picker with the LAN search, pages with no image; the decoders, shortcuts and before-and-after pairs of 2026-12-20 are done, see DONE.md): the timeline bar and scrollback (`history-testing.md`
   is built on it), trigger hunt, decoded log, Identify, the Settings window (beyond the Icon
   rail tab), the Bode source and sweep settings, the source picker with the LAN search, the
   Trigger card (Regular, Alternate, Software), the channel and Timebase cards, auto set and
