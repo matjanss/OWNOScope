@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" width="760" height="300" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <title>The parts of jitter</title>
+  <rect width="760" height="300" fill="#ffffff"/>
+<text x="30" y="24" fill="#222" font-size="13" font-weight="bold">What the Breakdown tab looks for: each edge's time error (early or late), edge after edge</text>
+<rect x="30" y="44" width="160" height="100" fill="#fafafa" stroke="#222" stroke-width="2"/>
+<path d="M30 94.0 H190" stroke="#999" stroke-dasharray="4 3"/>
+<circle cx="40.0" cy="94.0" r="3" fill="#c98a00"/><circle cx="46.3" cy="81.5" r="3" fill="#c98a00"/><circle cx="52.6" cy="71.0" r="3" fill="#c98a00"/><circle cx="58.9" cy="64.2" r="3" fill="#c98a00"/><circle cx="65.2" cy="62.0" r="3" fill="#c98a00"/><circle cx="71.5" cy="64.9" r="3" fill="#c98a00"/><circle cx="77.8" cy="72.4" r="3" fill="#c98a00"/><circle cx="84.1" cy="83.3" r="3" fill="#c98a00"/><circle cx="90.4" cy="95.9" r="3" fill="#c98a00"/><circle cx="96.7" cy="108.2" r="3" fill="#c98a00"/><circle cx="103.0" cy="118.2" r="3" fill="#c98a00"/><circle cx="109.3" cy="124.5" r="3" fill="#c98a00"/><circle cx="115.6" cy="125.9" r="3" fill="#c98a00"/><circle cx="121.9" cy="122.3" r="3" fill="#c98a00"/><circle cx="128.2" cy="114.2" r="3" fill="#c98a00"/><circle cx="134.5" cy="102.9" r="3" fill="#c98a00"/><circle cx="140.8" cy="90.3" r="3" fill="#c98a00"/><circle cx="147.1" cy="78.2" r="3" fill="#c98a00"/><circle cx="153.4" cy="68.6" r="3" fill="#c98a00"/><circle cx="159.7" cy="63.0" r="3" fill="#c98a00"/><circle cx="166.0" cy="62.3" r="3" fill="#c98a00"/><circle cx="172.3" cy="66.7" r="3" fill="#c98a00"/><circle cx="178.6" cy="75.3" r="3" fill="#c98a00"/><circle cx="184.9" cy="86.9" r="3" fill="#c98a00"/>
+<text x="30" y="164" fill="#222" font-weight="bold">Tone</text>
+<text x="30" y="182" fill="#555" font-size="12">edges swing early and late</text>
+<text x="30" y="198" fill="#555" font-size="12">at a steady rate</text>
+<text x="30" y="214" fill="#555" font-size="12">(interference)</text>
+<rect x="210" y="44" width="160" height="100" fill="#fafafa" stroke="#222" stroke-width="2"/>
+<path d="M210 94.0 H370" stroke="#999" stroke-dasharray="4 3"/>
+<circle cx="220.0" cy="72.0" r="3" fill="#c98a00"/>
+<circle cx="226.3" cy="116.0" r="3" fill="#c98a00"/>
+<circle cx="232.6" cy="72.0" r="3" fill="#c98a00"/>
+<circle cx="238.9" cy="116.0" r="3" fill="#c98a00"/>
+<circle cx="245.2" cy="72.0" r="3" fill="#c98a00"/>
+<circle cx="251.5" cy="116.0" r="3" fill="#c98a00"/>
+<circle cx="257.8" cy="72.0" r="3" fill="#c98a00"/>
+<circle cx="264.1" cy="116.0" r="3" fill="#c98a00"/>
+<circle cx="270.4" cy="72.0" r="3" fill="#c98a00"/>
+<circle cx="276.7" cy="116.0" r="3" fill="#c98a00"/>
+<circle cx="283.0" cy="72.0" r="3" fill="#c98a00"/>
+<circle cx="289.3" cy="116.0" r="3" fill="#c98a00"/>
+<circle cx="295.6" cy="72.0" r="3" fill="#c98a00"/>
+<circle cx="301.9" cy="116.0" r="3" fill="#c98a00"/>
+<circle cx="308.2" cy="72.0" r="3" fill="#c98a00"/>
+<circle cx="314.5" cy="116.0" r="3" fill="#c98a00"/>
+<circle cx="320.8" cy="72.0" r="3" fill="#c98a00"/>
+<circle cx="327.1" cy="116.0" r="3" fill="#c98a00"/>
+<circle cx="333.4" cy="72.0" r="3" fill="#c98a00"/>
+<circle cx="339.7" cy="116.0" r="3" fill="#c98a00"/>
+<circle cx="346.0" cy="72.0" r="3" fill="#c98a00"/>
+<circle cx="352.3" cy="116.0" r="3" fill="#c98a00"/>
+<circle cx="358.6" cy="72.0" r="3" fill="#c98a00"/>
+<circle cx="364.9" cy="116.0" r="3" fill="#c98a00"/>
+<text x="210" y="164" fill="#222" font-weight="bold">Duty-cycle distortion</text>
+<text x="210" y="182" fill="#555" font-size="12">rising edges late, falling</text>
+<text x="210" y="198" fill="#555" font-size="12">early, by the same amount</text>
+<text x="210" y="214" fill="#555" font-size="12">(threshold off the middle)</text>
+<rect x="390" y="44" width="160" height="100" fill="#fafafa" stroke="#222" stroke-width="2"/>
+<path d="M390 94.0 H550" stroke="#999" stroke-dasharray="4 3"/>
+<circle cx="400.0" cy="113.2" r="3" fill="#c98a00"/>
+<circle cx="406.3" cy="81.2" r="3" fill="#c98a00"/>
+<circle cx="412.6" cy="97.2" r="3" fill="#c98a00"/>
+<circle cx="418.9" cy="113.2" r="3" fill="#c98a00"/>
+<circle cx="425.2" cy="65.2" r="3" fill="#c98a00"/>
+<circle cx="431.5" cy="113.2" r="3" fill="#c98a00"/>
+<circle cx="437.8" cy="97.2" r="3" fill="#c98a00"/>
+<circle cx="444.1" cy="81.2" r="3" fill="#c98a00"/>
+<circle cx="450.4" cy="113.2" r="3" fill="#c98a00"/>
+<circle cx="456.7" cy="113.2" r="3" fill="#c98a00"/>
+<circle cx="463.0" cy="97.2" r="3" fill="#c98a00"/>
+<circle cx="469.3" cy="65.2" r="3" fill="#c98a00"/>
+<circle cx="475.6" cy="81.2" r="3" fill="#c98a00"/>
+<circle cx="481.9" cy="113.2" r="3" fill="#c98a00"/>
+<circle cx="488.2" cy="97.2" r="3" fill="#c98a00"/>
+<circle cx="494.5" cy="113.2" r="3" fill="#c98a00"/>
+<circle cx="500.8" cy="81.2" r="3" fill="#c98a00"/>
+<circle cx="507.1" cy="97.2" r="3" fill="#c98a00"/>
+<circle cx="513.4" cy="113.2" r="3" fill="#c98a00"/>
+<circle cx="519.7" cy="65.2" r="3" fill="#c98a00"/>
+<circle cx="526.0" cy="97.2" r="3" fill="#c98a00"/>
+<circle cx="532.3" cy="113.2" r="3" fill="#c98a00"/>
+<circle cx="538.6" cy="81.2" r="3" fill="#c98a00"/>
+<circle cx="544.9" cy="113.2" r="3" fill="#c98a00"/>
+<text x="390" y="164" fill="#222" font-weight="bold">Data-dependent</text>
+<text x="390" y="182" fill="#555" font-size="12">the error follows the run of</text>
+<text x="390" y="198" fill="#555" font-size="12">equal bits before the edge</text>
+<text x="390" y="214" fill="#555" font-size="12">(too little bandwidth)</text>
+<rect x="570" y="44" width="160" height="100" fill="#fafafa" stroke="#222" stroke-width="2"/>
+<path d="M570 94.0 H730" stroke="#999" stroke-dasharray="4 3"/>
+<circle cx="580.0" cy="92.7" r="3" fill="#c98a00"/>
+<circle cx="586.3" cy="76.5" r="3" fill="#c98a00"/>
+<circle cx="592.6" cy="107.0" r="3" fill="#c98a00"/>
+<circle cx="598.9" cy="80.1" r="3" fill="#c98a00"/>
+<circle cx="605.2" cy="97.6" r="3" fill="#c98a00"/>
+<circle cx="611.5" cy="97.7" r="3" fill="#c98a00"/>
+<circle cx="617.8" cy="67.4" r="3" fill="#c98a00"/>
+<circle cx="624.1" cy="91.8" r="3" fill="#c98a00"/>
+<circle cx="630.4" cy="94.6" r="3" fill="#c98a00"/>
+<circle cx="636.7" cy="83.8" r="3" fill="#c98a00"/>
+<circle cx="643.0" cy="78.2" r="3" fill="#c98a00"/>
+<circle cx="649.3" cy="94.4" r="3" fill="#c98a00"/>
+<circle cx="655.6" cy="85.8" r="3" fill="#c98a00"/>
+<circle cx="661.9" cy="107.6" r="3" fill="#c98a00"/>
+<circle cx="668.2" cy="99.1" r="3" fill="#c98a00"/>
+<circle cx="674.5" cy="100.1" r="3" fill="#c98a00"/>
+<circle cx="680.8" cy="112.7" r="3" fill="#c98a00"/>
+<circle cx="687.1" cy="115.1" r="3" fill="#c98a00"/>
+<circle cx="693.4" cy="116.8" r="3" fill="#c98a00"/>
+<circle cx="699.7" cy="97.3" r="3" fill="#c98a00"/>
+<circle cx="706.0" cy="96.4" r="3" fill="#c98a00"/>
+<circle cx="712.3" cy="98.5" r="3" fill="#c98a00"/>
+<circle cx="718.6" cy="93.0" r="3" fill="#c98a00"/>
+<circle cx="724.9" cy="112.7" r="3" fill="#c98a00"/>
+<text x="570" y="164" fill="#222" font-weight="bold">Rest (random)</text>
+<text x="570" y="182" fill="#555" font-size="12">no pattern: scatter that is</text>
+<text x="570" y="198" fill="#555" font-size="12">left when the above are taken</text>
+<text x="570" y="214" fill="#555" font-size="12">away (noise)</text>
+<text x="30" y="262" fill="#222">The dashed line is a steady clock. A part is named only when it stands clear of the scatter around it.</text>
+<text x="30" y="280" fill="#555" font-size="12">The parts do not add up: the rest is an RMS value, the others are given end to end.</text>
+</svg>
