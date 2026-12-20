@@ -993,6 +993,12 @@ impl OscApp {
                 };
                 app.pretend_status = Some(Status::NeedFirmware(request));
             }
+            // The notice of a new release, and the question that comes with the first check.
+            match std::env::var("OWNOSCOPE_DIALOG").as_deref() {
+                Ok("update") => update_notice::picture(&mut app, false),
+                Ok("update-fetch") => update_notice::picture(&mut app, true),
+                _ => {}
+            }
             // The question about the log of an untried driver.
             app.dialog_log = std::env::var("OWNOSCOPE_DIALOG").as_deref() == Ok("log");
         }

@@ -59,6 +59,7 @@ means tried on that scope, with signals from the
 | System | State |
 | --- | --- |
 | Linux (x86-64) | Developed and tested here. The `.deb` was installed on Ubuntu 26.04 and the `.rpm` on Fedora 44 (virtual machines, both with the scope). The [install script](installation.md#linux-and-freebsd-in-one-line) installed, updated and removed it on both, and from release 0.5.0 itself installed it, ran it again and removed it on both. Menu entry and icons **not yet seen on a desktop** with a package. openSUSE not tried |
+| Updating from the program (run 104) | Tried: the checks, the checked download against a local server, `--update-check` against GitHub. **Not tried:** a real update on any system (no newer release existed), the password dialog (`pkexec`), the restart |
 | Linux (64-bit ARM, Raspberry Pi) | Builds and passes its automated tests; the packages are made. **Not run on a Raspberry Pi** |
 | macOS (Apple silicon) | Release 0.1.0 confirmed working with a scope |
 | Windows | Builds and passes its automated tests. **Not tried with a scope** |

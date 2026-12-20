@@ -4,6 +4,21 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 104: the program updating itself (2026-12-20, branch `run-104`)
+Design agreed with the user: download, check, then hand over; `SHA256SUMS` over HTTPS (no signature: a hacked
+release page is not caught, said so in the manual); all install kinds go through the install script's rules; off by
+default, stable releases only unless asked. First start asks twice (check; then "Allow updating from here" or "Tell me
+only"). The notice shows the release's notes and a pre-release warning; **Update now** (only if allowed, only on the
+click) does the work in a thread. `updates.rs`: `Release`/`Asset`, `check` (the pre-release rule), `download`
+(project's release page only, size limit, hash while streaming, `.part` removed on any failure, the old version never
+touched), `install` (the release's `install.sh` embedded in the program with its version, run with
+`OWNOSCOPE_ROOT=pkexec` where there is a desktop, else the terminal command is shown), `reveal` (macOS, Windows: the
+zip in the file manager; the program does not replace itself). Restart only on the user's click (Unix). Settings:
+"Allow updating from the notice", "Include pre-releases"; a setup file never allows updating. `--update-check
+[--prereleases]`. `install.sh` got `OWNOSCOPE_ROOT` and a local folder as `OWNOSCOPE_DOWNLOAD`. Pictures:
+`OWNOSCOPE_DIALOG=update` and `update-fetch`. Manual: installation.md "New versions".
+Left over: a real update on each system (TESTPLAN.md); a signed `SHA256SUMS` if the repository's trust is a concern.
+
 ## Run 102: one generator, and the sound card as the audio tests' input (2026-12-20, branches `run-102a`, `run-102b`)
 **102a, one generator.** The Signal generator card holds the program's one source, port and rate
 (`GeneratorSetup`; `chosen`/`choose`). The Bode window and the Impedance, Sweep and Multitone tabs

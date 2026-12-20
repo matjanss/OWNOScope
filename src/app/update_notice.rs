@@ -425,6 +425,19 @@ impl OscApp {
     }
 }
 
+/// For a picture (`OWNOSCOPE_DIALOG=update`): a made-up newer release, or the second question.
+pub(super) fn picture(app: &mut OscApp, question: bool) {
+    app.s.check_updates = Some(true);
+    app.s.update_fetch = true;
+    app.updates.fetch_question = question;
+    app.updates.check = Check::Done(Ok(Release {
+        version: Version::parse("0.7.1").expect("a version"),
+        prerelease: true,
+        notes: "New in 0.7.1:\n- Updating from the notice\n- More audio tests\n\nThe new functions need polishing and the usability must improve.".into(),
+        assets: vec![],
+    }));
+}
+
 /// Start the program again once this one has closed, so that the scope is free: only
 /// where a package was installed over the running one.
 fn restart_program() {
