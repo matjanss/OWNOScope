@@ -3774,7 +3774,12 @@ fn the_generator_card_and_the_sweep_take_turns() {
     app.check_generator(&ctx);
     assert!(app.bode.running.is_none() && app.bode.note.contains("card"), "{}", app.bode.note);
 
-    // Hidden with the panel, it goes off.
+    // Hidden with the panel, it goes off. The missing port may have switched it off
+    // already, as late as a slow machine likes: switch it on and hide the panel at once.
+    if !app.generator.on {
+        app.generator_on();
+    }
+    assert!(app.generator.on, "{}", app.generator.note);
     app.s.parts.inspector = false;
     app.check_generator(&ctx);
     assert!(!app.generator.on && app.generator.note.contains("hidden"), "{}", app.generator.note);

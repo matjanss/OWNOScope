@@ -406,7 +406,7 @@ mod tests {
             // SAFETY: the only test that reads the variable.
             unsafe { std::env::set_var("OWNOSCOPE_SOUND_DEVICE", "null") };
         }
-        let mut r = Recorder::start().unwrap();
+        let mut r = Recorder::start(&Choice::default()).unwrap();
         thread::sleep(Duration::from_millis(500));
         assert!(r.alive());
         assert!(r.newest(100).1 > 1000);
