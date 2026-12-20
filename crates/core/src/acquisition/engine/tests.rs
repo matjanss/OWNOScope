@@ -352,3 +352,61 @@ fn the_sound_input_is_captured_like_a_scope() {
     assert!(r.session.scope.is_none());
     assert!(matches!(&*shared.status.locked(), Status::Error(e) if e.contains("sound input stopped")));
 }
+
+/// The sound input has 16 bits, and reading without gaps keeps a byte of each: until run 107
+/// widens that, it is left to ordinary captures (it showed 4.5 V for a half-volt tone, the
+/// codes wrapped round).
+#[test]
+fn the_sound_input_is_not_read_without_gaps_in_eight_bits() {
+    let (_shared, r, top) = sound_at_its_own_rate(Duration::from_millis(500), None);
+    assert!(r.engine.live.is_none());
+    assert!((top - 0.5).abs() < 0.01, "top {top}");
+}
+
+/// A recording from the sound input writes the samples as heard.
+#[test]
+fn a_recording_from_the_sound_input_keeps_its_sixteen_bits() {
+    let path = std::env::temp_dir().join(format!("ownoscope-sound-{}.csv", std::process::id()));
+    let (shared, _r, _) = sound_at_its_own_rate(Duration::from_millis(600), Some((path.clone(), 0.3)));
+    let state = shared.record.locked().clone();
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let _ = std::fs::remove_file(&path);
+    assert!(matches!(state, RecordState::Done(_)), "{state:?}");
+    let top =
+        text.lines().skip(1).filter_map(|l| l.split(',').next_back()?.trim().parse::<f64>().ok()).fold(0.0, f64::max);
+    assert!((top - 0.5).abs() < 0.01, "top {top}");
+    assert!(text.lines().count() > 10_000, "{}", text.lines().count());
+}
+
+/// The sound input at the timebase of its own rate for `long`, recording where asked;
+/// the top of the screen's CH1.
+fn sound_at_its_own_rate(long: Duration, record: Option<(std::path::PathBuf, f64)>) -> (Arc<Shared>, Runner, f32) {
+    let clock = Stepping::new(0.0);
+    let (input, _dead) = crate::sound::scope::tests::tone(&clock);
+    let scope = crate::sound::scope::SoundScope::on(input, clock.clone());
+    let tdiv = scope.capabilities().on_screen as f64 / (crate::settings::HDIVS * crate::sound::RATE);
+    let mut s = settings(tdiv, TrigMode::Auto);
+    s.source = SourcePref::Sound;
+    let shared = Shared::new(s, None);
+    shared.scrollback.store(true, Ordering::Relaxed);
+    let mut r = Runner::with_clock(shared.clone(), clock.clone());
+    r.session.scope = Some(Box::new(scope));
+    (r.session.kind, r.engine.source) = (SourceKind::Sound, SourceKind::Sound);
+    if let Some((path, seconds)) = record {
+        *shared.record.locked() = RecordState::Start(path, Some(seconds));
+    }
+    while clock.passed() < long {
+        r.step();
+    }
+    let f = latest(&shared).expect("a picture");
+    let top = f.ch[0].as_ref().unwrap().iter().fold(0.0f32, |a, &b| a.max(b));
+    (shared, r, top)
+}
+
+#[test]
+fn a_code_wider_than_a_byte_clamps_and_does_not_wrap() {
+    let wide =
+        Samples { raw: vec![0, 127, 128, 300, -128, -129, -4000, 32767], volts_per_step: 1.0, volts_at_zero: 0.0 };
+    let got = counts(&[Some(wide)])[0].clone().unwrap();
+    assert_eq!(got, vec![0, 127, 127, 127, -128, -128, -128, 127]);
+}

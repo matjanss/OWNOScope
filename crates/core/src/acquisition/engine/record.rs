@@ -101,6 +101,7 @@ impl Engine {
             source: self.source,
             made: 0,
             newest: Default::default(),
+            wide: (scope.capabilities().bits > 8).then(Default::default),
             limit: seconds.map(|t| (t * rate).round().max(1.0) as u64),
             shown: None,
         })
@@ -125,20 +126,35 @@ impl Engine {
         let gap = lost > 0;
         t.made = chunk.end;
         // The screen is shown the newest samples, not only those new now.
-        for (c, d) in counts(&chunk.channels).into_iter().enumerate() {
-            let kept = &mut t.newest[c];
-            if gap {
-                kept.clear();
+        if let Some(wide) = &mut t.wide {
+            for (c, d) in values(&s, &chunk.channels).into_iter().enumerate() {
+                if gap {
+                    wide[c].clear();
+                }
+                wide[c].extend(d.unwrap_or_default());
+                let over = wide[c].len().saturating_sub(ROLL_SAMPLES);
+                wide[c].drain(..over);
             }
-            kept.extend(d.unwrap_or_default());
-            kept.drain(..kept.len().saturating_sub(ROLL_SAMPLES));
+        } else {
+            for (c, d) in counts(&chunk.channels).into_iter().enumerate() {
+                let kept = &mut t.newest[c];
+                if gap {
+                    kept.clear();
+                }
+                kept.extend(d.unwrap_or_default());
+                kept.drain(..kept.len().saturating_sub(ROLL_SAMPLES));
+            }
         }
-        let seen: [Option<Vec<f32>>; MAX_CHANNELS] =
-            std::array::from_fn(|c| s.ch[c].on.then(|| to_values(&s, c, &t.newest[c])));
+        let seen: [Option<Vec<f32>>; MAX_CHANNELS] = std::array::from_fn(|c| {
+            s.ch[c].on.then(|| match &t.wide {
+                Some(wide) => wide[c].clone(),
+                None => to_values(&s, c, &t.newest[c]),
+            })
+        });
         // Not beyond the length asked for.
         let left = t.limit.map(|l| l.saturating_sub(t.recording.progress.samples + t.recording.progress.lost));
         let take = left.map_or(new as u64, |l| l.saturating_sub(lost).min(new as u64)) as usize;
-        if self.shared.gapless() {
+        if self.shared.gapless() && t.wide.is_none() {
             let counts: [Option<Vec<i8>>; MAX_CHANNELS] = std::array::from_fn(|c| {
                 let d = seen[c].as_ref()?;
                 Some(d[d.len().saturating_sub(new)..].iter().map(|&v| s.ch[c].counts(v as f64)).collect())

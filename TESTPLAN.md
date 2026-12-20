@@ -21,6 +21,14 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 106 (2026-12-20): sound input and codes wider than a byte (branch `run-106`)
+Automated: a recording from the sound input (a 0.5 V tone) wrote 4.58 V before (the 16-bit codes were cut to a
+byte), now 0.5 V; the sound input at its own rate is left to ordinary captures instead of the gapless read
+(which showed the same wrong 4.5 V); a code wider than a byte clamps in `engine::counts`, no wrap.
+Yours: Audio tests → Sweep and Multitone through the sound card recorded wrong values until now, so repeat the
+earlier note above (the recording through a cable) and look at the levels. The decoded log, charge count and
+scrollback do not run on the sound input until run 107.
+
 ### Run 104b (2026-12-20): installing updates on every platform (branch `run-104b`)
 Automated: the three levels and the migration of the old two answers; the route per system (bundle, folder, script,
 manual); replacing files and a bundle in temporary folders, putting everything back after a failure halfway, a

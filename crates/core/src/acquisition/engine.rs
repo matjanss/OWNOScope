@@ -81,6 +81,9 @@ pub(super) struct Taping {
     made: u64,
     /// The scope's newest samples, for the screen; emptied at a gap.
     newest: [Vec<i8>; MAX_CHANNELS],
+    /// The same from a converter of more than 8 bits (the sound input), which a byte
+    /// cannot hold: as values. The timeline is not fed from it until run 107.
+    wide: Option<[Vec<f32>; MAX_CHANNELS]>,
     /// Most samples per channel, when a length was asked for.
     limit: Option<u64>,
     /// When the screen was last given a trace.
@@ -147,7 +150,10 @@ pub(super) fn values(s: &Settings, channels: &[Option<Samples>]) -> [Option<Vec<
 /// A channel's samples as the scope gave them, as converter counts (the VDS1022's
 /// eight bits, which the timeline keeps).
 pub(super) fn counts(channels: &[Option<Samples>]) -> [Option<Vec<i8>>; MAX_CHANNELS] {
-    std::array::from_fn(|c| Some(channels.get(c)?.as_ref()?.raw.iter().map(|&x| x as i8).collect()))
+    // Clamped, not cut: a wider code must never wrap round to the other side of the screen.
+    std::array::from_fn(|c| {
+        Some(channels.get(c)?.as_ref()?.raw.iter().map(|&x| x.clamp(i8::MIN as i16, i8::MAX as i16) as i8).collect())
+    })
 }
 
 impl Engine {
@@ -264,9 +270,12 @@ impl Engine {
             && self.shared.declog_on.load(Ordering::Relaxed)
             && let Some(log) = self.shared.declog.locked().as_mut()
         {
-            log.note = "the signal cannot be read without gaps here: choose a timebase of 5 ms/div or slower, \
-                        or a device that streams"
-                .into();
+            log.note = match scope.capabilities().bits > 8 {
+                true => "this input has more than 8 bits, which reading without gaps cannot keep yet".into(),
+                false => "the signal cannot be read without gaps here: choose a timebase of 5 ms/div or slower, \
+                          or a device that streams"
+                    .into(),
+            };
         }
         if !live && self.live.take().is_some() {
             (self.scope_gen, self.roll) = (0, None);

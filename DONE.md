@@ -4,6 +4,14 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 106: stop the wrap (2026-12-20, branch `run-106`)
+First of the bit-depth runs (TODO.md, "Full bit depth"). `engine::counts` cut every code to a byte, so a 16-bit
+sample from the sound input wrapped: a recording of a 0.5 V tone wrote 4.58 V, and the gapless read showed the
+same. Now: `counts` clamps; a recording from a converter of more than 8 bits keeps its values (`Taping.wide`,
+from the capture's own scale) and leaves the timeline alone; `live::can` says no to such a device, with the reason
+in the decoded log's note. Tests in `engine/tests.rs`. Left to run 107: the timeline, scrollback, decoded log and
+charge count on the sound input.
+
 ## Run 104b: installing updates on every platform (2026-12-20, branch `run-104b`)
 Three levels (*Do not check*, *Tell me only*, *Install updates automatically*) replace the two questions
 (`update_mode`, the old two answers migrated: check + fetch = automatic). Automatic fetches in the background
