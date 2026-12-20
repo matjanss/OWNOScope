@@ -50,11 +50,7 @@ pub struct Api {
 
 impl Api {
     pub fn github() -> Api {
-        Api {
-            latest: LATEST.into(),
-            list: LIST.into(),
-            downloads: format!("{RELEASES}/download/"),
-        }
+        Api { latest: LATEST.into(), list: LIST.into(), downloads: format!("{RELEASES}/download/") }
     }
 
     #[cfg(test)]
@@ -92,7 +88,10 @@ impl Release {
             .map(|list| {
                 list.iter()
                     .filter_map(|a| {
-                        Some(Asset { name: a["name"].as_str()?.to_string(), url: a["browser_download_url"].as_str()?.to_string() })
+                        Some(Asset {
+                            name: a["name"].as_str()?.to_string(),
+                            url: a["browser_download_url"].as_str()?.to_string(),
+                        })
                     })
                     .collect()
             })
@@ -166,9 +165,39 @@ pub fn check(api: &Api, prereleases: bool) -> Result<Release, String> {
     }
 }
 
-/// The newest stable release. Blocks until done.
-pub fn latest() -> Result<Version, String> {
-    check(&Api::github(), false).map(|r| r.version)
+/// What `--update-check` says: the newest release and what the notice's Update button
+/// would do for it here. Changes nothing.
+pub fn describe(prereleases: bool) -> Result<String, String> {
+    let release = check(&Api::github(), prereleases)?;
+    let running = Version::running();
+    let mut text = format!(
+        "running {running}, newest {}{}\n",
+        release.version,
+        if release.prerelease { " (a pre-release)" } else { "" }
+    );
+    if release.version <= running {
+        text.push_str("this is the newest: nothing to update\n");
+        return Ok(text);
+    }
+    text.push_str(&format!("release page: {}\n", release.version.page()));
+    match own_platform() {
+        Some(platform) => match release.package(platform) {
+            Some(asset) => text.push_str(&format!(
+                "Update now would download {} and check it against SHA256SUMS, then show it in the file manager\n",
+                asset.name
+            )),
+            None => text.push_str(&format!("this release has no package for {platform}\n")),
+        },
+        None => text.push_str(
+            "Update now would run the release's install.sh (it downloads the package for this system, \
+             checks it against SHA256SUMS and installs it with apt, dnf, pkg or into /usr/local), asking for the \
+             password in a dialog where there is one, else showing the command for a terminal\n",
+        ),
+    }
+    if !release.notes.is_empty() {
+        text.push_str(&format!("\nrelease notes:\n{}\n", release.notes));
+    }
+    Ok(text)
 }
 
 /// The most a package may be: a bad answer must not fill the disk.
@@ -179,7 +208,8 @@ pub fn listed_checksum(sums: &str, name: &str) -> Option<String> {
     sums.lines().find_map(|line| {
         let (hash, file) = line.split_once(char::is_whitespace)?;
         let file = file.trim().trim_start_matches('*');
-        (file == name && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())).then(|| hash.to_ascii_lowercase())
+        (file == name && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then(|| hash.to_ascii_lowercase())
     })
 }
 
@@ -210,11 +240,8 @@ pub fn download(
     let part = folder.join(format!("{}.part", asset.name));
     let target = folder.join(&asset.name);
     let result = (|| {
-        let mut response = agent()
-            .get(&asset.url)
-            .header("User-Agent", "ownoscope")
-            .call()
-            .map_err(|e| e.to_string())?;
+        let mut response =
+            agent().get(&asset.url).header("User-Agent", "ownoscope").call().map_err(|e| e.to_string())?;
         let total = response.body().content_length().unwrap_or(0);
         if total > MAX_PACKAGE {
             return Err("the package is larger than any release has been".to_string());
@@ -391,16 +418,16 @@ mod tests {
         let release = dir.join("release");
         std::fs::create_dir_all(&release).unwrap();
         // Whatever kind this system takes, the file name is the one the script asks for.
-        let say = std::process::Command::new("sh")
-            .arg("-c")
-            .arg("uname -s")
-            .output()
-            .unwrap();
+        let say = std::process::Command::new("sh").arg("-c").arg("uname -s").output().unwrap();
         let system = String::from_utf8_lossy(&say.stdout).trim().to_string();
         if system != "Linux" {
             return;
         }
-        std::fs::write(release.join("SHA256SUMS"), format!("{}  ownoscope-9.0.0-linux-x86_64.tar.gz\n", "0".repeat(64))).unwrap();
+        std::fs::write(
+            release.join("SHA256SUMS"),
+            format!("{}  ownoscope-9.0.0-linux-x86_64.tar.gz\n", "0".repeat(64)),
+        )
+        .unwrap();
         std::fs::write(release.join("ownoscope-9.0.0-linux-x86_64.tar.gz"), b"not a package").unwrap();
         std::fs::write(dir.join("install.sh"), install_script(Version([9, 0, 0]))).unwrap();
         let out = std::process::Command::new("sh")
@@ -429,12 +456,17 @@ mod tests {
                 let path = String::from_utf8_lossy(&request[..n]).split_whitespace().nth(1).unwrap_or("").to_string();
                 match files.iter().find(|(p, _)| *p == path) {
                     Some((_, body)) => {
-                        let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                        let _ = write!(
+                            stream,
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        );
                         let sent = if path.ends_with(".zip") { cut.unwrap_or(body.len()) } else { body.len() };
                         let _ = stream.write_all(&body[..sent]);
                     }
                     None => {
-                        let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                        let _ = stream
+                            .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                     }
                 }
             }
@@ -476,17 +508,28 @@ mod tests {
             ("not listed", unlisted, None, false),
             ("cut off", good, Some(1000), false),
         ] {
-            let base = serve(vec![("/download/SHA256SUMS", sums.into_bytes()), (&format!("/download/{name}").leak()[..], package.clone())], cut);
+            let base = serve(
+                vec![
+                    ("/download/SHA256SUMS", sums.into_bytes()),
+                    (&format!("/download/{name}").leak()[..], package.clone()),
+                ],
+                cut,
+            );
             let dir = folder(&case.replace(' ', "-"));
             let mut last = 0;
-            let result = download(&Api::local(&base), &release(&base, "macos-arm64"), "macos-arm64", &dir, &mut |done, _| last = done);
+            let result =
+                download(&Api::local(&base), &release(&base, "macos-arm64"), "macos-arm64", &dir, &mut |done, _| {
+                    last = done
+                });
             assert_eq!(result.is_ok(), ok, "{case}: {result:?}");
             match result {
                 Ok(path) => {
                     assert_eq!(std::fs::read(path).unwrap(), package);
                     assert_eq!(last, package.len() as u64);
                 }
-                Err(_) => assert_eq!(std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0), 0, "{case}: nothing is left"),
+                Err(_) => {
+                    assert_eq!(std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0), 0, "{case}: nothing is left")
+                }
             }
             let _ = std::fs::remove_dir_all(dir);
         }
@@ -509,7 +552,7 @@ mod tests {
     #[test]
     #[ignore]
     fn github_names_a_latest_release() {
-        latest().unwrap();
+        check(&Api::github(), false).unwrap();
         check(&Api::github(), true).unwrap();
     }
 }

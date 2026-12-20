@@ -109,6 +109,18 @@ fn run_command(args: &[String]) -> Option<i32> {
         }
         return Some(0);
     }
+    if has(args, "--update-check") {
+        return Some(match updates::describe(has(args, "--prereleases")) {
+            Ok(text) => {
+                print!("{text}");
+                0
+            }
+            Err(e) => {
+                eprintln!("could not check: {e}");
+                1
+            }
+        });
+    }
     if let Some(at) = at(args, &["--probe"]) {
         let ok = probe(value(args, at), has(args, "--download-firmware"));
         return Some(if ok { 0 } else { 1 });
@@ -306,6 +318,9 @@ fn print_help() {
   --factory                 with --calibrate: go back to the factory calibration
   --calibrate-gain <ch> <V> with a known steady voltage on channel 1 or 2: set the
                             amplification of the ranges it fits
+  --update-check [--prereleases]
+                            ask GitHub for the newest release and say what the
+                            notice's Update button would do here; changes nothing
   --scpi-query <address> <command>…
                             send SCPI commands to an instrument (host, host:port,
                             scpi:vxi11:host, scpi:hislip:host, a VISA name such

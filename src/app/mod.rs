@@ -331,6 +331,10 @@ pub struct Saved {
     remote: remote::RemoteSetup,
     /// Look for a newer release at startup; `None` until the user has been asked.
     check_updates: Option<bool>,
+    /// The notice may fetch and install the new version when asked to (never by itself).
+    update_fetch: bool,
+    /// Pre-releases (0.6.1 style) count as new versions too.
+    update_prereleases: bool,
     /// The probe or cable response taken out of each channel.
     #[serde(deserialize_with = "crate::settings::padded")]
     correction: Corrections,
@@ -478,6 +482,8 @@ impl Default for Saved {
             auto_level: false,
             remote: Default::default(),
             check_updates: None,
+            update_fetch: false,
+            update_prereleases: false,
         }
     }
 }
@@ -497,6 +503,7 @@ impl Saved {
         s.remote = Default::default();
         // Nor to send it out on the network.
         s.check_updates = None;
+        s.update_fetch = false;
         let mut s = s.migrate().ok_or("saved by an earlier version of the program, which this one does not read")?;
         s.tidy();
         Ok(s)

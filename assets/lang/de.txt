@@ -2385,8 +2385,6 @@ Beim Start nach neuen Versionen suchen?
 OWNO Scope can ask GitHub each time it starts whether a newer version is out, and tell you if there is one.
 OWNO Scope kann bei jedem Start bei GitHub nachfragen, ob eine neuere Version erschienen ist, und es dann melden.
 
-Nothing is downloaded or updated by the program. To get a new version, visit:
-Das Programm lädt nichts herunter und aktualisiert nichts. Eine neue Version gibt es hier:
 
 You can change this later under Settings → About OWNO Scope.
 Später änderbar unter Einstellungen → Über OWNO Scope.
@@ -2409,8 +2407,6 @@ Download-Seite
 Check for new versions at startup
 Beim Start nach neuen Versionen suchen
 
-Asks GitHub for the latest version. Nothing is downloaded or updated.
-Fragt bei GitHub nach der neuesten Version. Nichts wird heruntergeladen oder aktualisiert.
 
 Could not check: {}
 Prüfung nicht möglich: {}
@@ -4185,3 +4181,72 @@ Standardeingang
 
 Choose in the audio tests
 In den Audiotests wählen
+
+A pre-release: its new functions still need polishing.
+Eine Vorabversion: ihre neuen Funktionen brauchen noch Feinschliff.
+
+Allow updating from here
+Aktualisieren von hier erlauben
+
+Allow updating from the notice
+Aktualisieren über den Hinweis erlauben
+
+Asks GitHub for the latest version. Nothing is downloaded by the check.
+Fragt bei GitHub nach der neuesten Version. Die Prüfung lädt nichts herunter.
+
+Copy command
+Befehl kopieren
+
+Downloaded and checked against SHA256SUMS. It is in the folder that opened: quit OWNO Scope and open it there.
+Heruntergeladen und mit SHA256SUMS geprüft. Es liegt im geöffneten Ordner: OWNO Scope beenden und es dort öffnen.
+
+Downloading… {} of {} MB
+Wird heruntergeladen… {} von {} MB
+
+Include pre-releases
+Vorabversionen einbeziehen
+
+Installed. Restart OWNO Scope to use the new version.
+Installiert. OWNO Scope neu starten, um die neue Version zu verwenden.
+
+Installing… a password may be asked for in another window.
+Wird installiert… ein Passwort wird eventuell in einem anderen Fenster abgefragt.
+
+Later
+Später
+
+Only the version number is asked for; nothing is downloaded by the check. To get a new version yourself, visit:
+Gefragt wird nur nach der Versionsnummer; die Prüfung lädt nichts herunter. Eine neue Version gibt es hier:
+
+Otherwise the notice only links to the download page. You can change this under Settings → About OWNO Scope.
+Sonst verweist der Hinweis nur auf die Download-Seite. Später änderbar unter Einstellungen → Über OWNO Scope.
+
+Releases marked as pre-releases (0.6.1 style) are unstable development versions.
+Als Vorabversion gekennzeichnete Veröffentlichungen (Stil 0.6.1) sind instabile Entwicklungsversionen.
+
+Restart now
+Jetzt neu starten
+
+Tell me only
+Nur melden
+
+The notice gets an Update button. It downloads only when you click it, checks the package against the release's SHA256SUMS and asks before restarting.
+Der Hinweis erhält eine Schaltfläche „Aktualisieren“. Geladen wird nur nach dem Klick; das Paket wird mit SHA256SUMS der Version geprüft, und vor dem Neustart wird gefragt.
+
+The package comes from the project's release page only and is checked against the release's SHA256SUMS; if anything fails, the version you have stays. Nothing restarts without asking.
+Das Paket kommt nur von der Release-Seite des Projekts und wird mit SHA256SUMS der Version geprüft; schlägt etwas fehl, bleibt Ihre Version. Ohne Nachfrage wird nichts neu gestartet.
+
+The update failed; the version you have stays.
+Die Aktualisierung ist fehlgeschlagen; Ihre Version bleibt.
+
+This needs a password and a terminal. Run, and then restart:
+Dafür sind ein Passwort und ein Terminal nötig. Ausführen und danach neu starten:
+
+Update from the notice too?
+Auch über den Hinweis aktualisieren?
+
+Update now
+Jetzt aktualisieren
+
+When a new version is out, the notice shows its release notes. It can also fetch and install it for you, but only when you click Update there.
+Ist eine neue Version erschienen, zeigt der Hinweis ihre Versionshinweise. Er kann sie auch laden und installieren, aber nur nach einem Klick auf „Aktualisieren“.
