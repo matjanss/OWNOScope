@@ -20,7 +20,13 @@ const AUTO_SECONDS: f64 = 0.1;
 /// Whether these settings can be read without gaps from a device that can do this.
 /// What only the scope can trigger on, and each channel on its own, are left to
 /// ordinary captures. Roll mode triggers in the program anyway.
+///
+/// Not from a converter of more than 8 bits (the sound input): the ring and the timeline's
+/// pieces keep the readings as a byte, and 16 bits do not fit it (run 107 widens them).
 pub(super) fn can(s: &Settings, device: &Capabilities) -> bool {
+    if device.bits > 8 {
+        return false;
+    }
     let by_scope = s.trigger.external || s.trigger.kind == TrigKind::Video;
     let up_to = device.streaming.map_or(0.0, |st| st.up_to);
     device.streaming.is_some() && (s.roll() || s.sample_rate() <= up_to && !by_scope && !s.alternating())

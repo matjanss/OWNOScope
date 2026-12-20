@@ -127,7 +127,9 @@ The sound input has **one timebase of its own rate** (shown in the timebase list
 fastest with that exact rate): there each sample is as the card made it, nothing is
 interpolated, and every sample can be recorded without gaps (what the audio tests do). Other
 timebases show means of the samples. Recording runs only while this source is chosen and
-running.
+running. Recording keeps all 16 bits of the card. Reading without gaps for scrollback, the
+decoded log and the charge count is not yet done for it (the timeline's store keeps a byte of each
+sample: run 107 widens it); at this timebase the screen shows ordinary captures meanwhile.
 
 ## Editing a capture
 

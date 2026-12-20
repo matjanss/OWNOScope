@@ -62,12 +62,6 @@ assume the VDS1022 (`COUNTS_PER_DIV`, `ideal_snr`, `RELIABLE_DB`, `effective_bit
 run 108 (it needs `i32` or `f32` in `Samples`, and the sound input quantises to 16 today).
 **Discuss the items of runs 107 and 108 with the user before starting each.**
 
-- [ ] **Run 106: stop the wrap.** `engine::counts` is `x as i8`: a 16-bit code wraps instead
-  of clamping, and it feeds `live.rs` (the gapless read: scrollback, decoded log, charge
-  count, timeline pieces) and `record.rs` (roll and recording). Find out what the sound input
-  does in roll and streaming mode today (a test that streams a 16-bit source through both),
-  make the narrow paths clamp (or keep the wide value where the path can), and note in the
-  manual and TESTPLAN.md what the sound input shows meanwhile.
 - [ ] **Run 107: wide samples in the timeline, and the step from the capture.** Decide first:
   `i16` or `f32` for the streamed pieces, `Live.ring`, `Mark.average` and
   `Timeline::samples()` (`i16` doubles the memory of a store that is capped; `f32` is what
