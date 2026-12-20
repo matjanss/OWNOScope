@@ -97,6 +97,11 @@ start. Either open it once and then allow it under System Settings → Privacy &
 
     xattr -dr com.apple.quarantine "OWNO Scope.app"
 
+The sound input needs the microphone permission: macOS asks the first time it is used.
+If it was refused (or the question never came, as with the packages up to 0.6.9, which
+did not say why they ask), allow "OWNO Scope" under System Settings → Privacy & Security
+→ Microphone; until then the input is silent.
+
 [Command line options](advanced/command-line.md) go to the program inside the app:
 
     "OWNO Scope.app/Contents/MacOS/ownoscope" --probe
