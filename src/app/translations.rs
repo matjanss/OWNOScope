@@ -97,6 +97,7 @@ fn from_lists(found: &mut BTreeSet<String>) {
     theme::Density::ALL.into_iter().for_each(|a| add(a.label()));
     theme::SliderFeel::ALL.into_iter().for_each(|a| add(a.label()));
     theme::Section::ALL.into_iter().for_each(|a| add(a.label()));
+    super::probe_window::texts().into_iter().for_each(&mut add);
     crate::stimulus::Kind::ALL.iter().flat_map(|k| k.shapes()).for_each(|s| add(s.label()));
     {
         use crate::stimulus::pattern::Fault;

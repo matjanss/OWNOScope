@@ -1476,6 +1476,12 @@ not read. What is left is capturing such signals with this scope.
 - [ ] Probe compensation with a real ×10 probe on the probe output: turn the screw both
       ways; "rounded" and "peaked" the right way round, the direction hint helpful, and
       1 % a sensible limit.
+- [ ] Probe compensation, "Several" trimmers (run 103), needs a fast scope (500 MS/s or more) and
+      a probe with a screw at the head: not tried on any. On the VDS1022 only: "Several" shows
+      the one screw and says why. With a fast probe: the three screws in order, each verdict
+      moving the right way (rounded left, peaked right), the picture of the edge with the
+      ideal one over it, and the band limits (`probecomp::BANDS`) sensible for that probe.
+      The test generator cannot make the edge fast enough.
 
 ### Triggers made in software (run 4)
 - [ ] The window "Software trigger…": each kind's rows, the text and counts, marks on

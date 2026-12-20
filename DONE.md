@@ -4,6 +4,15 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 103: probe compensation for probes with several trimmers (2026-12-20)
+`probecomp::spectrum` reads the odd harmonics of the square (amplitude against the ideal of the measured duty, phase
+against the fundamental's carried up), `Spectrum::band_error(BANDS[k])` judges a band, `edge_view` lays the rising
+edges over each other. The window has "Trimmers: One / Several": three steps (flat top by the old corner reading,
+knee and first edge by the bands), each with its own coach, verdict and a picture of the edge over the ideal. A scope
+that samples below `probecomp::FAST_RATE` (500 MS/s) offers step 1 only and says why. Decided without asking: the
+sample rate stands for the bandwidth, because `Capabilities` has no analog bandwidth; no phase is shown yet (it is
+computed per harmonic, unused by the verdicts). Not tried on a fast scope and probe (TESTPLAN.md).
+
 ## Run 108: what depends on the depth (2026-12-20, branch `run-108`)
 Agreed with the user: 24 bits dropped completely; the SDS1104X-E `WIDTH WORD` dropped too (`tools/survey/FINDINGS.md`
 has no recording of it; it needs a survey, see BACKLOG.md). `Settings::effective_bits` starts from

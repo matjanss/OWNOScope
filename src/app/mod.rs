@@ -66,6 +66,8 @@ mod pan;
 mod panes;
 mod power_window;
 mod probe_window;
+#[cfg(test)]
+use probe_window::ProbeKind;
 mod rail_settings;
 mod readouts;
 mod references;
