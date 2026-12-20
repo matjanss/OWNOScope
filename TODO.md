@@ -50,6 +50,41 @@ next run" starts with that discussion.
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
+## Full bit depth, 16 bits at least — runs 106 to 108 (audit and agreement with the user, 2026-12-20)
+
+Why: the sound input (16 bits, and 24-bit cards exist) and later scopes with 12 or 16 bits
+(SDS HD and X Plus, Rigol DHO; BACKLOG.md, "Samples of more than 8 bits") must not be
+squeezed to the VDS1022's 8. The audit found: `Samples.raw` (`i16`), `Frame` (`f32` volts),
+the timeline's kept captures and the WAV reader are already wide; the gapless paths
+(`engine::counts`, `Live`, the timeline's streamed pieces) are `i8`, and several constants
+assume the VDS1022 (`COUNTS_PER_DIV`, `ideal_snr`, `RELIABLE_DB`, `effective_bits`).
+`Capabilities.bits` is set but read by nothing. 24 bits is **not decided**: discuss it before
+run 108 (it needs `i32` or `f32` in `Samples`, and the sound input quantises to 16 today).
+**Discuss the items of runs 107 and 108 with the user before starting each.**
+
+- [ ] **Run 106: stop the wrap.** `engine::counts` is `x as i8`: a 16-bit code wraps instead
+  of clamping, and it feeds `live.rs` (the gapless read: scrollback, decoded log, charge
+  count, timeline pieces) and `record.rs` (roll and recording). Find out what the sound input
+  does in roll and streaming mode today (a test that streams a 16-bit source through both),
+  make the narrow paths clamp (or keep the wide value where the path can), and note in the
+  manual and TESTPLAN.md what the sound input shows meanwhile.
+- [ ] **Run 107: wide samples in the timeline, and the step from the capture.** Decide first:
+  `i16` or `f32` for the streamed pieces, `Live.ring`, `Mark.average` and
+  `Timeline::samples()` (`i16` doubles the memory of a store that is capped; `f32` is what
+  `kept` frames use). Then `ChannelSettings::counts` and `volts` go through the capture's own
+  `volts_per_step` instead of `vdiv / COUNTS_PER_DIV` (also `analysis.rs`, `autorange.rs`,
+  `autoset.rs`, `setup.rs`, the SCPI import in `src/scpi.rs`, the demo). Behaviour on the
+  VDS1022 must not change: `tests/data/` sessions and `cargo test` unchanged. Test with the
+  sound input and a fake 12-bit and 16-bit scope through timeline, scrollback, search,
+  persistence and files.
+- [ ] **Run 108: what depends on the depth, and the drivers.** `Capabilities.bits` read by
+  `effective_bits` (starts at 8.0), `ideal_snr` (`6.02 * 8.0`), `RELIABLE_DB`, the quality
+  readout and `docs/features/audio-tests.md` (the scope's floor, lines 255 and 313);
+  `levels::common`'s 256 bins at 16 bits; the mock SCPI server's −128..127 clamp; the
+  SDS1104X-E word width (`WIDTH WORD`, only if the survey allows: nothing on the fake is
+  evidence); the sound input's 24-bit path if the user decides for it. A manual page on bit
+  depth (acquisition.md) and the table of what has been tested (`docs/about.md`).
+
 ## More audio tests — proposed run 102c (user, 2026-12-19)
 
 The generator choice (one generator) and the sound card as input are done, run 102a and 102b ([DONE.md](DONE.md)); the tests below can use both.
