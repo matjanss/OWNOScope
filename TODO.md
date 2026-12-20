@@ -91,31 +91,6 @@ the user through all of them.
   generator can feed it; the multi-screw part cannot be tried without a fast scope and
   probe, so say so under "Your tests" in TESTPLAN.md.
 
-## The program updating itself — proposed run 104 (from BACKLOG.md; asked for by the user, 2026-12-07)
-
-**Think it through with the user first** (a design to agree, then build). Today
-`src/updates.rs` only asks GitHub for the number of the latest release, after the user agreed
-at the first start (`app/update_notice.rs`); nothing is downloaded, and CLAUDE.md and the
-manual say so. This would change that rule, so it is opt-in.
-
-- [ ] **Design, with options for the user to choose from:** what is fetched (the release
-  package for this platform, from the repository's releases only), how it is checked
-  (a checksum list, or a signature: the checksums alone only protect against a bad
-  download, not against a hacked release), how it is replaced (the binary in place on
-  Linux and FreeBSD; macOS app bundle and Windows, where a running program cannot be
-  overwritten, need a helper or a restart step; `.deb`, `.rpm` and `.pkg` installs belong to
-  the package manager and must not be touched), what happens when it fails halfway (the old
-  version stays), whether it only prepares and asks before restarting, and pre-releases
-  (0.6.1-style releases only for those who ask).
-- [ ] **Off by default, asked at the first start** (the question of `update_notice.rs`
-  gets a second step: tell me only, or fetch it too, after each release's notes are shown);
-  a setting in Settings, and a command-line way to see what it would do.
-- [ ] **Build it and test it** against a local server standing in for GitHub (no real
-  release needed); the update check's tests run offline already. The one-line install script
-  (`packaging/install.sh`) is the other way of updating: say in the manual when to use which.
-- [ ] Update CLAUDE.md's "the program never downloads anything" wherever it says so, the
-  manual's installation and settings pages and README.
-
 ## Bus statistics — proposed run 105 (from BACKLOG.md; brainstorm score 7)
 
 - [ ] **Frames, errors, frames a second and bus load, over time in the Trend window**, for

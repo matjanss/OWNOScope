@@ -729,7 +729,10 @@ branch: nothing is published, and the packages are kept with the run
 `dist/install.sh`, with the version filled in, which is attached to the release. To try it,
 put the packages and a `SHA256SUMS` of them in one folder, serve it, and set
 `OWNOSCOPE_DOWNLOAD` to its address:
-`curl -fsSL <address>/install.sh | OWNOSCOPE_DOWNLOAD=<address> sh`.
+`curl -fsSL <address>/install.sh | OWNOSCOPE_DOWNLOAD=<address> sh`. `OWNOSCOPE_DOWNLOAD` can also be a
+folder on this computer (an address starting with `/`), and `OWNOSCOPE_ROOT=<command>` names what runs
+the installing as root. The program embeds this script (`updates::install_script`) and runs it for
+"Update now" on Linux and FreeBSD, so a change to it changes the in-program update too.
 
 `packaging/package.sh <platform>` makes the package of the system it runs on from the
 release build, into `dist/`; the release workflow uses it for every system.

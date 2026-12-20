@@ -21,6 +21,19 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 104 (2026-12-20): the program updating itself (branch `run-104`)
+Automated: the release answer and the pre-release rule; the checksum list; a download is kept only if it matches
+`SHA256SUMS` (wrong sum, unlisted file and a cut-off download leave nothing behind; a link off the release page is
+refused), against a local server; the install script carries its version; the notice and both questions draw in every
+state. `--update-check` against the real GitHub (0.6.8 is the newest, so it says nothing to update).
+Not tried, because there was no newer release and no such systems here:
+- [ ] A real update: once a release newer than the running one exists, **Update now** on macOS (downloads the `.zip`, checks it, Finder opens on it) and on Windows (Explorer).
+- [ ] Linux with a desktop and `pkexec`: Update now asks the password in a dialog, installs, shows **Restart now** / **Later**; Restart now opens the new version after the old one closed (the scope is free). Try with a `.deb` (Ubuntu), an `.rpm` (Fedora) and the unpacked `.tar.gz` install; the script itself ran only on a Mac here (its checksum test skips there).
+- [ ] Linux without `pkexec`, and FreeBSD: the card shows the command (`sh '<data folder>/updates/install.sh'`); run it in a terminal.
+- [ ] A failure: switch the network off during the download: the card says it failed, the old version stays. Same with a pre-release in the list and "Include pre-releases" off (not offered) and on (offered, with the red warning).
+- [ ] First start (Settings → Reset UI does not bring it back; remove "check_updates" from the saved settings): the two questions in turn.
+
+
 ### Run 102 (2026-12-20): one generator, the sound card as input (branches `run-102a`, `run-102b`)
 Automated: the windows follow the one generator; the Sweep tab refuses another kind; the sound input
 streams at its own rate and refuses another; the input card draws on every tab.

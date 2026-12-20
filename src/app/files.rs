@@ -65,6 +65,8 @@ const PREFERENCES: &[&str] = &[
     "keep_captures",
     "remote",
     "check_updates",
+    "update_fetch",
+    "update_prereleases",
     "scpi_log_asked",
     "scpi_log",
     "firmware_override",

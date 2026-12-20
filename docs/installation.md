@@ -248,25 +248,51 @@ access as the scope. Their USB ID is shown by `lsusb` on Linux, and by
 
 ## New versions
 
-When the program first starts it asks whether it may check for new versions. If you
-agree, it asks GitHub at each start for the number of the latest release; when that is
-newer than the one running, a card in the top right corner says so, with a link to the
-release's page. **Nothing is downloaded or updated by the program**:
-[update it](#updating) yourself.
+When the program first starts it asks two things. First, whether it may check for new
+versions: if you agree, it asks GitHub at each start for the latest release, and when that
+is newer than the one running, a card in the top right corner shows its release notes
+with a link to its page. Then, whether the card may also **update the program for you**
+("Allow updating from here") or only tell you ("Tell me only"). The check itself downloads
+nothing. With updating allowed, the card has an **Update now** button, and **nothing is
+fetched until you click it**.
 
-The answer is saved and can be changed under Settings → **About OWNO Scope** →
-"Check for new versions at startup". Closing the question without answering asks again
-at the next start. A setup file does not change the answer. The request carries the
-program's name and nothing about you or your computer, though GitHub sees your network
-address, as with any visit. A check that fails is noted in the device log and in
-Settings.
+What Update now does:
+
+- **Linux and FreeBSD:** runs the release's [install script](#linux-and-freebsd-in-one-line),
+  the same one as in the one-liner: it takes the `.deb`, `.rpm` or `.pkg` where the system
+  has that kind of installation, else the `.tar.gz` into `/usr/local`. Where there is a
+  desktop and `pkexec`, the password is asked in its dialog. Without them (FreeBSD, a
+  system with no desktop) the card shows the command to run in a terminal. Afterwards
+  the card offers **Restart now** or **Later**; the program never restarts without that
+  click.
+- **macOS and Windows:** downloads the release's `.zip`, checks it and shows it in
+  Finder or Explorer. Unpack it and replace the old program yourself, as under
+  [Updating](#updating): the program does not replace itself while it runs.
+
+Every download comes only from this project's release page on GitHub, and is checked
+against that release's `SHA256SUMS`. A package that does not match is thrown away; if
+anything goes wrong, nothing is changed and the version you have stays. The checksums
+protect against a damaged or swapped download, **not against a hacked release page**,
+which holds the sums as well: there is no signature.
+
+The settings are under Settings → **About OWNO Scope**: "Check for new versions at
+startup", "Allow updating from the notice" and "Include pre-releases". Releases marked as
+pre-releases (0.6.1 style: unstable development versions) are left out unless you switch
+that on. A setup file changes none of this, and never allows updating. Closing the first
+question without answering asks again at the next start. The requests carry the program's
+name and nothing about you or your computer, though GitHub sees your network address,
+as with any visit. A check or update that fails is noted in the device log and shown in
+the card.
+
+`ownoscope --update-check [--prereleases]` says what the newest release is and what the
+button would do on this computer, and changes nothing.
 
 Releases up to 0.4.0 do not check; watch the
 [releases page](https://github.com/matjanss/OWNOScope/releases) there.
 
 ## Updating
 
-Close OWNO Scope, then update the same way you installed it. The version you have is
+Or close OWNO Scope and update the same way you installed it. The version you have is
 shown under Settings → **About OWNO Scope**. Files are on the
 [releases page](https://github.com/matjanss/OWNOScope/releases).
 

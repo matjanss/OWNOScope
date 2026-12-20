@@ -263,9 +263,14 @@ workspace's root (`vds1022::blocks::data`).
 - `bench/` bench tests (`cases.rs`)
 - `macos_menu.rs` the "Window" menu of macOS (the system lists the windows in it; only
   type-checked here: the user tries it on a Mac); `capture.rs` also `--log-decoded`
-- `updates.rs` the latest release number on GitHub, `app/update_notice.rs` the
-  first-start question and the notice (only after the user agreed; nothing is
-  downloaded)
+- `updates.rs` the releases on GitHub (notes, pre-releases), the checked download for macOS and
+  Windows (`download`: the project's release page only, `SHA256SUMS`, nothing left on a mismatch),
+  and Linux/FreeBSD's install through the built-in `packaging/install.sh` (`install`; `OWNOSCOPE_ROOT`
+  names the root command, `pkexec` from the window); `--update-check` says what it would do.
+  `app/update_notice.rs` the
+  first-start questions (check; then may the notice update) and the notice. Nothing is
+  downloaded without the user's click on Update now, and only if they allowed it (run 104,
+  user, 2026-12-20; before it the program never downloaded anything)
 - `app/files.rs` setup and layout files, Reset setup and Reset UI: every saved setting
   is listed there as layout, setup or preference (a new one too: a test says so)
 - `app/outputs.rs` the signal sources the window drives, a thread each, one device one
