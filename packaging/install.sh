@@ -10,7 +10,8 @@
 # install or remove. Settings, calibration and firmware are never touched.
 #
 # For trying it: OWNOSCOPE_DOWNLOAD=<address of the folder with the packages and
-# SHA256SUMS>.
+# SHA256SUMS>. OWNOSCOPE_ROOT=<command> is what runs the installing as root (the program's
+# window, which has no terminal for a password, gives pkexec).
 #
 # Everything is in functions and `main` is called on the last line, so that a download
 # that was cut off runs nothing.
@@ -115,6 +116,10 @@ native_kind() {
 find_root() {
     root=
     [ "$(id -u)" = 0 ] && return 0
+    if [ -n "${OWNOSCOPE_ROOT:-}" ]; then
+        root=$OWNOSCOPE_ROOT
+        return 0
+    fi
     if [ "$system" = freebsd ]; then
         tools="doas sudo"
     else
@@ -131,7 +136,10 @@ find_root() {
 
 # download <address> <file>
 download() {
-    if have curl; then
+    if [ "${1#/}" != "$1" ]; then
+        # A folder on this computer (OWNOSCOPE_DOWNLOAD, for trying it).
+        cp "$1" "$2"
+    elif have curl; then
         curl -fsSL -o "$2" "$1"
     elif have wget; then
         wget -q -O "$2" "$1"

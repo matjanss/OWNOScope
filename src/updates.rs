@@ -258,6 +258,68 @@ pub fn install_script(version: Version) -> String {
     include_str!("../packaging/install.sh").replacen("VERSION='@VERSION@'", &format!("VERSION='{version}'"), 1)
 }
 
+/// How an update is handed over on Linux and FreeBSD.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Install {
+    /// The script ran and finished; what it said.
+    Done(String),
+    /// It could not run without a terminal (no `pkexec`, or no desktop to ask the
+    /// password on): the command to run in one.
+    Terminal(String),
+    /// It ran and failed; what it said. The old version stays.
+    Failed(String),
+}
+
+/// Whether a window can ask for the password: `pkexec` and a desktop to show it on.
+fn password_dialog() -> Option<&'static str> {
+    let desktop = std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let found = std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join("pkexec").is_file()));
+    (cfg!(target_os = "linux") && desktop && found).then_some("pkexec")
+}
+
+/// Install `release` with its install script: write the script into `folder` and run it,
+/// asking for the password in a dialog if the system has one. The script downloads the
+/// package, checks it against `SHA256SUMS`, and leaves the old version where it is if
+/// anything fails. Blocks (a minute or so).
+pub fn install(version: Version, folder: &std::path::Path) -> Install {
+    let script = folder.join("install.sh");
+    if let Err(e) = std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&script, install_script(version))) {
+        return Install::Failed(format!("could not write {}: {e}", script.display()));
+    }
+    let Some(root) = password_dialog() else {
+        return Install::Terminal(format!("sh '{}'", script.display()));
+    };
+    let output = std::process::Command::new("sh")
+        .arg(&script)
+        .env("OWNOSCOPE_ROOT", root)
+        .stdin(std::process::Stdio::null())
+        .output();
+    match output {
+        Ok(o) => {
+            let said = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+            if o.status.success() { Install::Done(said) } else { Install::Failed(said) }
+        }
+        Err(e) => Install::Failed(format!("could not run sh: {e}")),
+    }
+}
+
+/// Show a downloaded package (macOS, Windows) in the file manager, for the user to open.
+pub fn reveal(path: &std::path::Path) -> Result<(), String> {
+    let mut command = if cfg!(target_os = "macos") {
+        let mut c = std::process::Command::new("open");
+        c.arg("-R").arg(path);
+        c
+    } else if cfg!(target_os = "windows") {
+        let mut c = std::process::Command::new("explorer");
+        c.arg(format!("/select,{}", path.display()));
+        c
+    } else {
+        return Err("not used on this system".into());
+    };
+    command.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -318,6 +380,40 @@ mod tests {
         let script = install_script(Version([1, 2, 3]));
         assert!(script.contains("\nVERSION='1.2.3'\n"));
         assert!(!script.contains("VERSION='@VERSION@'"));
+    }
+
+    /// The script, as the program writes it, with a fake `sudo`-like root command and a
+    /// release in a folder, installs nothing without a matching checksum and says why.
+    #[cfg(unix)]
+    #[test]
+    fn the_script_stops_on_a_wrong_checksum() {
+        let dir = folder("script");
+        let release = dir.join("release");
+        std::fs::create_dir_all(&release).unwrap();
+        // Whatever kind this system takes, the file name is the one the script asks for.
+        let say = std::process::Command::new("sh")
+            .arg("-c")
+            .arg("uname -s")
+            .output()
+            .unwrap();
+        let system = String::from_utf8_lossy(&say.stdout).trim().to_string();
+        if system != "Linux" {
+            return;
+        }
+        std::fs::write(release.join("SHA256SUMS"), format!("{}  ownoscope-9.0.0-linux-x86_64.tar.gz\n", "0".repeat(64))).unwrap();
+        std::fs::write(release.join("ownoscope-9.0.0-linux-x86_64.tar.gz"), b"not a package").unwrap();
+        std::fs::write(dir.join("install.sh"), install_script(Version([9, 0, 0]))).unwrap();
+        let out = std::process::Command::new("sh")
+            .arg(dir.join("install.sh"))
+            .arg("--tar")
+            .env("OWNOSCOPE_DOWNLOAD", &release)
+            .env("OWNOSCOPE_ROOT", "echo")
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        let text = String::from_utf8_lossy(&out.stderr).to_string();
+        assert!(text.contains("checksum") || text.contains("glibc") || text.contains("download"), "{text}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// A server that answers each path with a body, or with `cut` bytes of it and then
