@@ -485,8 +485,8 @@ fn width_fits(measured: f64, dt: f64, is: WidthIs, wanted: f64) -> bool {
 }
 
 /// A channel's converter readings as values at the probe tip.
-fn to_values(s: &Settings, c: usize, counts: &[i8]) -> Vec<f32> {
-    counts.iter().map(|&x| s.ch[c].volts(x as f64) as f32).collect()
+fn to_values(s: &Settings, c: usize, counts: &[i16]) -> Vec<f32> {
+    counts.iter().map(|&x| s.ch[c].volts_at(x as f64, s.counts_per_div()) as f32).collect()
 }
 
 /// The probe or cable response to take out of each channel.

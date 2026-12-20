@@ -500,7 +500,10 @@ pub fn from_timeline(
                 at += len as f64 * run.dt;
                 continue;
             };
-            let values: Vec<f32> = counts.iter().map(|&x| run.made.settings.ch[c].volts(x as f64) as f32).collect();
+            let values: Vec<f32> = counts
+                .iter()
+                .map(|&x| run.made.settings.ch[c].volts_at(x as f64, run.made.settings.counts_per_div()) as f32)
+                .collect();
             at += values.len() as f64 * run.dt;
             log.feed_at(rate, &values, std::mem::take(&mut lost), at);
         }
@@ -688,7 +691,8 @@ mod tests {
     fn the_timeline_is_decoded_like_a_live_line_with_the_hole_between_stretches() {
         use crate::acquisition::SourceKind;
         let s = settings();
-        let counts = |v: &[f32]| -> Vec<i8> { v.iter().map(|&x| s.ch[0].counts(x as f64)).collect() };
+        let counts =
+            |v: &[f32]| -> Vec<i16> { v.iter().map(|&x| s.ch[0].counts_at(x as f64, s.counts_per_div())).collect() };
         let mut first = line(GGA, 0.3);
         first.extend(vec![3.3; 5000]);
         let mut second = line(GGA, 0.2);

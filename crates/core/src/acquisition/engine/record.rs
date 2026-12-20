@@ -136,7 +136,7 @@ impl Engine {
                 wide[c].drain(..over);
             }
         } else {
-            for (c, d) in counts(&chunk.channels).into_iter().enumerate() {
+            for (c, d) in counts(&s, &chunk.channels).into_iter().enumerate() {
                 let kept = &mut t.newest[c];
                 if gap {
                     kept.clear();
@@ -155,11 +155,16 @@ impl Engine {
         let left = t.limit.map(|l| l.saturating_sub(t.recording.progress.samples + t.recording.progress.lost));
         let take = left.map_or(new as u64, |l| l.saturating_sub(lost).min(new as u64)) as usize;
         if self.shared.gapless() && t.wide.is_none() {
-            let counts: [Option<Vec<i8>>; MAX_CHANNELS] = std::array::from_fn(|c| {
+            let counts: [Option<Vec<i16>>; MAX_CHANNELS] = std::array::from_fn(|c| {
                 let d = seen[c].as_ref()?;
-                Some(d[d.len().saturating_sub(new)..].iter().map(|&v| s.ch[c].counts(v as f64)).collect())
+                Some(
+                    d[d.len().saturating_sub(new)..]
+                        .iter()
+                        .map(|&v| s.ch[c].counts_at(v as f64, s.counts_per_div()))
+                        .collect(),
+                )
             });
-            let counts: [Option<&[i8]>; MAX_CHANNELS] = std::array::from_fn(|c| counts[c].as_deref());
+            let counts: [Option<&[i16]>; MAX_CHANNELS] = std::array::from_fn(|c| counts[c].as_deref());
             let corrections = self.shared.corrections.locked().clone();
             self.shared.timeline.locked().add_stream(&s, t.source, &corrections, counts, lost, self.clock.unix());
         }

@@ -4,6 +4,24 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 107: wide samples in the timeline (2026-12-20, branch `run-107`)
+Decided with the user: `i16` (memory of the capped timeline doubles; the same limit holds half the time), 16 bits
+the limit, no 24-bit path. The timeline's pieces and marks, `Live.ring`, `Timeline::samples()`, the engine's
+`newest` and the decoded log keep `i16` readings. A reading is in units of `Settings::counts_per_div()`: 25 for an
+8-bit converter (the VDS1022: `tests/data` sessions unchanged), 256 times as many for each eight bits more
+(`ChannelSettings::volts_at` / `counts_at`; `volts` and `counts` are the 8-bit forms). `engine::counts(s, …)`
+clamps the codes of an 8-bit device as before and builds the readings of a wider one from its values, so the
+sound input's tone is 0.5 V in the timeline and the gapless read. `live::can` no longer refuses such a device.
+Tests: `engine/tests.rs` (12 and 16 bits, the sound input through the timeline), `timeline.rs`.
+Leftover done (2026-12-20): `analysis.rs` (`min_swing`, clipping, the math division's zero) and `autorange.rs`
+(`extremes`, its step) take the step from `Settings::volts_per_step(c)` (`vdiv / counts_per_div`) and
+`ChannelSettings::adc_range_at(per_div)`; test `a_wide_converter_is_judged_by_its_own_step`.
+Then every other reader of 8-bit readings: the timeline search (readings to volts, `too_coarse`: it found nothing on a
+16-bit source before), averaged values put back (`put_averages`), the timeline bar's frames, the decoded log's read,
+the charge count's clipping ends, the trigger hysteresis, the export's full scale and the spectrum's fill. Tests:
+`timeline_search`, `charge`. Checked and left: `setup.rs`, `autoset.rs`, the SCPI import, the demo and `vendor.rs` are the
+VDS1022's or OWON's files (8-bit by definition); persistence and the other exports work from volts.
+
 ## Run 106: stop the wrap (2026-12-20, branch `run-106`)
 First of the bit-depth runs (TODO.md, "Full bit depth"). `engine::counts` cut every code to a byte, so a 16-bit
 sample from the sound input wrapped: a recording of a 0.5 V tone wrote 4.58 V, and the gapless read showed the

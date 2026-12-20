@@ -68,6 +68,7 @@ case $platform in
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$version</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>OWNO Scope can show the sound input (microphone or line in) as a scope trace.</string>
 </dict>
 </plist>
 PLIST

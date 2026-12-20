@@ -353,13 +353,24 @@ fn the_sound_input_is_captured_like_a_scope() {
     assert!(matches!(&*shared.status.locked(), Status::Error(e) if e.contains("sound input stopped")));
 }
 
-/// The sound input has 16 bits, and reading without gaps keeps a byte of each: until run 107
-/// widens that, it is left to ordinary captures (it showed 4.5 V for a half-volt tone, the
-/// codes wrapped round).
+/// The sound input has 16 bits, and reading without gaps keeps them (run 107; a byte of each
+/// showed 4.5 V for a half-volt tone, the codes wrapped round).
 #[test]
-fn the_sound_input_is_not_read_without_gaps_in_eight_bits() {
-    let (_shared, r, top) = sound_at_its_own_rate(Duration::from_millis(500), None);
-    assert!(r.engine.live.is_none());
+fn the_sound_input_is_read_without_gaps_in_sixteen_bits() {
+    let (shared, r, top) = sound_at_its_own_rate(Duration::from_millis(500), None);
+    assert!(r.engine.live.is_some());
+    // The timeline holds the tone whole: the readings are 16 bits, not a byte.
+    let timeline = shared.timeline.locked();
+    let (from, to) = timeline.span().expect("something on the timeline");
+    let view = timeline.view(from, (to - from) / 1000.0, 1000).expect("a view");
+    let per_div = view.made.settings.counts_per_div();
+    let wide = view.ch[0]
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|&x| view.made.settings.ch[0].volts_at(x as f64, per_div))
+        .fold(0.0, f64::max);
+    assert!((wide - 0.5).abs() < 0.01, "timeline top {wide}");
     assert!((top - 0.5).abs() < 0.01, "top {top}");
 }
 
@@ -389,6 +400,8 @@ fn sound_at_its_own_rate(long: Duration, record: Option<(std::path::PathBuf, f64
     s.source = SourcePref::Sound;
     let shared = Shared::new(s, None);
     shared.scrollback.store(true, Ordering::Relaxed);
+    shared.keep_captures.store(true, Ordering::Relaxed);
+    shared.on_scope(&scope);
     let mut r = Runner::with_clock(shared.clone(), clock.clone());
     r.session.scope = Some(Box::new(scope));
     (r.session.kind, r.engine.source) = (SourceKind::Sound, SourceKind::Sound);
@@ -407,6 +420,28 @@ fn sound_at_its_own_rate(long: Duration, record: Option<(std::path::PathBuf, f64
 fn a_code_wider_than_a_byte_clamps_and_does_not_wrap() {
     let wide =
         Samples { raw: vec![0, 127, 128, 300, -128, -129, -4000, 32767], volts_per_step: 1.0, volts_at_zero: 0.0 };
-    let got = counts(&[Some(wide)])[0].clone().unwrap();
+    let got = counts(&Settings::default(), &[Some(wide)])[0].clone().unwrap();
     assert_eq!(got, vec![0, 127, 127, 127, -128, -128, -128, 127]);
+}
+
+#[test]
+fn a_wider_converter_keeps_its_fine_steps_in_the_timeline_readings() {
+    use ownoscope_instruments::owon_vds::device;
+    for bits in [12u8, 16] {
+        let mut capabilities = device::capabilities(5);
+        capabilities.bits = bits;
+        let s = Settings { limits: crate::limits::Limits::of(&capabilities), ..Settings::default() };
+        let per_div = s.counts_per_div();
+        assert_eq!(per_div, 25.0 * 2f64.powi(i32::from(bits) - 8));
+        let step = s.ch[0].vdiv() / per_div;
+        let raw: Vec<i16> = vec![0, 1, -1, 1000, -1000];
+        let wide = Samples { raw: raw.clone(), volts_per_step: step, volts_at_zero: 0.0 };
+        let got = counts(&s, &[Some(wide)])[0].clone().unwrap();
+        // The reading holds the channel's offset, as the VDS1022's does; every step stays.
+        let offset = (s.ch[0].offset_div * per_div).round() as i16;
+        assert_eq!(got, raw.iter().map(|x| x + offset).collect::<Vec<_>>(), "{bits} bits");
+        // And back: the values at the probe tip are what the samples were.
+        let back = s.ch[0].volts_at(got[3] as f64, per_div);
+        assert!((back - 1000.0 * step).abs() < 1e-9, "{back}");
+    }
 }

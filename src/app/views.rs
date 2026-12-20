@@ -756,7 +756,7 @@ impl OscApp {
         let (fill, noise) = match self.spectrum_source() {
             MATH_CURSOR => (None, ((hi - lo) as f64) < analysis::math_trace(self.s.math, f)?.min_swing),
             c => {
-                let (bottom, top) = f.settings.ch[c].adc_range();
+                let (bottom, top) = f.settings.ch[c].adc_range_at(f.settings.counts_per_div());
                 let fill = ((hi - lo) as f64 / (top - bottom)).clamp(1e-3, 1.0);
                 (Some(fill), fill < SMALLEST_FILL)
             }

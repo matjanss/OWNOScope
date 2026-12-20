@@ -53,7 +53,7 @@ fn table(f: &Frame, view: &Settings) -> Table {
         let cs = f.settings.ch[c];
         t.names.push(format!("ch{}_{}", c + 1, cs.unit()));
         t.columns.push(range.clone().map(|i| d.get(i).map_or(f64::NAN, |&v| v as f64)).collect());
-        let (lo, hi) = cs.adc_range();
+        let (lo, hi) = cs.adc_range_at(f.settings.counts_per_div());
         t.full.push(lo.abs().max(hi.abs()));
     }
     t

@@ -60,7 +60,7 @@ fn run(len: usize, period: usize) {
     let dt = 1.0 / rate;
     let raw = long_record(len, period, &s);
     time("codes to volts (values)", || values(&s, &raw));
-    time("codes to counts (for the timeline)", || counts(&raw));
+    time("codes to counts (for the timeline)", || counts(&s, &raw));
     let ch = values(&s, &raw);
     // What a pool of buffers would leave of it.
     let mut kept = [vec![0.0f32; len], vec![0.0f32; len]];
