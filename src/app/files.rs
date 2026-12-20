@@ -69,6 +69,7 @@ const PREFERENCES: &[&str] = &[
     "scpi_log",
     "firmware_override",
     "generator_presets",
+    "sound_input",
 ];
 
 /// The entry that says a file is a layout.

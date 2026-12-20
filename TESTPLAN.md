@@ -21,6 +21,16 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 102 (2026-12-20): one generator, the sound card as input (branches `run-102a`, `run-102b`)
+Automated: the windows follow the one generator; the Sweep tab refuses another kind; the sound input
+streams at its own rate and refuses another; the input card draws on every tab.
+Yours:
+- [ ] Set the generator on the card, open Bode, Impedance, Sweep and Multitone: each shows the same one, and a change in one shows in all.
+- [ ] Start a Bode sweep, then switch the card on: the sweep ends and says the card has the generator; and the other way round.
+- [ ] Audio tests → Input → Sound card: pick your card (device, rate); the main window shows the sound input; Scope goes back to the earlier source.
+- [ ] A Sweep or Multitone test recorded with the sound card (output wired to input through a cable, line level): it runs to the end, at the card's rate. (Not tried yet: only a microphone for 1.5 s.)
+- [ ] The same with a USB card with a 96 kHz rate, and on Linux and Windows (nothing tried there).
+
 ### Run 101 (2026-12-20): the manual's pictures (branches `run-101`, `run-101b`)
 Pictures were taken on the VDS1022 with the ESP32 (macOS). To look at:
 - [ ] Go through `docs/` once in a browser (GitHub renders the SVGs): are the new pictures where the

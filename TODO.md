@@ -50,18 +50,10 @@ next run" starts with that discussion.
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
-## Generator choice in the tool windows, and more audio tests — proposed run 102 (user, 2026-12-19)
+## More audio tests — proposed run 102c (user, 2026-12-19)
 
-- [ ] **Generator selection is slightly inconsistent between the tool windows.** First look,
-  then suggest options to the user, and implement only after they pick. Where it shows up: the
-  Signal generator card (`src/app/generator_card.rs`, `generator_source`), the Bode window
-  (`bode_window.rs`, `bode_source`, its own `generator: Kind`), the audio window's Sweep, Impedance and
-  Multitone tabs (`ess_tab.rs` keeps `ess_port` and a `Device`; `tones_tab.rs`), the tracking
-  generator (`tracking.rs`) and `outputs.rs` (one device, one user). Things to compare: where the
-  source and port are chosen, which kinds each window offers, what happens when two windows want
-  the same device, whether the level field and its unit hints match, and how a failed
-  connection is shown. Likely options: one shared source picker widget (`ui_kit`), or all
-  windows following the card's source with an override; the report should say which.
+The generator choice (one generator) and the sound card as input are done, run 102a and 102b ([DONE.md](DONE.md)); the tests below can use both.
+
 - [ ] **More audio tests** (to be chosen with the user; candidates, none decided): THD+N
   against level and against frequency, a frequency-response check with a pass/fail mask,
   channel separation and crosstalk, noise floor and signal-to-noise (A-weighted too), a

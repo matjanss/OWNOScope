@@ -3976,3 +3976,33 @@ fn every_window_follows_the_one_generator() {
     app.start_ess(&ctx);
     assert!(!app.ess_busy() && app.ess.note.contains("sound output"), "{}", app.ess.note);
 }
+
+/// The audio window's input card draws for both inputs, and the core is told which sound
+/// input to listen to, once for each change.
+#[test]
+fn the_sound_card_is_chosen_in_the_audio_window() {
+    let ctx = egui::Context::default();
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::Demo;
+    let mut app = OscApp::build(&ctx, s, None);
+    app.open.audio = true;
+    for tab in [audio_window::Tab::Impedance, audio_window::Tab::Sweep, audio_window::Tab::Multitone] {
+        app.s.audio.tab = tab;
+        for source in [SourcePref::Demo, SourcePref::Sound] {
+            app.s.settings.source = source;
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
+                output.textures_delta.clear();
+            }
+        }
+    }
+    assert_eq!(app.audio.sent_input, Some(crate::sound::Choice::default()));
+    app.s.sound_input.rate = 96_000;
+    app.follow_sound_input();
+    assert_eq!(app.audio.sent_input.as_ref().map(|c| c.rate), Some(96_000));
+    // A rate no sound system has is pulled in.
+    app.s.sound_input.rate = 1;
+    app.follow_sound_input();
+    assert_eq!(app.s.sound_input.rate, 8_000);
+    app.close();
+}

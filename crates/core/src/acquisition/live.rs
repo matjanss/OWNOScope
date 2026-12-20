@@ -22,7 +22,8 @@ const AUTO_SECONDS: f64 = 0.1;
 /// ordinary captures. Roll mode triggers in the program anyway.
 pub(super) fn can(s: &Settings, device: &Capabilities) -> bool {
     let by_scope = s.trigger.external || s.trigger.kind == TrigKind::Video;
-    device.streaming.is_some() && (s.roll() || s.sample_rate() <= stream::MOST_RATE && !by_scope && !s.alternating())
+    let up_to = device.streaming.map_or(0.0, |st| st.up_to);
+    device.streaming.is_some() && (s.roll() || s.sample_rate() <= up_to && !by_scope && !s.alternating())
 }
 
 /// A change of any of these begins reading anew.

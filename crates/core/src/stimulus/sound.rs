@@ -26,7 +26,7 @@ pub struct Output {
 
 /// What names a device in the box: ALSA's own names are readable and can be typed,
 /// those of the other systems are not.
-fn key(device: &cpal::Device) -> Option<String> {
+pub(crate) fn key(device: &cpal::Device) -> Option<String> {
     if cfg!(any(target_os = "linux", target_os = "freebsd")) {
         device.id().ok().map(|id| id.id().to_string())
     } else {
@@ -36,7 +36,7 @@ fn key(device: &cpal::Device) -> Option<String> {
 
 /// Whether an ALSA name is worth listing: ALSA also offers its filters, ways to mix
 /// the speakers and each card a second time by number. Any of them can still be typed.
-fn listed(key: &str) -> bool {
+pub(crate) fn listed(key: &str) -> bool {
     if !cfg!(any(target_os = "linux", target_os = "freebsd")) {
         return true;
     }

@@ -132,7 +132,7 @@ only for programs installed this way):
 When built from source, the same is
 `packaging/linux/install-desktop-entry.sh target/release/ownoscope`.
 
-The sound input uses `arecord` (package `alsa-utils`).
+The sound input uses the system's sound library (ALSA, through PipeWire or PulseAudio if they are there); `arecord` (package `alsa-utils`) is only the way out where that fails.
 
 The ARM packages **have not been tried on a Raspberry Pi** yet.
 
@@ -165,7 +165,7 @@ With either:
 - A desktop normally has what the window needs: the X11 or Wayland libraries,
   `libxkbcommon` and Mesa.
 - File dialogs go through `xdg-desktop-portal`.
-- Install `sox` for the sound input and, without a sound theme, beeps.
+- Install `sox` for beeps without a sound theme (the sound input needs nothing).
 - The screen is kept on under GNOME, and on other X11 desktops with `xset`; not under
   other Wayland desktops.
 

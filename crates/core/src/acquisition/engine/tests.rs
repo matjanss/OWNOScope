@@ -328,7 +328,7 @@ fn the_sound_input_is_captured_like_a_scope() {
     while clock.passed() < Duration::from_millis(500) {
         r.step();
     }
-    // Not read without gaps: the sound input does not stream.
+    // 1 ms/div is no timebase it records at: ordinary captures.
     assert!(r.engine.live.is_none());
     let f = latest(&shared).expect("a capture");
     assert!(f.triggered && f.source == SourceKind::Sound);
@@ -338,10 +338,14 @@ fn the_sound_input_is_captured_like_a_scope() {
     assert!(f.value_at(ch1, 0.0).unwrap().abs() < 0.02);
     assert!((ch1.iter().fold(0.0f32, |a, &b| a.max(b)) - 0.5).abs() < 0.01);
     assert!(f.value_at(ch2, 50e-6).unwrap() > 0.0);
-    // It is not recorded this way.
+    // Recording every sample needs the timebase of its own rate.
     *shared.record.locked() = RecordState::Start(std::env::temp_dir().join("never.csv"), None);
     r.step();
-    assert!(matches!(&*shared.record.locked(), RecordState::Failed(e) if e.contains("sound recorder")));
+    assert!(
+        matches!(&*shared.record.locked(), RecordState::Failed(e) if e.contains("its own rate")),
+        "{:?}",
+        shared.record.locked()
+    );
     // A recorder that stops lets the sound input go, and says why.
     *dead.locked() = true;
     steps(&mut r, 3);

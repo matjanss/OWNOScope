@@ -223,7 +223,7 @@ workspace's root (`vds1022::blocks::data`).
 - `selftest.rs` zero and noise of every range (a state machine like auto set)
 - `formula.rs` math expressions (`MathOp::Formula`, kept `Copy` in a fixed buffer),
   `picture.rs` SVG of a whole capture
-- `signal_files.rs` WAV and `.oszi`, `sound.rs` the sound input, `edit.rs` cutting
+- `signal_files.rs` WAV and `.oszi`, `sound.rs` the sound input (`cpal`, any device and rate, the recording programs the fallback; `sound/scope.rs` as a scope with one timebase of its own rate that streams every sample), `edit.rs` cutting
   captures, `phosphor.rs` (used by `src/app/replay.rs`, and the scope screen's digital
   phosphor in `src/app/digital.rs`), `convert.rs` export formats, `report.rs` the HTML
   report (filled in by `src/app/report_gather.rs`), `vendor.rs` OWON's BIN / CAP / CSV
@@ -481,6 +481,7 @@ the old logs or the guide disagree with it, it counts. The old driver is in git 
 - A `.min(1)` on a channel number is a hidden two-channel limit: look for them
 
 ## Not yet verified
+- The sound input beyond this Mac's microphone (run 102b): a whole Sweep or Multitone test through a sound card as input; Linux, Windows, FreeBSD.
 - The sound output on a scope (run 88): no cable yet. Through PipeWire and the default
   output the hardware of this computer stayed at 48 kHz whatever was asked.
 - The SDS1000X-E driver on a real scope (run 83): only the fake; the SDS1204X-E, SDS1102X-E and

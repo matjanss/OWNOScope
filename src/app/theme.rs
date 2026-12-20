@@ -632,6 +632,17 @@ impl OscApp {
         if self.s.settings.source.scope_only() {
             self.which_scope(ui);
         }
+        if self.s.settings.source == SourcePref::Sound {
+            // Its device and rate are chosen in one place, the audio tests window.
+            ui.horizontal_wrapped(|ui| {
+                let device =
+                    if self.s.sound_input.device.is_empty() { tr("default input") } else { &self.s.sound_input.device };
+                ui.label(RichText::new(format!("{device} · {}", outputs::khz(self.s.sound_input.rate))).weak());
+                if ui.button(tr("Choose in the audio tests")).clicked() {
+                    self.open.audio = true;
+                }
+            });
+        }
         if ui.button(tr("Reconnect")).on_hover_text(tr("Close the connection to the scope and open it again")).clicked()
         {
             self.core().send(Command::Reconnect);

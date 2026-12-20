@@ -6,6 +6,21 @@ The **Audio tests** window (Tools menu or the tool rail) holds one tab for each 
 audio equipment. All tabs use the same window, so only one test drives a generator at a
 time. The tabs are **Impedance**, **Sweep** and **Multitone**.
 
+## The input
+
+At the top of the window, **Input** says what the tests record with: the **Scope**, or the
+**Sound card** (the computer's sound input). A sound card's converter has 16 bits or more
+against the scope's 8, and is the better one at the low frequencies audio is about. Choosing
+it makes the sound input the program's source (it is the same as **Sound input** in
+Settings; the program shows it while a test runs) and shows **Device** and **Sample rate**
+for it. Left is CH1 and right CH2. A sample at full scale reads as 1 V, so levels are
+fractions of full scale and 0 dBFS is 1 V: feed it a line level, never a loudspeaker's
+output. Choosing **Scope** goes back to the source the program had.
+
+The tests record every sample at the card's own rate: they pick its own timebase. The
+sound output and the input may be one card or two; if the output is wired into the input
+the test measures the card, not the equipment.
+
 ## Impedance
 
 The Impedance tab measures how a loudspeaker driver (or any coil, filter or other two-wire
