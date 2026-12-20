@@ -21,6 +21,23 @@ New results go below, under the heading of the run.
 
 ## Your tests
 
+### Run 104b (2026-12-20): installing updates on every platform (branch `run-104b`)
+Automated: the three levels and the migration of the old two answers; the route per system (bundle, folder, script,
+manual); replacing files and a bundle in temporary folders, putting everything back after a failure halfway, a
+package without the program refused; a version that never runs for a while rolled back after three starts; the
+`.old` files, the package and everything unpacked deleted once the new version has run; a package fetched before is
+kept (checked again), older ones deleted; the card and Settings draw in every state.
+Yours (nothing could be tried against a real release; set the version in `Cargo.toml` one back, as run 104 did):
+- [ ] **macOS first:** Update now (Tell me only) and Restart and update (automatic): is there a Gatekeeper question for
+  the new app (the file has no quarantine mark, so there should be none)? If there is, say so: it decides how far
+  macOS can go. After the restart: `OWNO Scope.app.old` is gone ten seconds later and `updates/` in the data folder is empty.
+- [ ] Linux, unpacked folder: the program and the files beside it are replaced and the program starts again; `.old` gone after ten seconds.
+- [ ] Linux with `pkexec`: `.deb` and `.rpm`: one password, then the new version starts.
+- [ ] Windows (cannot be tried here): rename of the running `.exe`, restart, `.old` deleted.
+- [ ] Start a recording, then wait for the card: "Restart and update" is greyed with its reason until the recording ends.
+- [ ] Cut the network during the background fetch: the card says what failed, Try again works; the old version stays.
+- [ ] A new version that crashes at start (put a bad binary into a package by hand): after three starts the old one is back.
+
 ### Run 104 (2026-12-20): the program updating itself (branch `run-104`)
 Automated: the release answer and the pre-release rule; the checksum list; a download is kept only if it matches
 `SHA256SUMS` (wrong sum, unlisted file and a cut-off download leave nothing behind; a link off the release page is

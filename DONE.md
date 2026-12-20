@@ -4,6 +4,18 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 104b: installing updates on every platform (2026-12-20, branch `run-104b`)
+Three levels (*Do not check*, *Tell me only*, *Install updates automatically*) replace the two questions
+(`update_mode`, the old two answers migrated: check + fetch = automatic). Automatic fetches in the background
+(corner line), then one card "restart and update now?" (never while a recording, sweep, logger or decoded log
+runs). `updates/apply.rs`: `route` (macOS bundle, a folder, the install script, or manual with the reason),
+`apply` (unpack with `ditto`/`tar`, `codesign --verify`, rename the old aside as `.old`, put the new in, everything
+back on a failure), `on_start`/`confirm` (the new version deletes `.old` after ten seconds; three starts
+without that roll it back), `clean` (nothing of an update stays: package, unpacked folder, install script, older
+packages), `relaunch`. Linux/FreeBSD packages: the script under `pkexec` as before; the script fetches itself, so
+nothing is fetched beforehand there. Manual: installation.md "New versions".
+Left over: signed `SHA256SUMS`; the real tries on each system (TESTPLAN.md).
+
 ## Run 104: the program updating itself (2026-12-20, branch `run-104`)
 Design agreed with the user: download, check, then hand over; `SHA256SUMS` over HTTPS (no signature: a hacked
 release page is not caught, said so in the manual); all install kinds go through the install script's rules; off by

@@ -326,7 +326,10 @@ impl OscApp {
     fn fetch_line(&self, ctx: &egui::Context, release: &Release, job: &Job) {
         let (done, total) = job.progress.lock().map(|p| *p).unwrap_or_default();
         let text = if total > 0 {
-            fill(tr("Fetching OWNO Scope {}… {} %"), &[&release.version, &(done * 100 / total)])
+            fill(
+                tr("Fetching OWNO Scope {}… {} %"),
+                &[&release.version, &(done.saturating_mul(100).checked_div(total).unwrap_or(0))],
+            )
         } else {
             fill(tr("Fetching OWNO Scope {}…"), &[&release.version])
         };
