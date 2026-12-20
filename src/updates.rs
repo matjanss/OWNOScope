@@ -38,30 +38,231 @@ impl std::fmt::Display for Version {
     }
 }
 
-/// The version in GitHub's answer about the latest release.
-fn read(answer: &[u8]) -> Result<Version, String> {
-    let json: serde_json::Value = serde_json::from_slice(answer).map_err(|e| format!("unreadable answer: {e}"))?;
-    let tag = json["tag_name"].as_str().ok_or("the answer names no release")?;
-    Version::parse(tag).ok_or_else(|| format!("{tag:?} is not a version number"))
+/// Where the program asks, and where a package may come from. GitHub's, except in tests,
+/// which stand a small server of their own in its place.
+#[derive(Clone, Debug)]
+pub struct Api {
+    latest: String,
+    list: String,
+    /// Packages are fetched from addresses that start with this and nowhere else.
+    downloads: String,
 }
 
-/// Ask GitHub for the latest release. Blocks until done.
-pub fn latest() -> Result<Version, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(15))).build().into();
-    let answer = agent
-        .get(LATEST)
+impl Api {
+    pub fn github() -> Api {
+        Api {
+            latest: LATEST.into(),
+            list: LIST.into(),
+            downloads: format!("{RELEASES}/download/"),
+        }
+    }
+
+    #[cfg(test)]
+    fn local(base: &str) -> Api {
+        Api { latest: format!("{base}/latest"), list: format!("{base}/list"), downloads: format!("{base}/download/") }
+    }
+}
+
+const LIST: &str = "https://api.github.com/repos/matjanss/OWNOScope/releases?per_page=20";
+
+/// One file of a release.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Asset {
+    pub name: String,
+    pub url: String,
+}
+
+/// A release as far as the program needs it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Release {
+    pub version: Version,
+    /// Published as a pre-release (the numbering says which: 0.6.1 is one).
+    pub prerelease: bool,
+    /// The release notes, as written on the release's page.
+    pub notes: String,
+    pub assets: Vec<Asset>,
+}
+
+impl Release {
+    fn from_json(json: &serde_json::Value) -> Result<Release, String> {
+        let tag = json["tag_name"].as_str().ok_or("the answer names no release")?;
+        let version = Version::parse(tag).ok_or_else(|| format!("{tag:?} is not a version number"))?;
+        let assets = json["assets"]
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(|a| {
+                        Some(Asset { name: a["name"].as_str()?.to_string(), url: a["browser_download_url"].as_str()?.to_string() })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(Release {
+            version,
+            prerelease: json["prerelease"].as_bool().unwrap_or(false),
+            notes: json["body"].as_str().unwrap_or("").replace('\r', "").trim().to_string(),
+            assets,
+        })
+    }
+
+    pub fn asset(&self, name: &str) -> Option<&Asset> {
+        self.assets.iter().find(|a| a.name == name)
+    }
+
+    /// The package for this platform that the program fetches itself. Linux and FreeBSD
+    /// are installed by `install.sh`, which chooses and fetches its own.
+    pub fn package(&self, platform: &str) -> Option<&Asset> {
+        self.asset(&format!("ownoscope-{}-{platform}.zip", self.version))
+    }
+}
+
+/// The platform's name in the packages' file names, where the program fetches the
+/// package itself.
+pub fn own_platform() -> Option<&'static str> {
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        Some("macos-arm64")
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        Some("windows-x86_64")
+    } else {
+        None
+    }
+}
+
+/// The newest release in the list GitHub gives, with or without pre-releases.
+fn newest(answer: &[u8], prereleases: bool) -> Result<Release, String> {
+    let json: serde_json::Value = serde_json::from_slice(answer).map_err(|e| format!("unreadable answer: {e}"))?;
+    let list = json.as_array().ok_or("the answer is not a list of releases")?;
+    list.iter()
+        .filter(|r| r["draft"].as_bool() != Some(true))
+        .filter_map(|r| Release::from_json(r).ok())
+        .filter(|r| prereleases || !r.prerelease)
+        .max_by_key(|r| r.version)
+        .ok_or_else(|| "no release found".to_string())
+}
+
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(15))).build().into()
+}
+
+fn get(url: &str, limit: u64) -> Result<Vec<u8>, String> {
+    agent()
+        .get(url)
         // GitHub refuses requests that do not name a program.
         .header("User-Agent", "ownoscope")
         .header("Accept", "application/vnd.github+json")
         .call()
-        .and_then(|mut r| r.body_mut().with_config().limit(1 << 20).read_to_vec())
-        .map_err(|e| e.to_string())?;
-    read(&answer)
+        .and_then(|mut r| r.body_mut().with_config().limit(limit).read_to_vec())
+        .map_err(|e| e.to_string())
+}
+
+/// Ask GitHub for the newest release (a pre-release too, if asked). Blocks until done.
+pub fn check(api: &Api, prereleases: bool) -> Result<Release, String> {
+    if prereleases {
+        newest(&get(&api.list, 4 << 20)?, true)
+    } else {
+        let answer = get(&api.latest, 1 << 20)?;
+        let json: serde_json::Value = serde_json::from_slice(&answer).map_err(|e| format!("unreadable answer: {e}"))?;
+        Release::from_json(&json)
+    }
+}
+
+/// The newest stable release. Blocks until done.
+pub fn latest() -> Result<Version, String> {
+    check(&Api::github(), false).map(|r| r.version)
+}
+
+/// The most a package may be: a bad answer must not fill the disk.
+const MAX_PACKAGE: u64 = 400 << 20;
+
+/// The checksum a `SHA256SUMS` file gives a file.
+pub fn listed_checksum(sums: &str, name: &str) -> Option<String> {
+    sums.lines().find_map(|line| {
+        let (hash, file) = line.split_once(char::is_whitespace)?;
+        let file = file.trim().trim_start_matches('*');
+        (file == name && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())).then(|| hash.to_ascii_lowercase())
+    })
+}
+
+/// Download the release's package for `platform` into `folder` and check it against the
+/// release's `SHA256SUMS`. Nothing is left under the package's name unless it matches
+/// (the old version stays whatever happens). `progress(done, total)` is called as it goes.
+/// Returns where the package is. Blocks.
+pub fn download(
+    api: &Api,
+    release: &Release,
+    platform: &str,
+    folder: &std::path::Path,
+    progress: &mut dyn FnMut(u64, u64),
+) -> Result<std::path::PathBuf, String> {
+    use sha2::{Digest, Sha256};
+    use std::io::{Read, Write};
+    let asset = release.package(platform).ok_or_else(|| format!("this release has no package for {platform}"))?;
+    let sums = release.asset("SHA256SUMS").ok_or("this release has no SHA256SUMS: nothing was downloaded")?;
+    for a in [asset, sums] {
+        if !a.url.starts_with(&api.downloads) {
+            return Err(format!("{} is not on the project's release page: nothing was downloaded", a.url));
+        }
+    }
+    let sums = String::from_utf8(get(&sums.url, 1 << 20)?).map_err(|_| "SHA256SUMS is not text")?;
+    let wanted = listed_checksum(&sums, &asset.name)
+        .ok_or_else(|| format!("SHA256SUMS does not list {}: nothing was installed", asset.name))?;
+    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    let part = folder.join(format!("{}.part", asset.name));
+    let target = folder.join(&asset.name);
+    let result = (|| {
+        let mut response = agent()
+            .get(&asset.url)
+            .header("User-Agent", "ownoscope")
+            .call()
+            .map_err(|e| e.to_string())?;
+        let total = response.body().content_length().unwrap_or(0);
+        if total > MAX_PACKAGE {
+            return Err("the package is larger than any release has been".to_string());
+        }
+        let mut body = response.body_mut().as_reader();
+        let mut file = std::fs::File::create(&part).map_err(|e| e.to_string())?;
+        let (mut hash, mut done, mut buffer) = (Sha256::new(), 0u64, vec![0u8; 64 << 10]);
+        loop {
+            let n = body.read(&mut buffer).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            done += n as u64;
+            if done > MAX_PACKAGE {
+                return Err("the package is larger than any release has been".into());
+            }
+            hash.update(&buffer[..n]);
+            file.write_all(&buffer[..n]).map_err(|e| e.to_string())?;
+            progress(done, total);
+        }
+        file.flush().map_err(|e| e.to_string())?;
+        if total != 0 && done != total {
+            return Err("the download stopped before the end".into());
+        }
+        let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        if got != wanted {
+            return Err(format!("{} does not match its checksum in SHA256SUMS: it was thrown away", asset.name));
+        }
+        std::fs::rename(&part, &target).map_err(|e| e.to_string())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    result.map(|()| target)
+}
+
+/// The install script of the packages (`packaging/install.sh`) for a release: Linux and
+/// FreeBSD installs go through it, so that the rules for what is installed how are in one
+/// place. It checks its download against `SHA256SUMS` itself.
+pub fn install_script(version: Version) -> String {
+    include_str!("../packaging/install.sh").replacen("VERSION='@VERSION@'", &format!("VERSION='{version}'"), 1)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
 
     #[test]
     fn versions_compare_by_number() {
@@ -79,10 +280,133 @@ mod tests {
 
     #[test]
     fn the_answer_is_read() {
-        assert_eq!(read(br#"{"tag_name": "v0.5.0", "name": "x"}"#), Ok(Version([0, 5, 0])));
-        for bad in [&br#"{"message": "rate limit"}"#[..], b"<html>", br#"{"tag_name": "nightly"}"#] {
-            assert!(read(bad).is_err());
+        let r = Release::from_json(&serde_json::from_str(r#"{"tag_name": "v0.5.0", "name": "x"}"#).unwrap()).unwrap();
+        assert_eq!(r.version, Version([0, 5, 0]));
+        assert!(!r.prerelease && r.assets.is_empty() && r.notes.is_empty());
+        for bad in [r#"{"message": "rate limit"}"#, r#"{"tag_name": "nightly"}"#] {
+            assert!(Release::from_json(&serde_json::from_str(bad).unwrap()).is_err());
         }
+    }
+
+    #[test]
+    fn pre_releases_are_taken_only_when_asked_for() {
+        let list = br#"[
+            {"tag_name": "v0.7.1", "prerelease": true, "body": "polish needed"},
+            {"tag_name": "v0.7.2", "prerelease": true, "draft": true},
+            {"tag_name": "v0.7.0", "prerelease": false, "body": "stable"},
+            {"tag_name": "v0.6.8", "prerelease": false}]"#;
+        assert_eq!(newest(list, false).unwrap().version, Version([0, 7, 0]));
+        let pre = newest(list, true).unwrap();
+        assert_eq!((pre.version, pre.prerelease, pre.notes.as_str()), (Version([0, 7, 1]), true, "polish needed"));
+        assert!(newest(b"[]", true).is_err());
+        assert!(newest(b"{}", true).is_err());
+    }
+
+    #[test]
+    fn a_checksum_is_found_by_the_files_name() {
+        let a = "a".repeat(64);
+        let b = "b".repeat(64);
+        let sums = format!("{a}  ownoscope-1.0.0-linux-x86_64.deb\n{b} *ownoscope-1.0.0-macos-arm64.zip\nshort  x\n");
+        assert_eq!(listed_checksum(&sums, "ownoscope-1.0.0-macos-arm64.zip"), Some(b));
+        assert_eq!(listed_checksum(&sums, "ownoscope-1.0.0-linux-x86_64.deb"), Some(a));
+        assert_eq!(listed_checksum(&sums, "x"), None);
+        assert_eq!(listed_checksum(&sums, "missing"), None);
+    }
+
+    #[test]
+    fn the_script_comes_with_its_version() {
+        let script = install_script(Version([1, 2, 3]));
+        assert!(script.contains("\nVERSION='1.2.3'\n"));
+        assert!(!script.contains("VERSION='@VERSION@'"));
+    }
+
+    /// A server that answers each path with a body, or with `cut` bytes of it and then
+    /// nothing, and stops after `requests`.
+    fn serve(files: Vec<(&'static str, Vec<u8>)>, cut: Option<usize>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let mut request = [0u8; 2048];
+                let n = stream.read(&mut request).unwrap_or(0);
+                let path = String::from_utf8_lossy(&request[..n]).split_whitespace().nth(1).unwrap_or("").to_string();
+                match files.iter().find(|(p, _)| *p == path) {
+                    Some((_, body)) => {
+                        let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                        let sent = if path.ends_with(".zip") { cut.unwrap_or(body.len()) } else { body.len() };
+                        let _ = stream.write_all(&body[..sent]);
+                    }
+                    None => {
+                        let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    }
+                }
+            }
+        });
+        base
+    }
+
+    fn sum(data: &[u8]) -> String {
+        use sha2::{Digest, Sha256};
+        Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn release(base: &str, platform: &str) -> Release {
+        let asset = |name: &str| Asset { name: name.into(), url: format!("{base}/download/{name}") };
+        Release {
+            version: Version([9, 0, 0]),
+            prerelease: false,
+            notes: String::new(),
+            assets: vec![asset(&format!("ownoscope-9.0.0-{platform}.zip")), asset("SHA256SUMS")],
+        }
+    }
+
+    fn folder(name: &str) -> std::path::PathBuf {
+        let p = std::env::temp_dir().join(format!("ownoscope-update-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&p);
+        p
+    }
+
+    #[test]
+    fn a_good_package_is_kept_and_a_bad_one_thrown_away() {
+        let package: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        let name = "ownoscope-9.0.0-macos-arm64.zip";
+        let good = format!("{}  {name}\n", sum(&package));
+        let wrong = format!("{}  {name}\n", sum(b"another file"));
+        let unlisted = format!("{}  other.zip\n", sum(&package));
+        for (case, sums, cut, ok) in [
+            ("good", good.clone(), None, true),
+            ("wrong checksum", wrong, None, false),
+            ("not listed", unlisted, None, false),
+            ("cut off", good, Some(1000), false),
+        ] {
+            let base = serve(vec![("/download/SHA256SUMS", sums.into_bytes()), (&format!("/download/{name}").leak()[..], package.clone())], cut);
+            let dir = folder(&case.replace(' ', "-"));
+            let mut last = 0;
+            let result = download(&Api::local(&base), &release(&base, "macos-arm64"), "macos-arm64", &dir, &mut |done, _| last = done);
+            assert_eq!(result.is_ok(), ok, "{case}: {result:?}");
+            match result {
+                Ok(path) => {
+                    assert_eq!(std::fs::read(path).unwrap(), package);
+                    assert_eq!(last, package.len() as u64);
+                }
+                Err(_) => assert_eq!(std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0), 0, "{case}: nothing is left"),
+            }
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    #[test]
+    fn a_package_from_elsewhere_is_not_fetched() {
+        let base = serve(vec![], None);
+        let mut r = release(&base, "macos-arm64");
+        r.assets[0].url = "http://127.0.0.1:1/ownoscope.zip".into();
+        let dir = folder("elsewhere");
+        let e = download(&Api::local(&base), &r, "macos-arm64", &dir, &mut |_, _| {}).unwrap_err();
+        assert!(e.contains("not on the project's release page"), "{e}");
+        let e = download(&Api::local(&base), &r, "windows-x86_64", &dir, &mut |_, _| {}).unwrap_err();
+        assert!(e.contains("no package for windows-x86_64"), "{e}");
+        assert!(!dir.exists());
     }
 
     /// Needs the network: `cargo test -- --ignored`
@@ -90,5 +414,6 @@ mod tests {
     #[ignore]
     fn github_names_a_latest_release() {
         latest().unwrap();
+        check(&Api::github(), true).unwrap();
     }
 }
