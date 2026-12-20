@@ -2,7 +2,7 @@
 //! settings it asks for, as the scope would make them. It clips at the ends set by range
 //! and position, rounds to counts, adds noise, spoils the captures taken while the input
 //! settles and takes captures at the real rate. The scenarios hold auto range to the
-//! behaviour in the manual (docs/features/acquisition.md, "Following the signal").
+//! behaviour in the manual (docs/features/following-the-signal.md, "Following the signal").
 
 use std::f64::consts::TAU;
 

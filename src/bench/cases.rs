@@ -1601,7 +1601,7 @@ fn kline_case(rig: &mut Rig, split_ends: bool) -> Check {
 
 /// Play a line the generator has no command for: each channel's (level, seconds)
 /// stretches, sent as the pulses where it is high.
-fn as_pulses(channels: &[Vec<(bool, f64)>]) -> Vec<String> {
+pub(super) fn as_pulses(channels: &[Vec<(bool, f64)>]) -> Vec<String> {
     let mut commands = Vec::new();
     for (c, line) in channels.iter().enumerate() {
         // In whole 50 ns from the pattern's start, which is a little after the channel's.

@@ -3,6 +3,7 @@
 //! what was sent. Wiring: generator CH1 and CH2 to scope CH1 and CH2, probes ×1.
 
 mod cases;
+pub mod patterns;
 use crate::generator::{self, Generator};
 
 use std::sync::Arc;

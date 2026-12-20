@@ -4,6 +4,27 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 101: the manual's pictures, drawings and ways in (2026-12-19/20, branches `run-101` and `run-101b`)
+`tools/docshots.py` now runs on macOS (finds `/dev/cu.usbserial*`, versioned setup files, a copy of
+the data folder under a fake `HOME`, Retina pictures taken down to 1360 x 820, waits by frames per shot,
+a retry for the generator, and it carries on after a failed picture). All 52 pictures were retaken on the
+VDS1022 with the test generator. New pictures: the inspector cards, five Settings sections, Identify,
+reference traces, decoded log, software trigger, trigger hunt, scrollback and Bode settings, keyboard
+shortcuts, Auto against Normal, Sample against High resolution, and every decoder that had none
+(PS/2, Wiegand, quadrature, infrared, magnetic stripe, smartcard, USB low speed, K-line, Modbus, NMEA,
+MIDI). The lines the test board has no command for are played from the bench's own patterns:
+`ownoscope --pattern <name>` prints the pulse commands (`src/bench/patterns.rs`; PS/2 and Wiegand rest
+high, so they are sent upside down and shown with the channels inverted); `OWNOSCOPE_VIEWS=keys`
+opens the shortcuts window. Drawings (`docs/images/*.svg`): generator wiring, Bode, shunt, trigger anatomy,
+network instruments, sample/peak/high resolution, alternate trigger. New pages: `docs/tasks.md`
+("I want to..."), `docs/glossary.md`, `docs/features/following-the-signal.md` (split off
+`acquisition.md`). README rewritten with a gallery. **Left** (TODO.md): drawings of roll mode, jitter
+parts and eye folding, multi port pinout, crosstalk setup; pictures of the timeline bar, Tools menu,
+LAN search, split-wire view; linking the glossary from the pages; the trigger Level row. A finding:
+with a trigger level beyond the signal in **Auto** mode a live VDS1022 showed no trace at all in
+the pictures (level 4 V on a 3.3 V signal, 8000 frames waited); with nothing on the input and a
+reachable level it free-runs as documented. Not looked into.
+
 ## Run 97: Audio tests, the Multitone tab (A3; 2026-12-19, branch `run-97`)
 Agreed with the user (with a swept twin-tone test added at their request). `crates/core/src/tones.rs`,
 pure: SMPTE (60 Hz and 7 kHz, 4:1) and DIN (250 Hz and 8 kHz) IMD read as the sidebands of the high

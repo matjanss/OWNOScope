@@ -308,3 +308,7 @@ and figures as `series,frequency_hz,value`.
 - Another sweep or test cannot run at the same time; starting one ends the other.
 - Remote control: [`:GENerator:TONes:RUN`](../advanced/remote-control.md) and the MCP
   tool `generator_tone_test`.
+
+---
+
+Unfamiliar word? See the [glossary](../glossary.md).

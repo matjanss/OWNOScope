@@ -243,3 +243,7 @@ The settings icon also has:
 The surface has 220 places across: where the span holds more frequency steps than that,
 each place shows the strongest of its steps. It is worked out on the processor, so it
 needs no graphics features beyond what the rest of the window uses.
+
+---
+
+Unfamiliar word? See the [glossary](../glossary.md).

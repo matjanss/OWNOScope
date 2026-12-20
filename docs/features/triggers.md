@@ -31,6 +31,8 @@ is" or "Trigger on an edge whose time is", then the comparison and the time):
 
 In Normal and Single mode, **Force** (F) captures without waiting.
 
+![With nothing on the input and the trigger level at 1 V: above, Auto shows the line anyway; below, Normal waits and shows nothing.](../images/trigger-auto-normal.png)
+
 **Run** (its button or the space bar) after Stop sets the mode to Auto, so that you see
 captures coming even when nothing would trigger. To keep Normal or Single, switch off
 **Settings → Run and auto set → Run starts in Auto**. **Single** and Run sent by
@@ -116,6 +118,8 @@ voltage the port takes in the scope's manual before connecting anything.
 ## Alternate
 
 ![Alternate trigger: CH1 (1 kHz) and CH2 (3 kHz) each have their own trigger and are held still at the same time.](../images/trigger-alternate.png)
+
+![How the alternate trigger holds two unrelated signals still: one capture per channel, each with its own trigger point.](../images/alternate-trigger.svg)
 
 The **Alternate** tab of the Trigger card gives each channel its own type, edge, level,
 width and holdoff, in two columns (CH1 left, CH2 right), for two
@@ -227,3 +231,7 @@ slower (roll mode) there are none either way.
 
 **The output voltages of the last two have not been measured**; how to set them is known
 from FlorentBR's description only.
+
+---
+
+Unfamiliar word? See the [glossary](../glossary.md).

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 215" width="760" height="215" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <title>How the alternate trigger holds two unrelated signals still</title>
+  <rect width="760" height="215" fill="#ffffff"/>
+<text x="30" y="24" fill="#222" font-size="13" text-anchor="start" font-weight="bold">Alternate trigger: each channel waits for its own trigger</text>
+<text x="30" y="50" fill="#c98a00" font-size="12" text-anchor="start" font-weight="bold">Captures, one after the other</text>
+<rect x="30" y="58" width="330" height="60" fill="#fafafa" stroke="#222"/>
+<path d="M40 105 V70 H70.0 V105 H100 V70 H130.0 V105 H160 V70 H190.0 V105 H220 V70 H250.0 V105 H280 V70 H310.0 V105 H340" fill="none" stroke="#c98a00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="30" y="138" fill="#c98a00" font-size="12" text-anchor="start">CH1: 1 kHz, triggered on its rising edge</text>
+<rect x="400" y="58" width="330" height="60" fill="#fafafa" stroke="#222"/>
+<path d="M410 105 V70 H420.0 V105 H430 V70 H440.0 V105 H450 V70 H460.0 V105 H470 V70 H480.0 V105 H490 V70 H500.0 V105 H510 V70 H520.0 V105 H530 V70 H540.0 V105 H550 V70 H560.0 V105 H570 V70 H580.0 V105 H590 V70 H600.0 V105 H610 V70 H620.0 V105 H630 V70 H640.0 V105 H650 V70 H660.0 V105 H670 V70 H680.0 V105 H690 V70 H700.0 V105 H710" fill="none" stroke="#0a8fc0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="400" y="138" fill="#0a8fc0" font-size="12" text-anchor="start">CH2: 3 kHz, triggered on its own edge</text>
+<text x="30" y="175" fill="#444" font-size="12" text-anchor="start">The scope hands out a capture for CH1, then one for CH2, and so on. Both traces are drawn still, each with its own trigger point at the</text>
+<text x="30" y="191" fill="#444" font-size="12" text-anchor="start">trigger position. So the program has no timing between the channels: phase, delay and power factor are not available in this mode.</text>
+</svg>

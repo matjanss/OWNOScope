@@ -139,3 +139,7 @@ as it was before a probe, cable or adapter changed it.
   and `--capture` with a setup file see the corrected signal. The first and last samples
   of a record are less exact. Opened files are left as they are.
 - Remove the correction before measuring a new curve.
+
+---
+
+Unfamiliar word? See the [glossary](../glossary.md).

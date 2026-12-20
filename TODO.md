@@ -66,7 +66,7 @@ Items, in the order suggested:
 - [x] **Retake the pictures** (done 2026-12-19 on `run-101`, on a Mac: `tools/docshots.py` now finds the port, writes versioned setups, works in a copy of the data folder and waits longer) with `tools/docshots.py` (needs the scope, the generator wired up
   and an unblanked screen; `BACKLOG.md` already has this) and diff them against the old ones
   before trusting any.
-- [ ] **Pictures for what has none** (done: cards, Settings sections, Identify, references, decoded log, trigger hunt, software trigger, scrollback settings, Bode settings; **left:** the decoders without a generator pattern (K-line, smartcard, USB, infrared, magnetic stripe, quadrature, PS/2, Wiegand, PN532, stacked messages, the split-wire view: the test board has no commands for them), timeline bar, Tools menu and shortcuts table, source picker with the LAN search, pages with no image): the timeline bar and scrollback (`history-testing.md`
+- [ ] **Pictures for what has none** (done: cards, Settings sections, Identify, references, decoded log, trigger hunt, software trigger, scrollback settings, Bode settings; **left:** PN532, the split-wire view (needs two UART ends), timeline bar, Tools menu, source picker with the LAN search, pages with no image; the decoders, shortcuts and before-and-after pairs of 2026-12-20 are done, see DONE.md): the timeline bar and scrollback (`history-testing.md`
   is built on it), trigger hunt, decoded log, Identify, the Settings window (beyond the Icon
   rail tab), the Bode source and sweep settings, the source picker with the LAN search, the
   Trigger card (Regular, Alternate, Software), the channel and Timebase cards, auto set and
@@ -77,7 +77,7 @@ Items, in the order suggested:
   Pages with no image at all: `files.md`, `about.md`, `advanced/remote-control.md`,
   `network-instruments.md`, `command-line.md`, `mcp.md`. Each new shot is a `shot(…)` in
   `tools/docshots.py`; a window needs an `OWNOSCOPE_POPUP` name or a `views=` entry.
-- [ ] **Schematic drawings** (done: generator wiring, Bode, shunt, trigger anatomy, network; **left:** Alternate and the scope's trigger vs the program's, sample vs peak vs high resolution, roll mode, jitter parts and eye folding, multi port pinout, crosstalk test setup) as plain SVG in the style of `impedance-wiring.svg` (760 wide,
+- [ ] **Schematic drawings** (done: generator wiring, Bode, shunt, trigger anatomy, network; **left:** the scope's trigger vs the program's, roll mode, jitter parts and eye folding, multi port pinout, crosstalk test setup) as plain SVG in the style of `impedance-wiring.svg` (760 wide,
   CH1 orange, CH2 blue, ground dashed; no scope needed): the generator's wiring
   (`advanced/test-generator.md`, now a table), Bode connections and the sweep's sources
   (`bode.md`), shunt or current probe and the joined grounds (`recording.md` Charge counting,
@@ -91,10 +91,10 @@ Items, in the order suggested:
 - [x] **An "I want to…" page** (`docs/tasks.md`) linked from `docs/README.md`: find a glitch, read a serial
   bus, check a power supply, measure a speaker, record slowly for a day; each a few lines and
   links into the right sections.
-- [ ] **Shorter, clearer pages:** `acquisition.md` (342 lines) could be split; move
+- [ ] **Shorter, clearer pages** (done: `following-the-signal.md` split off `acquisition.md`; `development.md` is marked as for contributors in the index; **left:** the trigger Level row): `acquisition.md` (342 lines) could be split; move
   `development.md` (735 lines, for contributors) out of the user index; split the Level row
   of the trigger Basics table into short rules and a separate shortcuts table.
-- [ ] **Before and after pictures** where behaviour surprises (trigger level and holdoff,
+- [x] **Before and after pictures** (done: Auto/Normal, Sample/High resolution; trigger level and holdoff left) where behaviour surprises (trigger level and holdoff,
   high resolution against sample, Auto against Normal); peak detect already has one.
 - [x] **A glossary** (`docs/glossary.md`; linking it from the pages that use the words is left) (holdoff, coherence, crest factor, IMD, Vas, coupling, …) linked from
   the pages that use the words.

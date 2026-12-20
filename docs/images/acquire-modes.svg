@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 270" width="760" height="270" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <title>Sample, peak detect and high resolution on a narrow pulse</title>
+  <rect width="760" height="270" fill="#ffffff"/>
+<text x="30" y="24" fill="#222" font-size="13" text-anchor="start" font-weight="bold">A pulse shorter than the gap between samples</text>
+<rect x="30" y="40" width="220" height="140" fill="#fafafa" stroke="#222" stroke-width="2"/>
+<path d="M30 150 H126 V80 H134 V150 H250" fill="none" stroke="#bbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="50" cy="150" r="4" fill="#c98a00"/>
+<circle cx="80" cy="150" r="4" fill="#c98a00"/>
+<circle cx="110" cy="150" r="4" fill="#c98a00"/>
+<circle cx="140" cy="150" r="4" fill="#c98a00"/>
+<circle cx="170" cy="150" r="4" fill="#c98a00"/>
+<circle cx="200" cy="150" r="4" fill="#c98a00"/>
+<circle cx="230" cy="150" r="4" fill="#c98a00"/>
+<text x="140" y="198" fill="#222" font-size="13" text-anchor="middle" font-weight="bold">Sample</text>
+<text x="140" y="214" fill="#444" font-size="11" text-anchor="middle">Falls between two samples: not seen</text>
+<rect x="270" y="40" width="220" height="140" fill="#fafafa" stroke="#222" stroke-width="2"/>
+<path d="M270 150 H366 V80 H374 V150 H490" fill="none" stroke="#bbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="290" cy="150" r="4" fill="#c98a00"/>
+<circle cx="320" cy="150" r="4" fill="#c98a00"/>
+<circle cx="350" cy="150" r="4" fill="#c98a00"/>
+<circle cx="380" cy="150" r="4" fill="#c98a00"/><circle cx="380" cy="80" r="4" fill="#c98a00"/>
+<circle cx="410" cy="150" r="4" fill="#c98a00"/>
+<circle cx="440" cy="150" r="4" fill="#c98a00"/>
+<circle cx="470" cy="150" r="4" fill="#c98a00"/>
+<path d="M380 150 V80" fill="none" stroke="#c98a00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 3"/>
+<text x="380" y="198" fill="#222" font-size="13" text-anchor="middle" font-weight="bold">Peak detect</text>
+<text x="380" y="214" fill="#444" font-size="11" text-anchor="middle">Lowest and highest of each pair: seen</text>
+<rect x="510" y="40" width="220" height="140" fill="#fafafa" stroke="#222" stroke-width="2"/>
+<path d="M510 150 H606 V80 H614 V150 H730" fill="none" stroke="#bbb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M520 150 H590 Q610 140 630 150 H720" fill="none" stroke="#c98a00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="620" y="198" fill="#222" font-size="13" text-anchor="middle" font-weight="bold">High resolution</text>
+<text x="620" y="214" fill="#444" font-size="11" text-anchor="middle">Mean of neighbours: pulse smoothed away</text>
+<text x="30" y="250" fill="#444" font-size="12" text-anchor="start">Grey: the signal. Orange: what is kept and drawn. Peak detect works from 50 MS/s down and in roll mode.</text>
+</svg>
