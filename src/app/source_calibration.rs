@@ -50,13 +50,7 @@ impl OscApp {
         self.cancel_auto_set();
         self.close_capture();
         let device = self.s.generator.device();
-        if self.outputs.other(User::Calibrate, &device) == Some(User::Bode) {
-            self.stop_sweep(tr("Sweep stopped: the source is being calibrated.").into());
-        }
-        if self.outputs.other(User::Calibrate, &device) == Some(User::Audio) {
-            self.stop_ess(tr("Sweep stopped: the source is being calibrated.").into());
-        }
-        self.generator_off(tr("Switched off: the source is being calibrated.").into());
+        self.take_generator(User::Calibrate, tr("the source calibration"));
         let (machine, step) =
             Calibrator::start(self.s.settings, device.kind, &device.cal_key(), self.started.elapsed());
         self.s.settings = machine.wanted;

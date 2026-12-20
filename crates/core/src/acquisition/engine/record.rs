@@ -80,14 +80,14 @@ impl Engine {
             return Err("the scope is stopped".into());
         }
         let Some(scope) = scope else { return Err("no scope is connected".into()) };
-        if scope.capabilities().streaming.is_none() {
+        let Some(streaming) = scope.capabilities().streaming else {
+            return Err("this scope cannot hand out every sample".into());
+        };
+        if rate > streaming.up_to {
             return Err(match self.source {
-                SourceKind::Sound => "the sound input is not recorded this way: use a sound recorder".into(),
-                _ => "this scope cannot hand out every sample".into(),
+                SourceKind::Sound => "the sound input records at its own rate: choose the timebase that fits it".into(),
+                _ => "too fast to keep up with: choose 5 ms/div or slower".into(),
             });
-        }
-        if rate > stream::MOST_RATE {
-            return Err("too fast to keep up with: choose 5 ms/div or slower".into());
         }
         let columns: Vec<String> =
             (0..MAX_CHANNELS).filter(|&c| s.ch[c].on).map(|c| format!("ch{}_{}", c + 1, s.ch[c].unit())).collect();

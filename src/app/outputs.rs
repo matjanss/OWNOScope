@@ -105,6 +105,7 @@ pub(super) struct Outputs {
 
 impl Outputs {
     /// Who else drives this device.
+    #[cfg(test)]
     pub fn other(&self, user: User, device: &Device) -> Option<User> {
         self.held.iter().find(|(u, l)| *u != user && l.device.same(device)).map(|(u, _)| *u)
     }
@@ -297,6 +298,54 @@ pub(super) fn source_rows(
     changed
 }
 
+impl OscApp {
+    /// Copy the program's generator, which the Signal generator card holds, into the
+    /// setups of the windows that use it.
+    pub(super) fn follow_generator(&mut self) {
+        let g = self.s.generator.chosen();
+        self.s.bode.follow(g.kind, &g.port, g.rate);
+        self.s.audio.follow(g.kind, &g.port, g.rate);
+    }
+
+    /// One generator, one user: whatever else runs on it ends, with a note saying why.
+    pub(super) fn take_generator(&mut self, user: User, who: &str) {
+        let note = |what: &str| fill(tr("{} stopped: the generator is now used by {}."), &[&what, &who]);
+        if user != User::Card {
+            self.generator_off(fill(tr("Switched off: the generator is now used by {}."), &[&who]));
+        }
+        if user != User::Bode {
+            self.stop_sweep(note(tr("Sweep")));
+        }
+        if user != User::Calibrate {
+            self.stop_calibration(note(tr("Calibration")));
+        }
+        if user != User::Audio {
+            self.stop_ess(note(tr("Sweep")));
+            self.stop_tones(note(tr("Test")));
+        }
+    }
+}
+
+/// The program's one generator, shown in a window that does not own the choice: its name
+/// and place, and a button that opens the picker of the Signal generator card.
+pub(super) fn source_line(ui: &mut Ui, pal: &theme::Palette, column: f32, c: &mut generator_card::Chosen) {
+    ui_kit::line(ui, pal, column, tr("Generator"), |ui| {
+        let place = if c.port.is_empty() { String::new() } else { format!(" · {}", c.port) };
+        let text = format!("{}{place} ▾", tr(c.kind.label()));
+        let width = ui.available_width().min(220.0);
+        let button = ui.add_sized([width, 0.0], egui::Button::new(text).truncate());
+        let button = button.on_hover_text(tr(
+            "The one generator of the program: the Signal generator card, the Bode window and the audio \
+             tests all use it",
+        ));
+        ui_kit::popup(&button, |ui| {
+            ui.set_max_width(300.0);
+            let column = ui_kit::column(ui, &[tr("Generator"), tr("Device"), tr("Where")]);
+            source_rows(ui, pal, column, &mut c.kind, &mut c.port, &mut c.rate);
+        });
+    });
+}
+
 /// A search of the LAN for generators: under way, or what it found.
 #[derive(Clone, Default)]
 struct LanSearch(Option<std::sync::Arc<std::sync::Mutex<Option<Vec<stimulus::SoundOutput>>>>>);
@@ -398,7 +447,7 @@ fn where_row(
 }
 
 /// What was asked of the sound system, kept for a few seconds: asking takes a moment.
-fn recall<T: Clone + Send + Sync + 'static>(ui: &Ui, what: &str, ask: impl FnOnce() -> T) -> T {
+pub(super) fn recall<T: Clone + Send + Sync + 'static>(ui: &Ui, what: &str, ask: impl FnOnce() -> T) -> T {
     let id = egui::Id::unique(("sound", what));
     let now = ui.input(|i| i.time);
     if let Some((then, value)) = ui.data(|d| d.get_temp::<(f64, T)>(id))
@@ -411,7 +460,7 @@ fn recall<T: Clone + Send + Sync + 'static>(ui: &Ui, what: &str, ask: impl FnOnc
     value
 }
 
-fn khz(rate: u32) -> String {
+pub(super) fn khz(rate: u32) -> String {
     format!("{} kHz", f64::from(rate) / 1000.0)
 }
 
@@ -460,6 +509,59 @@ pub(super) fn sound_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, port: &
         let width = ui.available_width().min(170.0);
         ui_kit::pick(ui, "sound rate", width, rate, &rates, |r| khz(*r))
             .on_hover_text(tr("Samples a second, of those the device says it takes"));
+    });
+}
+
+/// The sound input's device and sample rate: the program has one, shown wherever it is
+/// chosen.
+pub(super) fn input_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, choice: &mut crate::sound::Choice) {
+    let hint = tr("default input");
+    ui_kit::line(ui, pal, column, tr("Device"), |ui| {
+        let width = (ui.available_width() - 8.0).min(170.0);
+        let shown = if choice.device.is_empty() { hint.to_string() } else { choice.device.clone() };
+        let (mut typed, mut picked) = (None, None);
+        ui_kit::type_or_pick(
+            ui,
+            "sound input",
+            width,
+            &shown,
+            |text| typed = Some(text.trim().to_string()),
+            |ui| {
+                if ui.selectable_label(choice.device.is_empty(), hint).clicked() {
+                    picked = Some(String::new());
+                }
+                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                    for input in recall(ui, "inputs", crate::sound::inputs) {
+                        let row = ui.selectable_label(input.key == choice.device, &input.key);
+                        if row.on_hover_text(&input.name).clicked() {
+                            picked = Some(input.key.clone());
+                        }
+                    }
+                });
+            },
+        )
+        .on_hover_text(tr(
+            "The sound card to record from: pick it from the list, or type its name. A sound card's converter has \
+             16 bits or more, against the scope's 8, and is the better one at low frequencies",
+        ));
+        // The hint left in the box is not a name.
+        if let Some(name) = picked.or(typed.filter(|t| t != hint)) {
+            choice.device = name;
+        }
+    });
+    ui_kit::line(ui, pal, column, tr("Sample rate"), |ui| {
+        let device = choice.device.clone();
+        let mut rates = recall(ui, &format!("input rates {device}"), || crate::sound::rates(&device));
+        // A device in use cannot be asked: offer the usual ones.
+        if rates.is_empty() {
+            rates = crate::stimulus::SOUND_RATES.to_vec();
+        }
+        if !rates.contains(&choice.rate) {
+            rates.push(choice.rate);
+        }
+        let width = ui.available_width().min(170.0);
+        ui_kit::pick(ui, "sound input rate", width, &mut choice.rate, &rates, |r| khz(*r))
+            .on_hover_text(tr("Samples a second, of those the device says it takes; every sample is recorded at it"));
     });
 }
 

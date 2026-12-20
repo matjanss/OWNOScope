@@ -6,6 +6,21 @@ The **Audio tests** window (Tools menu or the tool rail) holds one tab for each 
 audio equipment. All tabs use the same window, so only one test drives a generator at a
 time. The tabs are **Impedance**, **Sweep** and **Multitone**.
 
+## The input
+
+At the top of the window, **Input** says what the tests record with: the **Scope**, or the
+**Sound card** (the computer's sound input). A sound card's converter has 16 bits or more
+against the scope's 8, and is the better one at the low frequencies audio is about. Choosing
+it makes the sound input the program's source (it is the same as **Sound input** in
+Settings; the program shows it while a test runs) and shows **Device** and **Sample rate**
+for it. Left is CH1 and right CH2. A sample at full scale reads as 1 V, so levels are
+fractions of full scale and 0 dBFS is 1 V: feed it a line level, never a loudspeaker's
+output. Choosing **Scope** goes back to the source the program had.
+
+The tests record every sample at the card's own rate: they pick its own timebase. The
+sound output and the input may be one card or two; if the output is wired into the input
+the test measures the card, not the equipment.
+
 ## Impedance
 
 The Impedance tab measures how a loudspeaker driver (or any coil, filter or other two-wire
@@ -102,7 +117,8 @@ device, and type about 100 Ω into **Resistor** too.
    - **Source side** to the channel at A and **Device** to the channel at B (CH1 and CH2
      in the picture);
    - **Resistor** to the value of R ref (use a meter for it);
-   - **Generator** to your source and where it is (for the sound output, its device);
+   - **Generator**: the program's one generator ([generator.md](generator.md#choosing-the-source));
+     the arrow opens its list, with the device for the sound output;
    - **From** a few times lower than the driver's resonance (10 to 20 Hz for a
      woofer; the sound output cannot go below about 20 Hz) and **To** at about 2 kHz;
    - **Level**: low to begin with; raise it if the curve is noisy.
@@ -194,7 +210,8 @@ read against the fundamental it comes from.
 2. Choose the input channel (**Input**) and set its **voltage range** in the settings
    panel first: the Sweep keeps the range the channel has, and takes AC coupling. The
    scope's other channels are switched off while it records.
-3. Choose **Device** (the sound output) and **Level**. The level is a share of the
+3. Check that **Generator** is the sound output (the tab says so and offers a button if not; the
+   arrow opens its device and sample rate) and set **Level**. The level is a share of the
    loudest the program plays; the system's volume comes on top.
 4. **From**, **To** and **Duration**: sweep from one octave under to one octave over the
    band of interest, because the response is less reliable within an octave of the ends.
@@ -283,7 +300,7 @@ the recording is read after). Choose the **Test**:
 ![The Multitone tab after an SMPTE test of a simulated amplifier (0.8 % second and 1.5 % third order distortion): the spectrum against the 7 kHz tone, with the 60 Hz tone 12 dB above and the sidebands on both sides of 7 kHz. The picture was made from a simulation, not a measurement.](../images/audio-tones.png)
 
 Using it is as for the Sweep: connect the output of the system under test to the input
-channel (AC coupled, range set first), pick **Device**, **Level** and **Duration**, and
+channel (AC coupled, range set first), check **Generator**, set **Level** and **Duration**, and
 press **▶ Play and read**. **Save CSV…** writes the spectrum, tones, curves, products
 and figures as `series,frequency_hz,value`.
 

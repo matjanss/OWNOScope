@@ -108,18 +108,26 @@ pictures, see the [phosphor screen](display.md#phosphor-screen).
 
 ## Sound input
 
-> **Not yet verified:** the sound input has only been tried with silent devices. See
+> **Not yet verified:** the sound input has been tried only on one Mac (its microphone,
+> 48 kS/s) and with silent devices. See
 > [what has been tested](../about.md#functions-not-fully-proven).
 
 **Settings → Scope connection** → **Sound input** records from the computer's sound input in place of
-the scope (left is CH1, right CH2), at 48 kS/s, shown at the rate of the timebase. 1 V
-stands for full scale; nothing says what voltage that really is.
+the scope (left is CH1, right CH2). 1 V stands for full scale; nothing says what voltage
+that really is, so levels are fractions of full scale (0 dBFS is 1 V).
 
-It needs `arecord` (Linux, part of ALSA's tools), `rec` (SoX) or `ffmpeg` (macOS), or
-`sox` (Windows and FreeBSD). The environment variable `OWNOSCOPE_SOUND_DEVICE` names
-another input than the usual one: an ALSA device on Linux, a device such as `/dev/dsp1`
-on FreeBSD. Recording runs only while this source is chosen and running. Only tried with
-silent devices, on Linux and FreeBSD.
+**Which input and which rate** are chosen in the [Audio tests](audio-tests.md#the-input)
+window (the Settings page has a button to it): the **Device** from a list of the system's
+inputs, or typed, and the **Sample rate** among those the device takes. The program uses the
+system's sound library for it, so nothing needs installing; where the library cannot be
+used and the usual input at 48 kHz is wanted, the recording programs are the way out
+(`arecord` on Linux, `rec` or `ffmpeg` on macOS, `sox` on Windows and FreeBSD).
+
+The sound input has **one timebase of its own rate** (shown in the timebase list, the
+fastest with that exact rate): there each sample is as the card made it, nothing is
+interpolated, and every sample can be recorded without gaps (what the audio tests do). Other
+timebases show means of the samples. Recording runs only while this source is chosen and
+running.
 
 ## Editing a capture
 

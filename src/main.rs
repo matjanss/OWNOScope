@@ -30,8 +30,8 @@ use ownoscope_core::{
     acquisition, analysis, autorange, autoset, bode, calibration, charge, convert, correction, counter, declog, decode,
     demo, devices, edit, ess, ess_run, export, eye, firmware, formula, hunt, identify, impedance, jitter, levels,
     limits, logger, mask, measure, persistence, phosphor, picture, power, probecomp, report, search, selftest,
-    settings, setup, signal_files, softtrig, source_cal, spectrogram, spectrum, stimulus, stream, surface, sweep,
-    timeline, timeline_search, tones, tracking, ts_params, vds1022, vendor,
+    settings, setup, signal_files, softtrig, sound, source_cal, spectrogram, spectrum, stimulus, stream, surface,
+    sweep, timeline, timeline_search, tones, tracking, ts_params, vds1022, vendor,
 };
 // The test generator, from the instrument layer since run 53.
 use ownoscope_instruments::generators::siggen as generator;

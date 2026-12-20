@@ -313,6 +313,14 @@ scope_interface_on_the_scope -- --ignored`.
 
 ### The demo signal and the sound input as devices
 
+(Run 102b: the sound input records through `cpal` — `sound::Recorder`, any device and
+rate, `sound::inputs`/`rates` for the lists — with `Command::SoundInput(sound::Choice)`
+naming it; the recording programs below are the fallback. `SoundScope` takes its rate
+from the input: `sample_rates` is that one rate, the timebase that fills the screen with
+exactly it is in `time_per_div`, and `Acquisition::Stream` hands out every sample at
+that rate and refuses another. `Streaming::up_to` of the open scope, not `MOST_RATE`,
+is what the recording and the audio tests go by.)
+
 Since run 49 the session opens them as it opens the scope (`SourcePref` Demo and Sound,
 or Auto without a scope), and the engine captures from them through `Scope` like any
 other; it has no path of its own for them. Both live in the app, not in the

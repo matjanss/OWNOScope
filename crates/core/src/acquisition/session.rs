@@ -72,6 +72,8 @@ pub(super) struct Session {
     opening: Opening,
     /// When the sound input last failed to start.
     sound_failed: Option<Instant>,
+    /// What the sound input that is open was asked for.
+    sound_opened: crate::sound::Choice,
     /// An instrument reached by messages being asked what it is, in a thread of its
     /// own: the address, and the answer when it comes.
     asking: Option<(String, mpsc::Receiver<Looked>)>,
@@ -105,6 +107,7 @@ impl Session {
             seen: None,
             opening: Opening::default(),
             sound_failed: None,
+            sound_opened: Default::default(),
             asking: None,
             usbtmc: UsbtmcWatch::default(),
         }
@@ -207,7 +210,14 @@ impl Session {
 
     /// Listen to the sound input while it is shown. True when it was opened now.
     fn sound(&mut self, s: &Settings) -> bool {
-        let open = self.scope.is_some() && self.kind == SourceKind::Sound;
+        let choice = self.shared.sound_input.locked().clone();
+        let mut open = self.scope.is_some() && self.kind == SourceKind::Sound;
+        // Another input, or another rate: close this one and open that.
+        if open && choice != self.sound_opened {
+            self.scope = None;
+            open = false;
+            self.sound_failed = None;
+        }
         // Nothing is recorded unless it is shown.
         if !s.running || !open {
             self.scope = None;
@@ -219,8 +229,9 @@ impl Session {
         if self.sound_failed.is_some_and(|t| self.clock.since(t) < SEARCH_EVERY) {
             return false;
         }
-        match crate::sound::scope::SoundScope::open(self.clock.clone()) {
+        match crate::sound::scope::SoundScope::open(&choice, self.clock.clone()) {
             Ok(sound) => {
+                self.sound_opened = choice;
                 self.shared.log("recording from the sound input");
                 self.shared.set_status(Status::Sound);
                 (self.scope, self.kind) = (Some(Box::new(sound) as Box<dyn Scope>), SourceKind::Sound);

@@ -4,6 +4,26 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 102: one generator, and the sound card as the audio tests' input (2026-12-20, branches `run-102a`, `run-102b`)
+**102a, one generator.** The Signal generator card holds the program's one source, port and rate
+(`GeneratorSetup`; `chosen`/`choose`). The Bode window and the Impedance, Sweep and Multitone tabs
+show it as one line (`outputs::source_line`) that opens the same picker; their own copies are
+mirrors, filled in each frame by `follow_generator` (not saved), and levels set for another kind
+go back to the usual (`BodeSetup::level_for`, the tones' `source`). One rule, `take_generator`, ends
+whatever else uses the generator and says by whom (it replaces six hand-written checks). The Sweep
+tab, which needs the sound output, says so and offers **Use the sound output**. No file version
+step: the old per-window fields are ignored on reading.
+**102b, the sound card as input.** The sound input records through `cpal` (`sound::Recorder`, any
+device and rate; `sound::inputs`, `rates`; the recording programs are the fallback). It is a
+scope with one timebase of exactly its own rate (`time_per_div`, `sample_rates`) and streams every
+sample at that rate (`Acquisition::Stream`), so the audio tests record from it; the recording limit
+is the open scope's `Streaming::up_to`, not `MOST_RATE`. `Command::SoundInput(Choice)` names the
+input. In the Audio tests window an **Input** card (Scope | Sound card; device and sample rate)
+sets the program's source; Settings → Sound input shows the choice and a button to it (one place
+to change it). Tried on this Mac's microphone (48 kS/s, 1.5 s recorded; `cargo test -p
+ownoscope-core sound_input_here -- --ignored --nocapture`), not yet through a whole test.
+Left over: a calibration of the card's level to volts, THD+N etc. (run 102 "more audio tests").
+
 ## Run 101: the manual's pictures, drawings and ways in (2026-12-19/20, branches `run-101` to `run-101d`; closed by the user 2026-12-20)
 `tools/docshots.py` now runs on macOS (finds `/dev/cu.usbserial*`, versioned setup files, a copy of
 the data folder under a fake `HOME`, Retina pictures taken down to 1360 x 820, waits by frames per shot,

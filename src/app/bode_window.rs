@@ -34,10 +34,14 @@ pub(super) struct BodeSetup {
     pub per_decade: u32,
     /// Sweep with the generator's sine instead of its square wave.
     pub sine: bool,
-    /// What the sweep sets.
+    /// What the sweep sets: the program's one generator, copied in by `follow` (the
+    /// Signal generator card owns the choice, so nothing of it is saved here).
+    #[serde(skip)]
     pub generator: Kind,
-    /// Its level, in the unit of its kind, and other levels from some frequencies on.
+    /// Its level, in the unit of the kind it was set for (`level_for`), and other levels
+    /// from some frequencies on.
     pub level: f64,
+    pub level_for: Kind,
     pub bands: Vec<Band>,
     /// What goes into the thing under test, then what comes out of it.
     pub pair: Pair,
@@ -47,9 +51,11 @@ pub(super) struct BodeSetup {
     pub both: bool,
     /// Points with less coherence than this are not drawn.
     pub min_coherence: f64,
-    /// The generator's serial port, address or sound device; empty to look for it.
+    /// Where the generator is, and the sound output's samples a second: copied in as
+    /// `generator` is.
+    #[serde(skip)]
     pub port: String,
-    /// The sound output's samples a second.
+    #[serde(skip)]
     pub rate: u32,
 }
 
@@ -63,6 +69,7 @@ impl Default for BodeSetup {
             sine: false,
             generator: Kind::default(),
             level: Kind::default().default_level(),
+            level_for: Kind::default(),
             bands: Vec::new(),
             pair: Pair::default(),
             sync: false,
@@ -75,13 +82,24 @@ impl Default for BodeSetup {
 }
 
 impl BodeSetup {
+    /// Take the program's generator. Another kind has another unit for the levels.
+    pub fn follow(&mut self, kind: Kind, port: &str, rate: u32) {
+        if self.level_for != kind {
+            (self.level, self.level_for) = (kind.default_level(), kind);
+            self.bands.clear();
+        }
+        (self.generator, self.rate) = (kind, rate);
+        self.port = port.to_string();
+    }
+
     pub fn sanitize(&mut self) {
         let within = |v: f64, d: f64| if v.is_finite() { v.clamp(sweep::LOWEST_HZ, sweep::HIGHEST_HZ) } else { d };
         self.from = within(self.from, 100.0);
         self.to = within(self.to, 100e3).max(self.from);
         self.per_decade = self.per_decade.clamp(1, 100);
-        let (_, levels) = self.generator.level();
-        let default = self.generator.default_level();
+        // Before `follow`, the levels are still those of the kind they were set for.
+        let (_, levels) = self.level_for.level();
+        let default = self.level_for.default_level();
         let fit = |v: f64| if v.is_finite() { v.clamp(*levels.start(), *levels.end()) } else { default };
         self.level = fit(self.level);
         self.bands.truncate(MOST_BANDS);
@@ -241,15 +259,14 @@ impl OscApp {
     pub(super) fn start_sweep_as(&mut self, ctx: &egui::Context, owner: Owner) {
         // Another's sweep ends first, giving back what it kept.
         self.stop_sweep(tr("Sweep stopped: another one started.").into());
-        self.stop_ess(tr("Sweep stopped: another one started.").into());
+        self.follow_generator();
+        self.take_generator(User::Bode, tr("the Bode sweep"));
         self.bode.owner = owner;
         if owner == Owner::Audio {
             self.bode.stash = std::mem::take(&mut self.bode.swept);
         }
         self.cancel_auto_set();
         self.close_capture();
-        // Both set the scope up for themselves: its settings are put back first.
-        self.stop_calibration(tr("Calibration stopped: the Bode sweep took the generator.").into());
         let setup = self.sweep_setup(owner);
         let b = &setup;
         let sine = b.sine;
@@ -272,12 +289,6 @@ impl OscApp {
         self.bode.running = Some(sweep);
         let device = Device { kind: b.generator, port: b.port.clone(), rate: b.rate };
         let both = b.both;
-        if self.outputs.other(User::Bode, &device) == Some(User::Card) {
-            self.generator_off(tr("Switched off: the Bode sweep uses this generator.").into());
-        }
-        if self.outputs.other(User::Bode, &device) == Some(User::Audio) {
-            self.stop_ess(tr("Sweep stopped: the Bode sweep took the generator.").into());
-        }
         self.outputs.open(User::Bode, device, both, ctx.clone());
         self.bode.swept.clear();
         self.bode.note =
@@ -381,6 +392,7 @@ impl OscApp {
         let external = self.st().limits.trigger.external;
         let (colours, count) = (self.ui_colours(), self.st().channels());
         let was = self.s.bode.pair;
+        let mut shared = self.s.generator.chosen();
         let setup = &mut self.s.bode;
         ui.add_enabled_ui(!sweeping, |ui| {
             let labels = [tr("Input"), tr("Output")];
@@ -403,7 +415,7 @@ impl OscApp {
                     });
                 }
                 Source::Sweep => {
-                    generator_rows(ui, pal, column, setup, external);
+                    generator_rows(ui, pal, column, setup, &mut shared, external);
                     ui_kit::line(ui, pal, column, tr("From"), |ui| {
                         ui_kit::value_box(ui, 80.0, frequency_field(&mut setup.from));
                     });
@@ -423,6 +435,7 @@ impl OscApp {
             }
         });
         setup.sanitize();
+        self.s.generator.choose(shared);
         // What was collected is of other channels.
         if setup.pair != was {
             self.bode.transfer.clear();
@@ -689,13 +702,18 @@ pub(super) fn popup_words() -> [&'static str; 10] {
     ]
 }
 
-/// Which generator the sweep sets, and where it is.
-pub(super) fn generator_rows(ui: &mut Ui, pal: &theme::Palette, column: f32, setup: &mut BodeSetup, external: bool) {
-    if outputs::source_rows(ui, pal, column, &mut setup.generator, &mut setup.port, &mut setup.rate) {
-        // Another unit.
-        setup.level = setup.generator.default_level();
-        setup.bands.clear();
-    }
+/// Which generator the sweep sets: the program's own, which can be changed from here.
+pub(super) fn generator_rows(
+    ui: &mut Ui,
+    pal: &theme::Palette,
+    column: f32,
+    setup: &mut BodeSetup,
+    shared: &mut generator_card::Chosen,
+    external: bool,
+) {
+    outputs::source_line(ui, pal, column, shared);
+    // What is picked here is in force at once, for the rows below.
+    setup.follow(shared.kind, &shared.port, shared.rate);
     if external {
         ui_kit::toggle_row(ui, pal, &mut setup.sync, tr("Capture on its sync")).on_hover_text(tr(
             "Wire the generator's sync output (3.3 or 5 V logic) to the scope's multi port: each capture then \

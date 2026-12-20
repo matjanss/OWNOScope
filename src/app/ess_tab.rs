@@ -7,7 +7,7 @@
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use super::bode_window::Chart;
-use super::outputs::{Command as Out, Device, User};
+use super::outputs::{Command as Out, User};
 use super::*;
 use crate::acquisition::RecordState;
 use crate::ess::Analysis;
@@ -59,18 +59,19 @@ impl OscApp {
         if self.ess_busy() {
             return;
         }
+        self.follow_generator();
+        if self.s.generator.source != Kind::Sound {
+            self.ess.note = tr("The sweep is played by the sound output: choose it as the generator.").into();
+            return;
+        }
         let mut setup = self.s.audio.ess;
         setup.sanitize();
         self.s.audio.ess = setup;
-        let device = Device { kind: Kind::Sound, port: self.s.audio.ess_port.clone(), rate: setup.rate };
         // One scope, one source: whatever else runs on them ends first.
-        self.stop_sweep(tr("Sweep stopped: the sweep of the audio tests started.").into());
-        self.stop_calibration(tr("Calibration stopped: the sweep of the audio tests started.").into());
+        self.take_generator(User::Audio, tr("the audio tests"));
+        let device = self.s.generator.device();
         self.cancel_auto_set();
         self.close_capture();
-        if self.outputs.other(User::Audio, &device) == Some(User::Card) {
-            self.generator_off(tr("Switched off: the sweep of the audio tests uses this output.").into());
-        }
         let path = temporary_file();
         match Run::start(self.s.settings, setup, path.clone(), self.started.elapsed()) {
             Ok((run, step)) => {
@@ -235,12 +236,12 @@ impl OscApp {
         let busy = self.ess_busy();
         let count = self.st().channels();
         let mut setup = self.s.audio.clone();
+        let mut shared = self.s.generator.chosen();
         let (mut start, mut stop, mut save) = (false, false, false);
         ui_kit::group(ui, pal, |ui| {
             egui::CollapsingHeader::new(tr("Setup")).default_open(self.ess.result.is_none()).show(ui, |ui| {
                 let words = [
-                    tr("Device"),
-                    tr("Sample rate"),
+                    tr("Generator"),
                     tr("Level"),
                     tr("From"),
                     tr("To"),
@@ -251,7 +252,20 @@ impl OscApp {
                 ];
                 let column = ui_kit::column(ui, &words);
                 ui.add_enabled_ui(!busy, |ui| {
-                    super::outputs::sound_rows(ui, pal, column, &mut setup.ess_port, &mut setup.ess.rate);
+                    super::outputs::source_line(ui, pal, column, &mut shared);
+                    if shared.kind != Kind::Sound {
+                        // The sweep is a wave played whole: only the sound output does that here.
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new(tr("The sweep needs the sound output.")).weak());
+                            if ui.button(tr("Use the sound output")).clicked() {
+                                shared = generator_card::Chosen {
+                                    kind: Kind::Sound,
+                                    port: String::new(),
+                                    rate: shared.rate,
+                                };
+                            }
+                        });
+                    }
                     ui_kit::line(ui, pal, column, tr("Level"), |ui| {
                         ui_kit::value_box(ui, 80.0, outputs::level_field(&mut setup.ess.level, Kind::Sound))
                             .on_hover_text(tr("Of the loudest the program can play; the system's volume comes on top"));
@@ -306,7 +320,10 @@ impl OscApp {
                         ui.add(egui::ProgressBar::new(done).desired_width(160.0));
                     }
                 } else {
-                    start = ui.button(tr("▶ Sweep")).on_hover_text(tr("Play the sweep and record it")).clicked();
+                    start = ui
+                        .add_enabled(shared.kind == Kind::Sound, egui::Button::new(tr("▶ Sweep")))
+                        .on_hover_text(tr("Play the sweep and record it"))
+                        .clicked();
                     save = ui.add_enabled(self.ess.result.is_some(), egui::Button::new(tr("Save CSV…"))).clicked();
                 }
             });
@@ -316,6 +333,7 @@ impl OscApp {
         });
         setup.ess.sanitize();
         self.s.audio = setup;
+        self.s.generator.choose(shared);
         if start {
             self.start_ess(ui.ctx());
         }

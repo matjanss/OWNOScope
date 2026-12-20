@@ -3614,12 +3614,6 @@ Générateur de signaux
 Source of the signal
 Source du signal
 
-Sweep stopped: the signal generator card took the generator.
-Balayage arrêté : la carte du générateur de signaux a pris le générateur.
-
-Switched off: the Bode sweep uses this generator.
-Coupé : le balayage de Bode utilise ce générateur.
-
 Switched off: the settings panel was hidden.
 Coupé : le panneau des réglages a été masqué.
 
@@ -3914,14 +3908,8 @@ Calibration stopped.
 Calibration stopped: no captures arrived. Is the output on CH1?
 Étalonnage arrêté : aucune acquisition reçue. La sortie est-elle sur CH1 ?
 
-Calibration stopped: the Bode sweep took the generator.
-Étalonnage arrêté : le balayage de Bode a pris le générateur.
-
 Calibration stopped: the settings were changed.
 Étalonnage arrêté : les réglages ont changé.
-
-Calibration stopped: the signal generator card took the generator.
-Étalonnage arrêté : la carte du générateur de signaux a pris le générateur.
 
 Measured with the Calibrate button of the Signal generator card
 Mesuré avec le bouton Étalonner de la carte du générateur de signaux
@@ -3940,12 +3928,6 @@ Périmé, la connexion a été perdue depuis : {}
 
 Stale, {} days old: {}
 Périmé, vieux de {} jours : {}
-
-Sweep stopped: the source is being calibrated.
-Balayage arrêté : la source est en cours d’étalonnage.
-
-Switched off: the source is being calibrated.
-Éteint : la source est en cours d’étalonnage.
 
 
 Nothing to tune to: there is no peak yet.
@@ -4057,8 +4039,6 @@ A longer sweep is quieter against the noise and takes longer; 5 to 10 seconds is
 Un balayage plus long ressort mieux du bruit et dure plus longtemps ; 5 à 10 secondes est courant
 Arming the sound output…
 La sortie son se prépare…
-Calibration stopped: the sweep of the audio tests started.
-Étalonnage arrêté : le balayage des tests audio a démarré.
 Distortion
 Distorsion
 Distortion against the fundamental
@@ -4087,21 +4067,13 @@ Sweep failed: {}
 Balayage échoué : {}
 Sweep not started: {}
 Balayage non démarré : {}
-Sweep stopped: the Bode sweep took the generator.
-Balayage arrêté : le balayage de Bode a pris le générateur.
-Sweep stopped: the sweep of the audio tests started.
-Balayage arrêté : le balayage des tests audio a démarré.
 Sweep stopped: {}
 Balayage arrêté : {}
-Switched off: the sweep of the audio tests uses this output.
-Éteint : le balayage des tests audio utilise cette sortie.
 The sound output plays the sweep once. Connect what comes out of the system under test to CH{}, AC coupled; the range is the one set for that channel.
 La sortie son joue le balayage une fois. Relier la sortie du système testé à CH{}, en couplage AC ; le calibre est celui réglé pour cette voie.
 
 CCIF twin tone
 Deux tons CCIF
-Calibration stopped: the audio tests started.
-Étalonnage arrêté : les tests audio ont démarré.
 Difference tone
 Ton de différence
 Level of each tone, against their mean
@@ -4124,12 +4096,8 @@ Spectrum, against the reference tone
 Spectre, par rapport au ton de référence
 Steps an octave
 Pas par octave
-Sweep stopped: the audio tests started.
-Balayage arrêté : les tests audio ont démarré.
 Swept twin tone
 Paire de tons balayée
-Switched off: the audio tests use this output.
-Éteint : les tests audio utilisent cette sortie.
 Test
 Test
 Test failed: the reading stopped.
@@ -4160,3 +4128,60 @@ Of the loudest the program can play (the sound output; the system's volume comes
 Du plus fort que le programme peut jouer (sortie son ; le volume du système s'y ajoute), ou la taille de la paire du point le plus bas au plus haut
 Setting the generator…
 Réglage du générateur…
+
+Switched off: the generator is now used by {}.
+Éteint : le générateur est maintenant utilisé par {}.
+
+{} stopped: the generator is now used by {}.
+{} arrêté : le générateur est maintenant utilisé par {}.
+
+The one generator of the program: the Signal generator card, the Bode window and the audio tests all use it
+Le générateur unique du programme : la carte du générateur de signaux, la fenêtre de Bode et les tests audio l'utilisent
+
+The sweep is played by the sound output: choose it as the generator.
+Le balayage est joué par la sortie son : choisissez-la comme générateur.
+
+The sweep needs the sound output.
+Le balayage a besoin de la sortie son.
+
+Use the sound output
+Utiliser la sortie son
+
+the Bode sweep
+le balayage de Bode
+
+the audio tests
+les tests audio
+
+the signal generator card
+la carte du générateur de signaux
+
+the source calibration
+l'étalonnage de la source
+
+Left is CH1, right CH2. A sample at full scale reads as 1 V: levels are fractions of full scale, and 0 dBFS is 1 V. Feed it a line level, never a loudspeaker's output
+Gauche est CH1, droite CH2. Un échantillon à pleine échelle vaut 1 V : les niveaux sont des fractions de la pleine échelle, et 0 dBFS vaut 1 V. Appliquez un niveau ligne, jamais la sortie d'un haut-parleur
+
+Record with the computer's sound input: left is CH1, right CH2
+Enregistrer avec l'entrée son de l'ordinateur : gauche est CH1, droite CH2
+
+Record with the scope's inputs
+Enregistrer avec les entrées de l'oscilloscope
+
+Samples a second, of those the device says it takes; every sample is recorded at it
+Échantillons par seconde, parmi ceux que l'appareil annonce ; chaque échantillon est enregistré à ce débit
+
+Scope
+Oscilloscope
+
+Sound card
+Carte son
+
+The sound card to record from: pick it from the list, or type its name. A sound card's converter has 16 bits or more, against the scope's 8, and is the better one at low frequencies
+La carte son à enregistrer : choisissez-la dans la liste ou tapez son nom. Le convertisseur d'une carte son a 16 bits ou plus, contre 8 pour l'oscilloscope, et il est meilleur aux basses fréquences
+
+default input
+entrée par défaut
+
+Choose in the audio tests
+Choisir dans les tests audio

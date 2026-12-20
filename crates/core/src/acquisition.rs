@@ -243,6 +243,8 @@ struct Shared {
     pub multi_high: AtomicBool,
     /// What the demo signal is to show.
     pub demo_scene: Arc<Mutex<Scene>>,
+    /// Which sound input is listened to, and at what rate.
+    pub sound_input: Arc<Mutex<crate::sound::Choice>>,
     pub log: Store<VecDeque<String>>,
     pub firmware: Mutex<Option<PathBuf>>,
     pub reconnect: AtomicBool,
@@ -299,6 +301,7 @@ impl Shared {
             force: AtomicBool::new(false),
             multi_high: AtomicBool::new(false),
             demo_scene: Arc::default(),
+            sound_input: Arc::default(),
             log: Store::new(VecDeque::new()),
             firmware: Mutex::new(firmware),
             reconnect: AtomicBool::new(false),

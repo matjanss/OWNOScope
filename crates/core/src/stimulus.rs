@@ -18,7 +18,7 @@ pub use ownoscope_instruments::generators::{
     Burst, BurstKind, MOST_STEPS, ModKind, Modulation, Shape, Signal, Source as Stimulus, Step, Wave,
 };
 
-mod sound;
+pub(crate) mod sound;
 pub use sound::{
     Output as SoundOutput, RATE as SOUND_RATE, RATES as SOUND_RATES, hardware_rate, outputs as sound_outputs,
     rates as sound_rates,

@@ -365,6 +365,9 @@ pub enum Command {
     RecordLength(usize),
     /// What the demo signal shows.
     DemoScene(Scene),
+    /// Which sound input to listen to, and at what rate; one that is open is closed and
+    /// opened again.
+    SoundInput(crate::sound::Choice),
     /// The scope's firmware from this file instead of the standard one.
     Firmware(Option<PathBuf>),
     /// Close the scope and open it again.
@@ -792,6 +795,10 @@ impl Core {
             Command::FetchPause(pause) => *shared.fetch_pause.locked() = pause,
             Command::RecordLength(n) => shared.record_length.store(n, Ordering::Relaxed),
             Command::DemoScene(scene) => *shared.demo_scene.locked() = scene,
+            Command::SoundInput(mut choice) => {
+                choice.sanitize();
+                *shared.sound_input.locked() = choice;
+            }
             Command::Firmware(path) => *shared.firmware.locked() = path,
             Command::Reconnect => shared.reconnect.store(true, Ordering::Relaxed),
             Command::SearchLan => {

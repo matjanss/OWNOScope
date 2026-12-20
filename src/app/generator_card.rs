@@ -306,9 +306,31 @@ impl GeneratorSetup {
         Device { kind: self.source, port: self.port.clone(), rate: self.rate }
     }
 
+    /// Which source, where, and its sample rate: what every window shares.
+    pub(super) fn chosen(&self) -> Chosen {
+        Chosen { kind: self.source, port: self.port.clone(), rate: self.rate }
+    }
+
+    /// Take another window's choice of source. Another kind has another unit and another
+    /// usual middle.
+    pub(super) fn choose(&mut self, c: Chosen) {
+        if c.kind != self.source {
+            (self.signal.level, self.signal.offset) = (c.kind.default_level(), c.kind.default_offset());
+        }
+        (self.source, self.port, self.rate) = (c.kind, c.port, c.rate);
+    }
+
     fn second(&self) -> bool {
         self.both && self.source != Kind::Sound
     }
+}
+
+/// The program's one generator, as the windows that do not own it change it.
+#[derive(Clone, PartialEq, Debug)]
+pub(super) struct Chosen {
+    pub kind: Kind,
+    pub port: String,
+    pub rate: u32,
 }
 
 /// A signal saved under a name: not where it goes.
@@ -349,15 +371,7 @@ impl OscApp {
 
     pub(super) fn generator_on(&mut self) {
         // One device, one user.
-        if self.outputs.other(User::Card, &self.s.generator.device()) == Some(User::Bode) {
-            self.stop_sweep(tr("Sweep stopped: the signal generator card took the generator.").into());
-        }
-        if self.outputs.other(User::Card, &self.s.generator.device()) == Some(User::Calibrate) {
-            self.stop_calibration(tr("Calibration stopped: the signal generator card took the generator.").into());
-        }
-        if self.outputs.other(User::Card, &self.s.generator.device()) == Some(User::Audio) {
-            self.stop_ess(tr("Sweep stopped: the signal generator card took the generator.").into());
-        }
+        self.take_generator(User::Card, tr("the signal generator card"));
         self.generator = GeneratorState { on: true, ..Default::default() };
     }
 

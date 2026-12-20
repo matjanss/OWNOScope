@@ -322,6 +322,8 @@ pub struct Saved {
     /// The signal generator card's signal, and the signals kept by name.
     generator: generator_card::GeneratorSetup,
     generator_presets: Vec<generator_card::Preset>,
+    /// Which sound input is listened to when the source is the sound input.
+    sound_input: crate::sound::Choice,
     /// Ranges that follow the signal, per channel, and a trigger level that does.
     #[serde(deserialize_with = "crate::settings::padded")]
     auto_range: [bool; MAX_CHANNELS],
@@ -469,6 +471,7 @@ impl Default for Saved {
             audio: Default::default(),
             generator: Default::default(),
             generator_presets: Vec::new(),
+            sound_input: Default::default(),
             correction: Default::default(),
             soft: Default::default(),
             auto_range: [false; MAX_CHANNELS],
@@ -1454,6 +1457,8 @@ impl OscApp {
         self.check_selftest();
         self.keep_screen_on();
         self.keep_awake_for_recording();
+        self.follow_generator();
+        self.follow_sound_input();
         self.check_sweep();
         self.check_ess(&ctx);
         self.check_tones(&ctx);

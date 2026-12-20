@@ -57,10 +57,11 @@ pub(super) struct AudioSetup {
     pub diameter_cm: f64,
     /// The Sweep tab: what is swept, and which sound output plays it.
     pub ess: crate::ess_run::Setup,
-    pub ess_port: String,
-    /// The Multitone tab.
+    /// The source the program had before the sound input was chosen here, to go back to.
+    pub scope_source: SourcePref,
+    /// The Multitone tab. Its `source` and `rate` are the program's generator, copied in
+    /// by `follow`; its level is in the unit of that source.
     pub tones: crate::tones::Test,
-    pub tones_port: String,
 }
 
 impl Default for AudioSetup {
@@ -75,14 +76,24 @@ impl Default for AudioSetup {
             added_grams: 10.0,
             diameter_cm: 16.0,
             ess: Default::default(),
-            ess_port: String::new(),
+            scope_source: SourcePref::Auto,
             tones: Default::default(),
-            tones_port: String::new(),
         }
     }
 }
 
 impl AudioSetup {
+    /// Take the program's generator, with the levels that were set for another kind
+    /// put back to the usual.
+    pub fn follow(&mut self, kind: crate::stimulus::Kind, port: &str, rate: u32) {
+        self.sweep.follow(kind, port, rate);
+        if self.tones.source != kind {
+            self.tones.level = kind.default_level();
+        }
+        (self.tones.source, self.tones.rate) = (kind, rate);
+        self.ess.rate = rate;
+    }
+
     pub fn sanitize(&mut self) {
         self.sweep.sanitize();
         let fit = |v: f64, d: f64, max: f64| if v.is_finite() { v.clamp(0.001, max) } else { d };
@@ -98,6 +109,8 @@ impl AudioSetup {
 /// What the window holds between frames.
 #[derive(Default)]
 pub(super) struct AudioState {
+    /// The sound input the core was last told to listen to.
+    pub(super) sent_input: Option<crate::sound::Choice>,
     free: Vec<Point>,
     loaded: Vec<Point>,
     /// The one being swept, and the one shown.
@@ -178,10 +191,66 @@ impl OscApp {
         self.bode.running.is_some() && self.bode.owner == Owner::Audio
     }
 
+    /// Tell the core which sound input to listen to, when that changed.
+    pub(super) fn follow_sound_input(&mut self) {
+        self.s.sound_input.sanitize();
+        if self.audio.sent_input.as_ref() != Some(&self.s.sound_input) {
+            self.core().send(Command::SoundInput(self.s.sound_input.clone()));
+            self.audio.sent_input = Some(self.s.sound_input.clone());
+        }
+    }
+
+    /// What the tests record with: the scope, or the computer's sound input, which has a
+    /// better converter at low frequencies. It is the program's source: the same as
+    /// "Sound input" in Settings, whose device and rate are these.
+    fn input_card(&mut self, ui: &mut Ui) {
+        let pal = self.ui_pal();
+        let busy = self.audio_sweeping() || self.ess_busy() || self.tones_busy();
+        let mut sound = self.s.settings.source == SourcePref::Sound;
+        let was = sound;
+        ui_kit::group(ui, pal, |ui| {
+            let column = ui_kit::column(ui, &[tr("Input"), tr("Device"), tr("Sample rate")]);
+            ui.add_enabled_ui(!busy, |ui| {
+                ui_kit::line(ui, pal, column, tr("Input"), |ui| {
+                    ui_kit::segmented_hints(
+                        ui,
+                        pal,
+                        &mut sound,
+                        &[(false, RichText::new(tr("Scope"))), (true, RichText::new(tr("Sound card")))],
+                        &[
+                            tr("Record with the scope's inputs"),
+                            tr("Record with the computer's sound input: left is CH1, right CH2"),
+                        ],
+                    );
+                });
+                if sound {
+                    outputs::input_rows(ui, pal, column, &mut self.s.sound_input);
+                }
+            });
+            if sound {
+                let note =
+                    tr("Left is CH1, right CH2. A sample at full scale reads as 1 V: levels are fractions of full \
+                     scale, and 0 dBFS is 1 V. Feed it a line level, never a loudspeaker's output");
+                ui.label(RichText::new(note).weak().small());
+            }
+        });
+        if sound != was {
+            if sound {
+                if self.s.settings.source != SourcePref::Sound {
+                    self.s.audio.scope_source = self.s.settings.source;
+                }
+                self.s.settings.source = SourcePref::Sound;
+            } else {
+                self.s.settings.source = self.s.audio.scope_source;
+            }
+        }
+    }
+
     fn audio_body(&mut self, ui: &mut Ui) {
         let pal = self.ui_pal();
         let sweeping = self.audio_sweeping();
         contents(ui, |ui| {
+            self.input_card(ui);
             let mut tab = self.s.audio.tab;
             ui.add_enabled_ui(!sweeping && !self.ess_busy(), |ui| {
                 ui_kit::segmented(
@@ -215,6 +284,7 @@ impl OscApp {
         let (colours, count) = (self.ui_colours(), self.st().channels());
         let external = self.st().limits.trigger.external;
         let mut setup = self.s.audio.clone();
+        let mut shared = self.s.generator.chosen();
         let (mut start, mut stop, mut clear, mut save) = (None, false, false, false);
         let was = setup.sweep.pair;
         ui_kit::group(ui, pal, |ui| {
@@ -230,7 +300,7 @@ impl OscApp {
                          device's: about 10 Ω for a loudspeaker driver",
                         ));
                     });
-                    generator_rows(ui, pal, column, &mut setup.sweep, external);
+                    generator_rows(ui, pal, column, &mut setup.sweep, &mut shared, external);
                     ui_kit::line(ui, pal, column, tr("From"), |ui| {
                         ui_kit::value_box(ui, 80.0, frequency_field(&mut setup.sweep.from));
                     });
@@ -335,6 +405,7 @@ impl OscApp {
             }
         });
         setup.sanitize();
+        self.s.generator.choose(shared);
         // What was measured is of other channels.
         if setup.sweep.pair != was {
             self.audio.free.clear();

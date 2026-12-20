@@ -10,8 +10,13 @@ whether the output is **On** or **Off**.
 ## Choosing the source
 
 **⋯** on the card holds the generator and where it is: the
-[same choices as for a Bode sweep](bode.md#sweep-generators), though the card and the
-Bode plot each keep their own. With the Test generator (ESP32), **Same on CH2** puts the signal
+[same choices as for a Bode sweep](bode.md#sweep-generators). The program has **one
+generator**, and this is where it is kept: the Bode window and the Impedance, Sweep and
+Multitone tabs of the audio tests show it as a line (**Generator**, with its name and
+place) whose arrow opens the same list, and changing it there changes it here. A window's
+levels were set in the unit of the generator it had; another kind puts them back to the
+usual. The Sweep tab plays a wave and so needs the sound output: with another generator
+it says so and offers **Use the sound output**. With the Test generator (ESP32), **Same on CH2** puts the signal
 on its second output too.
 
 **Where** is typed into, or picked from the list behind its arrow: the serial ports
@@ -180,6 +185,6 @@ again after changing the wiring or the port.
 The output is never on when the program starts. It goes off when the program is closed,
 the settings panel is hidden or another source is chosen. Folding the card leaves it on.
 
-A device has one user at a time: switching the output on stops a
-[Bode sweep](bode.md#sweep) or a calibration running on the same generator, and starting a sweep or
-a calibration switches the card off. Either says why. Two different devices can run at once.
+The generator has one user at a time: whatever starts (the card's output, a Bode or
+Impedance sweep, an audio test, a calibration) ends what else was using it, and the one
+that was ended says by whom.

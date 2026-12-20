@@ -178,6 +178,11 @@ pub struct Run {
 
 /// The settings to record `input` with: AC coupled, the slowest sample rate the scope
 /// can hand out every sample at its best, every other channel off.
+/// The highest sample rate the scope that is open hands out every sample at.
+fn most_rate(s: &Settings) -> f64 {
+    s.limits.streaming.map_or(MOST_RATE, |st| st.up_to)
+}
+
 fn recording_settings(current: Settings, input: Chan) -> Settings {
     let mut s = sweep::prepared(current, Pair::new(input, input.partner()));
     for (c, ch) in s.ch.iter_mut().enumerate() {
@@ -186,7 +191,7 @@ fn recording_settings(current: Settings, input: Chan) -> Settings {
     // The range the user chose: the system's output may be quiet.
     s.ch[input.index()].volts_per_div = current.ch[input.index()].volts_per_div;
     // The highest rate that is handed out without gaps.
-    let per_div = s.limits.on_screen as f64 / (HDIVS * MOST_RATE);
+    let per_div = s.limits.on_screen as f64 / (HDIVS * most_rate(&s));
     s.time_per_div = s.limits.time_at_least(per_div);
     s.fit();
     s
@@ -197,7 +202,7 @@ impl Run {
     pub fn start(current: Settings, setup: Setup, path: PathBuf, now: Duration) -> Result<(Run, Step), String> {
         let wanted = recording_settings(current, setup.input);
         let rate = wanted.sample_rate();
-        if rate > MOST_RATE * 1.01 {
+        if rate > most_rate(&wanted) * 1.01 {
             return Err("this scope cannot hand out every sample fast enough for the sweep".into());
         }
         // The sound output plays the sweep at its rate, the record is read at the scope's.
@@ -215,7 +220,7 @@ impl Run {
         test.check()?;
         let wanted = recording_settings(current, test.input);
         let rate = wanted.sample_rate();
-        if rate > MOST_RATE * 1.01 {
+        if rate > most_rate(&wanted) * 1.01 {
             return Err("this scope cannot hand out every sample fast enough".into());
         }
         if rate < 2.5 * test.top() {
