@@ -327,17 +327,18 @@ fn the_bode_plot_collects_and_draws_in_every_mode() {
     // The controls of every generator, with a second level.
     app.s.bode.source = Source::Sweep;
     for kind in crate::stimulus::Kind::ALL {
-        (app.s.bode.generator, app.s.bode.sine) = (kind, true);
+        (app.s.generator.source, app.s.bode.sine) = (kind, true);
+        app.follow_generator();
         app.s.bode.bands = vec![crate::stimulus::Band { from: 10e3, level: 1.0 }];
         app.s.bode.sanitize();
         let mut output = ctx.run_ui(Default::default(), |ui| app.draw(ui));
         output.textures_delta.clear();
     }
-    app.s.bode.generator = Default::default();
+    app.s.generator.source = Default::default();
     // A sweep without a generator ends by itself and puts the settings back.
     let before = *app.st();
     app.s.bode.source = Source::Sweep;
-    app.s.bode.port = "/nonexistent/port".into();
+    app.s.generator.port = "/nonexistent/port".into();
     app.start_sweep(&ctx);
     assert!(app.bode.running.is_some() && *app.st() != before);
     let started = Instant::now();
@@ -3752,7 +3753,7 @@ fn the_generator_card_and_the_sweep_take_turns() {
     let ctx = egui::Context::default();
     let mut s = Saved::default();
     s.settings.source = SourcePref::Demo;
-    (s.bode.port, s.generator.port) = ("/nonexistent/port".into(), "/nonexistent/port".into());
+    s.generator.port = "/nonexistent/port".into();
     let mut app = OscApp::build(&ctx, s, None);
     draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
     app.s.panel.generator_open = true;
@@ -3804,7 +3805,7 @@ fn calibrating_a_source_takes_the_device_and_gives_up_when_it_is_not_there() {
     let ctx = egui::Context::default();
     let mut s = Saved::default();
     s.settings.source = SourcePref::Demo;
-    (s.bode.port, s.generator.port) = ("/nonexistent/port".into(), "/nonexistent/port".into());
+    s.generator.port = "/nonexistent/port".into();
     let mut app = OscApp::build(&ctx, s, None);
     draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
     let before = app.s.settings;
@@ -3812,7 +3813,7 @@ fn calibrating_a_source_takes_the_device_and_gives_up_when_it_is_not_there() {
     app.generator_on();
     app.check_generator(&ctx);
     app.start_calibration(&ctx);
-    assert!(app.source_cal.running() && !app.generator.on && app.generator.note.contains("calibrated"));
+    assert!(app.source_cal.running() && !app.generator.on && app.generator.note.contains("calibration"));
     assert_ne!(app.s.settings, before);
 
     // The sweep takes the device from it.
@@ -3880,7 +3881,7 @@ fn the_sweep_tab_shows_its_result_and_a_sweep_without_a_source_ends_with_a_reaso
     let ctx = egui::Context::default();
     let mut s = Saved::default();
     s.settings.source = SourcePref::Demo;
-    s.audio.ess_port = "/nonexistent/sound output".into();
+    (s.generator.source, s.generator.port) = (crate::stimulus::Kind::Sound, "/nonexistent/sound output".into());
     let mut app = OscApp::build(&ctx, s, None);
     draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
     app.ess_demo();
@@ -3911,7 +3912,7 @@ fn the_multitone_tab_shows_its_result_and_a_test_without_a_source_ends_with_a_re
     let ctx = egui::Context::default();
     let mut s = Saved::default();
     s.settings.source = SourcePref::Demo;
-    s.audio.tones_port = "/nonexistent/sound output".into();
+    (s.generator.source, s.generator.port) = (crate::stimulus::Kind::Sound, "/nonexistent/sound output".into());
     let mut app = OscApp::build(&ctx, s, None);
     draw_until(&mut app, &ctx, "a capture", |a| a.frame.is_some());
     app.tones_demo();
@@ -3937,4 +3938,41 @@ fn the_multitone_tab_shows_its_result_and_a_test_without_a_source_ends_with_a_re
     assert_eq!(app.s.settings.ch, before.ch, "the scope's settings are back");
     assert!(app.tones.result.is_some(), "the result of before is kept");
     app.close();
+}
+
+/// The Signal generator card owns the choice of generator: the Bode window, the Impedance
+/// and Multitone tabs follow it, and levels set in another unit go back to the usual.
+#[test]
+fn every_window_follows_the_one_generator() {
+    use crate::stimulus::Kind;
+    let ctx = egui::Context::default();
+    let mut s = Saved::default();
+    s.settings.source = SourcePref::Demo;
+    let mut app = OscApp::build(&ctx, s, None);
+    app.s.generator.source = Kind::Sound;
+    app.s.bode.level = 42.0;
+    app.s.audio.tones.level = 42.0;
+    app.follow_generator();
+    assert_eq!(
+        (app.s.bode.generator, app.s.audio.sweep.generator, app.s.audio.tones.source),
+        (Kind::Sound, Kind::Sound, Kind::Sound)
+    );
+    // The sound output's own level is kept while the choice stays.
+    assert_eq!((app.s.audio.tones.level, app.s.audio.sweep.level_for), (42.0, Kind::Sound));
+    // Another generator, another unit.
+    (app.s.generator.source, app.s.generator.port, app.s.generator.rate) =
+        (Kind::Jds6600, "/nonexistent/port".into(), 48_000);
+    app.follow_generator();
+    assert_eq!(app.s.bode.port, "/nonexistent/port");
+    assert_eq!(app.s.audio.tones.level, Kind::Jds6600.default_level());
+    assert_eq!(app.s.bode.level, Kind::Jds6600.default_level());
+    // A window changing it changes the card's, and the card's level goes back to usual.
+    let mut chosen = app.s.generator.chosen();
+    chosen.kind = Kind::Sound;
+    app.s.generator.choose(chosen);
+    assert_eq!(app.s.generator.signal.level, Kind::Sound.default_level());
+    // The sweep tab refuses a source that is not the sound output, saying why.
+    app.s.generator.source = Kind::Jds6600;
+    app.start_ess(&ctx);
+    assert!(!app.ess_busy() && app.ess.note.contains("sound output"), "{}", app.ess.note);
 }

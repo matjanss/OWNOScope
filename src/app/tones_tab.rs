@@ -7,7 +7,7 @@
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use super::bode_window::Chart;
-use super::outputs::{Command as Out, Device, User};
+use super::outputs::{Command as Out, User};
 use super::*;
 use crate::acquisition::RecordState;
 use crate::ess_run::{Outcome, Run, Step};
@@ -57,17 +57,14 @@ impl OscApp {
         if self.ess_busy() {
             return;
         }
+        self.follow_generator();
         let mut test = self.s.audio.tones;
         test.sanitize();
         self.s.audio.tones = test;
-        let device = Device { kind: test.source, port: self.s.audio.tones_port.clone(), rate: test.rate };
-        self.stop_sweep(tr("Sweep stopped: the audio tests started.").into());
-        self.stop_calibration(tr("Calibration stopped: the audio tests started.").into());
+        self.take_generator(User::Audio, tr("the audio tests"));
+        let device = self.s.generator.device();
         self.cancel_auto_set();
         self.close_capture();
-        if self.outputs.other(User::Audio, &device) == Some(User::Card) {
-            self.generator_off(tr("Switched off: the audio tests use this output.").into());
-        }
         let path = temporary_file();
         match Run::start_tones(self.s.settings, test, path.clone(), self.started.elapsed()) {
             Ok((run, step)) => {
@@ -224,14 +221,13 @@ impl OscApp {
         let busy = self.tones_busy() || self.ess_busy();
         let count = self.st().channels();
         let mut setup = self.s.audio.clone();
+        let mut shared = self.s.generator.chosen();
         let (mut start, mut stop, mut save) = (false, false, false);
         ui_kit::group(ui, pal, |ui| {
             egui::CollapsingHeader::new(tr("Setup")).default_open(self.tones.result.is_none()).show(ui, |ui| {
                 let words = [
                     tr("Test"),
                     tr("Generator"),
-                    tr("Device"),
-                    tr("Sample rate"),
                     tr("Level"),
                     tr("From"),
                     tr("To"),
@@ -250,9 +246,12 @@ impl OscApp {
                         let width = ui.available_width().min(180.0);
                         ui_kit::pick(ui, "tones test", width, &mut t.kind, &all, |k| tr(k.label()).into());
                     });
-                    if super::outputs::source_rows(ui, pal, column, &mut t.source, &mut setup.tones_port, &mut t.rate) {
-                        t.level = t.source.default_level();
+                    super::outputs::source_line(ui, pal, column, &mut shared);
+                    // What is picked here is in force at once, for the rows below.
+                    if t.source != shared.kind {
+                        t.level = shared.kind.default_level();
                     }
+                    (t.source, t.rate) = (shared.kind, shared.rate);
                     ui_kit::line(ui, pal, column, tr("Level"), |ui| {
                         ui_kit::value_box(ui, 80.0, outputs::level_field(&mut t.level, t.source))
                             .on_hover_text(tr("Of the loudest the program can play (the sound output; the system's volume comes on top), or the size of the pair from lowest to highest point"));
@@ -337,6 +336,7 @@ impl OscApp {
         });
         setup.tones.sanitize();
         self.s.audio = setup;
+        self.s.generator.choose(shared);
         if start {
             self.start_tones(ui.ctx());
         }

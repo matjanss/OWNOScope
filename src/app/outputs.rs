@@ -105,6 +105,7 @@ pub(super) struct Outputs {
 
 impl Outputs {
     /// Who else drives this device.
+    #[cfg(test)]
     pub fn other(&self, user: User, device: &Device) -> Option<User> {
         self.held.iter().find(|(u, l)| *u != user && l.device.same(device)).map(|(u, _)| *u)
     }
@@ -295,6 +296,54 @@ pub(super) fn source_rows(
         where_row(ui, pal, column, *kind, port, (hint, help));
     }
     changed
+}
+
+impl OscApp {
+    /// Copy the program's generator, which the Signal generator card holds, into the
+    /// setups of the windows that use it.
+    pub(super) fn follow_generator(&mut self) {
+        let g = self.s.generator.chosen();
+        self.s.bode.follow(g.kind, &g.port, g.rate);
+        self.s.audio.follow(g.kind, &g.port, g.rate);
+    }
+
+    /// One generator, one user: whatever else runs on it ends, with a note saying why.
+    pub(super) fn take_generator(&mut self, user: User, who: &str) {
+        let note = |what: &str| fill(tr("{} stopped: the generator is now used by {}."), &[&what, &who]);
+        if user != User::Card {
+            self.generator_off(fill(tr("Switched off: the generator is now used by {}."), &[&who]));
+        }
+        if user != User::Bode {
+            self.stop_sweep(note(tr("Sweep")));
+        }
+        if user != User::Calibrate {
+            self.stop_calibration(note(tr("Calibration")));
+        }
+        if user != User::Audio {
+            self.stop_ess(note(tr("Sweep")));
+            self.stop_tones(note(tr("Test")));
+        }
+    }
+}
+
+/// The program's one generator, shown in a window that does not own the choice: its name
+/// and place, and a button that opens the picker of the Signal generator card.
+pub(super) fn source_line(ui: &mut Ui, pal: &theme::Palette, column: f32, c: &mut generator_card::Chosen) {
+    ui_kit::line(ui, pal, column, tr("Generator"), |ui| {
+        let place = if c.port.is_empty() { String::new() } else { format!(" · {}", c.port) };
+        let text = format!("{}{place} ▾", tr(c.kind.label()));
+        let width = ui.available_width().min(220.0);
+        let button = ui.add_sized([width, 0.0], egui::Button::new(text).truncate());
+        let button = button.on_hover_text(tr(
+            "The one generator of the program: the Signal generator card, the Bode window and the audio \
+             tests all use it",
+        ));
+        ui_kit::popup(&button, |ui| {
+            ui.set_max_width(300.0);
+            let column = ui_kit::column(ui, &[tr("Generator"), tr("Device"), tr("Where")]);
+            source_rows(ui, pal, column, &mut c.kind, &mut c.port, &mut c.rate);
+        });
+    });
 }
 
 /// A search of the LAN for generators: under way, or what it found.

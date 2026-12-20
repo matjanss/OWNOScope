@@ -57,10 +57,9 @@ pub(super) struct AudioSetup {
     pub diameter_cm: f64,
     /// The Sweep tab: what is swept, and which sound output plays it.
     pub ess: crate::ess_run::Setup,
-    pub ess_port: String,
-    /// The Multitone tab.
+    /// The Multitone tab. Its `source` and `rate` are the program's generator, copied in
+    /// by `follow`; its level is in the unit of that source.
     pub tones: crate::tones::Test,
-    pub tones_port: String,
 }
 
 impl Default for AudioSetup {
@@ -75,14 +74,23 @@ impl Default for AudioSetup {
             added_grams: 10.0,
             diameter_cm: 16.0,
             ess: Default::default(),
-            ess_port: String::new(),
             tones: Default::default(),
-            tones_port: String::new(),
         }
     }
 }
 
 impl AudioSetup {
+    /// Take the program's generator, with the levels that were set for another kind
+    /// put back to the usual.
+    pub fn follow(&mut self, kind: crate::stimulus::Kind, port: &str, rate: u32) {
+        self.sweep.follow(kind, port, rate);
+        if self.tones.source != kind {
+            self.tones.level = kind.default_level();
+        }
+        (self.tones.source, self.tones.rate) = (kind, rate);
+        self.ess.rate = rate;
+    }
+
     pub fn sanitize(&mut self) {
         self.sweep.sanitize();
         let fit = |v: f64, d: f64, max: f64| if v.is_finite() { v.clamp(0.001, max) } else { d };
@@ -215,6 +223,7 @@ impl OscApp {
         let (colours, count) = (self.ui_colours(), self.st().channels());
         let external = self.st().limits.trigger.external;
         let mut setup = self.s.audio.clone();
+        let mut shared = self.s.generator.chosen();
         let (mut start, mut stop, mut clear, mut save) = (None, false, false, false);
         let was = setup.sweep.pair;
         ui_kit::group(ui, pal, |ui| {
@@ -230,7 +239,7 @@ impl OscApp {
                          device's: about 10 Ω for a loudspeaker driver",
                         ));
                     });
-                    generator_rows(ui, pal, column, &mut setup.sweep, external);
+                    generator_rows(ui, pal, column, &mut setup.sweep, &mut shared, external);
                     ui_kit::line(ui, pal, column, tr("From"), |ui| {
                         ui_kit::value_box(ui, 80.0, frequency_field(&mut setup.sweep.from));
                     });
@@ -335,6 +344,7 @@ impl OscApp {
             }
         });
         setup.sanitize();
+        self.s.generator.choose(shared);
         // What was measured is of other channels.
         if setup.sweep.pair != was {
             self.audio.free.clear();

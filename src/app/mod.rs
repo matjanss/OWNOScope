@@ -1454,6 +1454,7 @@ impl OscApp {
         self.check_selftest();
         self.keep_screen_on();
         self.keep_awake_for_recording();
+        self.follow_generator();
         self.check_sweep();
         self.check_ess(&ctx);
         self.check_tones(&ctx);
