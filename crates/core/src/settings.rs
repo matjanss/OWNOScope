@@ -527,15 +527,26 @@ impl ChannelSettings {
     }
 
     /// The value at the probe tip, in `unit`, with inversion applied, for a converter
-    /// reading.
+    /// reading of the VDS1022's eight bits.
     pub fn volts(&self, counts: f64) -> f64 {
-        (self.sign() * counts - self.offset_div * COUNTS_PER_DIV) * self.vdiv() / COUNTS_PER_DIV
+        self.volts_at(counts, COUNTS_PER_DIV)
     }
 
-    /// The converter reading that `volts` turns into this value.
+    /// The same for a converter that has `per_div` readings to a division.
+    pub fn volts_at(&self, counts: f64, per_div: f64) -> f64 {
+        (self.sign() * counts - self.offset_div * per_div) * self.vdiv() / per_div
+    }
+
+    /// The converter reading that `volts` turns into this value (eight bits).
     pub fn counts(&self, volts: f64) -> i8 {
-        let counts = self.sign() * (volts * COUNTS_PER_DIV / self.vdiv() + self.offset_div * COUNTS_PER_DIV);
-        counts.round().clamp(-128.0, 127.0) as i8
+        self.counts_at(volts, COUNTS_PER_DIV).clamp(i8::MIN as i16, i8::MAX as i16) as i8
+    }
+
+    /// The reading of a converter with `per_div` readings to a division, as far as 16 bits
+    /// go.
+    pub fn counts_at(&self, volts: f64, per_div: f64) -> i16 {
+        let counts = self.sign() * (volts * per_div / self.vdiv() + self.offset_div * per_div);
+        counts.round().clamp(i16::MIN as f64, i16::MAX as f64) as i16
     }
 
     /// What the channel's values are in: volts, or amps with the current display.
@@ -852,6 +863,13 @@ impl Settings {
     /// How many channels the scope these are for has.
     pub fn channels(&self) -> usize {
         self.limits.channels()
+    }
+
+    /// Readings of the converter to a division, which the timeline's samples are in: the
+    /// VDS1022's 25, and 256 times as many for each eight bits more, so that nothing a
+    /// wider converter sees is lost.
+    pub fn counts_per_div(&self) -> f64 {
+        COUNTS_PER_DIV * 2f64.powi(i32::from(self.limits.bits().saturating_sub(8)))
     }
 
     /// "CH1", followed by the channel's name when it has one.

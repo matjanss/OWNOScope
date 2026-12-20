@@ -582,16 +582,16 @@ mod tests {
     }
 
     /// 0 V with pulses of 2 V given as (start, length) in samples, at 100 kS/s.
-    fn stretch(n: usize, pulses: &[(usize, usize, f64)]) -> Vec<i8> {
+    fn stretch(n: usize, pulses: &[(usize, usize, f64)]) -> Vec<i16> {
         let s = settings();
-        let mut d = vec![s.ch[0].counts(0.0); n];
+        let mut d = vec![i16::from(s.ch[0].counts(0.0)); n];
         for &(a, len, v) in pulses {
-            d[a..a + len].fill(s.ch[0].counts(v));
+            d[a..a + len].fill(i16::from(s.ch[0].counts(v)));
         }
         d
     }
 
-    fn timeline(d: &[i8]) -> Store<Timeline> {
+    fn timeline(d: &[i16]) -> Store<Timeline> {
         let mut t = Timeline::default();
         for part in d.chunks(5000) {
             t.add_stream(&settings(), SourceKind::Demo, &Default::default(), [Some(part), None, None, None], 0, 100.0);
@@ -677,9 +677,9 @@ mod tests {
     }
 
     /// 8N1 characters at 9600 baud and 100 kS/s, each `gap` samples after the last.
-    fn uart_line(bytes: impl Iterator<Item = u8>, gap: usize, n: usize) -> Vec<i8> {
+    fn uart_line(bytes: impl Iterator<Item = u8>, gap: usize, n: usize) -> Vec<i16> {
         let s = settings();
-        let (low, high) = (s.ch[0].counts(0.0), s.ch[0].counts(3.0));
+        let (low, high) = (i16::from(s.ch[0].counts(0.0)), i16::from(s.ch[0].counts(3.0)));
         let bit = 100_000.0 / 9600.0;
         let mut d = vec![high; 100];
         for byte in bytes {

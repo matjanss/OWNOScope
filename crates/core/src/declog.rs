@@ -688,7 +688,8 @@ mod tests {
     fn the_timeline_is_decoded_like_a_live_line_with_the_hole_between_stretches() {
         use crate::acquisition::SourceKind;
         let s = settings();
-        let counts = |v: &[f32]| -> Vec<i8> { v.iter().map(|&x| s.ch[0].counts(x as f64)).collect() };
+        let counts =
+            |v: &[f32]| -> Vec<i16> { v.iter().map(|&x| s.ch[0].counts_at(x as f64, s.counts_per_div())).collect() };
         let mut first = line(GGA, 0.3);
         first.extend(vec![3.3; 5000]);
         let mut second = line(GGA, 0.2);

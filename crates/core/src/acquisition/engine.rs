@@ -80,7 +80,7 @@ pub(super) struct Taping {
     /// Samples the device has counted so far.
     made: u64,
     /// The scope's newest samples, for the screen; emptied at a gap.
-    newest: [Vec<i8>; MAX_CHANNELS],
+    newest: [Vec<i16>; MAX_CHANNELS],
     /// The same from a converter of more than 8 bits (the sound input), which a byte
     /// cannot hold: as values. The timeline is not fed from it until run 107.
     wide: Option<[Vec<f32>; MAX_CHANNELS]>,
@@ -147,12 +147,26 @@ pub(super) fn values(s: &Settings, channels: &[Option<Samples>]) -> [Option<Vec<
     })
 }
 
-/// A channel's samples as the scope gave them, as converter counts (the VDS1022's
-/// eight bits, which the timeline keeps).
-pub(super) fn counts(channels: &[Option<Samples>]) -> [Option<Vec<i8>>; MAX_CHANNELS] {
-    // Clamped, not cut: a wider code must never wrap round to the other side of the screen.
+/// A channel's samples as converter readings, which the timeline keeps: as the scope gave
+/// them when its converter has eight bits (clamped, not cut: a wider code must never wrap
+/// round to the other side of the screen), and made from the values at the probe tip for a
+/// wider one, with `Settings::counts_per_div` to a division, so that its finer steps stay.
+pub(super) fn counts(s: &Settings, channels: &[Option<Samples>]) -> [Option<Vec<i16>>; MAX_CHANNELS] {
+    if s.limits.bits() <= 8 {
+        return std::array::from_fn(|c| {
+            Some(channels.get(c)?.as_ref()?.raw.iter().map(|&x| x.clamp(i8::MIN as i16, i8::MAX as i16)).collect())
+        });
+    }
+    let per_div = s.counts_per_div();
     std::array::from_fn(|c| {
-        Some(channels.get(c)?.as_ref()?.raw.iter().map(|&x| x.clamp(i8::MIN as i16, i8::MAX as i16) as i8).collect())
+        let d = channels.get(c)?.as_ref()?;
+        let scale = s.ch[c].sign() * s.ch[c].scale();
+        Some(
+            d.raw
+                .iter()
+                .map(|&x| s.ch[c].counts_at((x as f64 * d.volts_per_step + d.volts_at_zero) * scale, per_div))
+                .collect(),
+        )
     })
 }
 
@@ -270,12 +284,9 @@ impl Engine {
             && self.shared.declog_on.load(Ordering::Relaxed)
             && let Some(log) = self.shared.declog.locked().as_mut()
         {
-            log.note = match scope.capabilities().bits > 8 {
-                true => "this input has more than 8 bits, which reading without gaps cannot keep yet".into(),
-                false => "the signal cannot be read without gaps here: choose a timebase of 5 ms/div or slower, \
-                          or a device that streams"
-                    .into(),
-            };
+            log.note = "the signal cannot be read without gaps here: choose a timebase of 5 ms/div or slower, \
+                        or a device that streams"
+                .into();
         }
         if !live && self.live.take().is_some() {
             (self.scope_gen, self.roll) = (0, None);

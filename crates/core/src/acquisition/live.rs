@@ -20,13 +20,7 @@ const AUTO_SECONDS: f64 = 0.1;
 /// Whether these settings can be read without gaps from a device that can do this.
 /// What only the scope can trigger on, and each channel on its own, are left to
 /// ordinary captures. Roll mode triggers in the program anyway.
-///
-/// Not from a converter of more than 8 bits (the sound input): the ring and the timeline's
-/// pieces keep the readings as a byte, and 16 bits do not fit it (run 107 widens them).
 pub(super) fn can(s: &Settings, device: &Capabilities) -> bool {
-    if device.bits > 8 {
-        return false;
-    }
     let by_scope = s.trigger.external || s.trigger.kind == TrigKind::Video;
     let up_to = device.streaming.map_or(0.0, |st| st.up_to);
     device.streaming.is_some() && (s.roll() || s.sample_rate() <= up_to && !by_scope && !s.alternating())
@@ -43,7 +37,7 @@ struct Key {
 pub(super) struct Live {
     key: Key,
     /// The newest converter readings.
-    ring: [Vec<i8>; MAX_CHANNELS],
+    ring: [Vec<i16>; MAX_CHANNELS],
     /// Samples counted since the beginning, missing ones too; the ring ends here.
     end: u64,
     /// The frequencies of the scope's hardware counter, from the newest blocks.
@@ -80,7 +74,7 @@ impl Live {
     }
 
     /// Take `lost` missing samples and then these.
-    fn add(&mut self, ch: [Option<&[i8]>; MAX_CHANNELS], lost: u64) {
+    fn add(&mut self, ch: [Option<&[i16]>; MAX_CHANNELS], lost: u64) {
         if lost > 0 {
             self.ring.iter_mut().for_each(Vec::clear);
             self.end += lost;
@@ -135,8 +129,8 @@ impl Engine {
         live.hw_freq = std::array::from_fn(|c| chunk.frequency.get(c).copied().flatten());
         // Samples the scope missed lie between the end of the last chunk and this one.
         let lost = chunk.start().saturating_sub(live.end);
-        let ch = engine::counts(&chunk.channels);
-        let new: [Option<&[i8]>; MAX_CHANNELS] = std::array::from_fn(|c| ch[c].as_deref());
+        let ch = engine::counts(s, &chunk.channels);
+        let new: [Option<&[i16]>; MAX_CHANNELS] = std::array::from_fn(|c| ch[c].as_deref());
         live.add(new, lost);
         if self.shared.charge_on.load(Ordering::Relaxed) {
             let values: [Option<Vec<f32>>; MAX_CHANNELS] = std::array::from_fn(|c| new[c].map(|d| to_values(s, c, d)));

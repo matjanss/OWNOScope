@@ -62,15 +62,12 @@ assume the VDS1022 (`COUNTS_PER_DIV`, `ideal_snr`, `RELIABLE_DB`, `effective_bit
 run 108 (it needs `i32` or `f32` in `Samples`, and the sound input quantises to 16 today).
 **Discuss the items of runs 107 and 108 with the user before starting each.**
 
-- [ ] **Run 107: wide samples in the timeline, and the step from the capture.** Decide first:
-  `i16` or `f32` for the streamed pieces, `Live.ring`, `Mark.average` and
-  `Timeline::samples()` (`i16` doubles the memory of a store that is capped; `f32` is what
-  `kept` frames use). Then `ChannelSettings::counts` and `volts` go through the capture's own
-  `volts_per_step` instead of `vdiv / COUNTS_PER_DIV` (also `analysis.rs`, `autorange.rs`,
-  `autoset.rs`, `setup.rs`, the SCPI import in `src/scpi.rs`, the demo). Behaviour on the
-  VDS1022 must not change: `tests/data/` sessions and `cargo test` unchanged. Test with the
-  sound input and a fake 12-bit and 16-bit scope through timeline, scrollback, search,
-  persistence and files.
+- [ ] **Run 107 (leftover): the step from the capture.** Done in run 107 ([DONE.md](DONE.md)): the
+  timeline, scrollback and decoded log keep `i16` readings, with `Settings::counts_per_div`. Still to do:
+  `analysis.rs`, `autorange.rs`, `autoset.rs`, `setup.rs`, the SCPI import in `src/scpi.rs` and the demo
+  still use `vdiv / COUNTS_PER_DIV` (right for the VDS1022 and every 8-bit scope; a 12- or 16-bit scope's
+  capture needs its own `volts_per_step`). Search over the timeline, persistence and files with a 16-bit
+  source are untried.
 - [ ] **Run 108: what depends on the depth, and the drivers.** `Capabilities.bits` read by
   `effective_bits` (starts at 8.0), `ideal_snr` (`6.02 * 8.0`), `RELIABLE_DB`, the quality
   readout and `docs/features/audio-tests.md` (the scope's floor, lines 255 and 313);

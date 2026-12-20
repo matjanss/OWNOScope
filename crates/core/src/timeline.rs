@@ -59,7 +59,7 @@ pub struct Mark {
     pub overload: [bool; MAX_CHANNELS],
     pub made: Arc<Made>,
     /// The averaged result, as converter readings: the samples are the single ones.
-    average: Option<Box<[Option<Vec<i8>>; MAX_CHANNELS]>>,
+    average: Option<Box<[Option<Vec<i16>>; MAX_CHANNELS]>>,
     /// A capture whose values are finer than the converter's, from a file or the
     /// sound input: kept as it was.
     kept: Option<Arc<Frame>>,
@@ -77,7 +77,8 @@ impl Mark {
     }
 
     fn bytes(&self) -> usize {
-        let average: usize = self.average.iter().flat_map(|a| a.iter().flatten()).map(Vec::len).sum();
+        let average: usize =
+            self.average.iter().flat_map(|a| a.iter().flatten()).map(|d| d.len() * size_of::<i16>()).sum();
         let kept = self
             .kept
             .as_ref()
@@ -86,12 +87,12 @@ impl Mark {
     }
 }
 
-fn readings(s: &Settings, c: usize, values: &[f32]) -> Vec<i8> {
-    values.iter().map(|&v| s.ch[c].counts(v as f64)).collect()
+fn readings(s: &Settings, c: usize, values: &[f32]) -> Vec<i16> {
+    values.iter().map(|&v| s.ch[c].counts_at(v as f64, s.counts_per_div())).collect()
 }
 
-fn values(s: &Settings, c: usize, readings: &[i8]) -> Vec<f32> {
-    readings.iter().map(|&x| s.ch[c].volts(x as f64) as f32).collect()
+fn values(s: &Settings, c: usize, readings: &[i16]) -> Vec<f32> {
+    readings.iter().map(|&x| s.ch[c].volts_at(x as f64, s.counts_per_div()) as f32).collect()
 }
 
 struct Piece {
@@ -99,9 +100,9 @@ struct Piece {
     start: f64,
     dt: f64,
     made: Arc<Made>,
-    ch: [Option<Vec<i8>>; MAX_CHANNELS],
+    ch: [Option<Vec<i16>>; MAX_CHANNELS],
     /// Lowest and highest of every full block.
-    blocks: [Vec<(i8, i8)>; MAX_CHANNELS],
+    blocks: [Vec<(i16, i16)>; MAX_CHANNELS],
     /// For a capture: its `t0`, and whether it was triggered. `None`: read without gaps.
     capture: Option<(f64, bool)>,
     /// Goes on from the piece before without a sample missing.
@@ -120,11 +121,11 @@ impl Piece {
     /// What it takes, the settings it shares with others left out.
     fn bytes(&self) -> usize {
         size_of::<Piece>()
-            + self.ch.iter().flatten().map(Vec::len).sum::<usize>()
-            + self.blocks.iter().map(|b| b.len() * size_of::<(i8, i8)>()).sum::<usize>()
+            + self.ch.iter().flatten().map(|d| d.len() * size_of::<i16>()).sum::<usize>()
+            + self.blocks.iter().map(|b| b.len() * size_of::<(i16, i16)>()).sum::<usize>()
     }
 
-    fn append(&mut self, ch: [Option<&[i8]>; MAX_CHANNELS]) {
+    fn append(&mut self, ch: [Option<&[i16]>; MAX_CHANNELS]) {
         for (c, new) in ch.into_iter().enumerate() {
             let (Some(d), Some(new)) = (&mut self.ch[c], new) else { continue };
             d.extend_from_slice(new);
@@ -134,7 +135,7 @@ impl Piece {
     }
 
     /// Lowest and highest reading of channel `c` in samples `from..to`.
-    fn extent(&self, c: usize, from: usize, to: usize) -> Option<(i8, i8)> {
+    fn extent(&self, c: usize, from: usize, to: usize) -> Option<(i16, i16)> {
         let d = self.ch[c].as_ref()?;
         let (from, to) = (from.min(d.len()), to.min(d.len()));
         let (a, b) = (from.div_ceil(BLOCK), (to / BLOCK).min(self.blocks[c].len()));
@@ -147,11 +148,11 @@ impl Piece {
     }
 }
 
-fn widen(a: (i8, i8), b: (i8, i8)) -> (i8, i8) {
+fn widen(a: (i16, i16), b: (i16, i16)) -> (i16, i16) {
     (a.0.min(b.0), a.1.max(b.1))
 }
 
-fn range(d: &[i8]) -> Option<(i8, i8)> {
+fn range(d: &[i16]) -> Option<(i16, i16)> {
     d.iter().map(|&x| (x, x)).reduce(widen)
 }
 
@@ -162,7 +163,7 @@ pub struct View {
     /// When the first sample was taken.
     pub start: f64,
     /// Converter readings of the channels that were on.
-    pub ch: [Option<Vec<i8>>; MAX_CHANNELS],
+    pub ch: [Option<Vec<i16>>; MAX_CHANNELS],
     /// For a capture: its `t0`, and whether it was triggered.
     pub capture: Option<(f64, bool)>,
 }
@@ -316,7 +317,7 @@ impl Timeline {
         if self.loaded.is_some() {
             return;
         }
-        let ch: [Option<Vec<i8>>; MAX_CHANNELS] = std::array::from_fn(|c| {
+        let ch: [Option<Vec<i16>>; MAX_CHANNELS] = std::array::from_fn(|c| {
             let d = f.unprocessed[c].as_ref().or(f.ch[c].as_ref())?;
             Some(readings(&f.settings, c, d))
         });
@@ -496,13 +497,13 @@ impl Timeline {
 
     /// Converter readings of `len` samples from time `start` on, across the pieces of
     /// one stretch.
-    pub fn samples(&self, start: f64, len: usize) -> [Option<Vec<i8>>; MAX_CHANNELS] {
+    pub fn samples(&self, start: f64, len: usize) -> [Option<Vec<i16>>; MAX_CHANNELS] {
         let mut i = self.first_after(start);
         // Nothing, where the first of them has left the memory meanwhile.
         let there = |p: &&Piece| p.start <= start + p.dt / 2.0;
         let Some(first) = self.pieces.get(i).filter(there) else { return Default::default() };
         let mut skip = ((start - first.start) / first.dt).round().max(0.0) as usize;
-        let mut out: [Option<Vec<i8>>; MAX_CHANNELS] =
+        let mut out: [Option<Vec<i16>>; MAX_CHANNELS] =
             std::array::from_fn(|c| first.ch[c].as_ref().map(|_| Vec::new()));
         let mut left = len;
         while left > 0
@@ -576,7 +577,7 @@ impl Timeline {
         settings: &Settings,
         source: SourceKind,
         corrections: &Corrections,
-        ch: [Option<&[i8]>; MAX_CHANNELS],
+        ch: [Option<&[i16]>; MAX_CHANNELS],
         lost: u64,
         now: f64,
     ) {
@@ -663,7 +664,7 @@ impl Timeline {
                 let index = |t: f64| ((t - p.start) / p.dt).max(0.0);
                 let (i, j) = (index(a).floor() as usize, index(b).ceil() as usize);
                 let Some((low, high)) = p.extent(c, i, j) else { continue };
-                let volts = |x: i8| p.made.settings.ch[c].volts(x as f64) as f32;
+                let volts = |x: i16| p.made.settings.ch[c].volts_at(x as f64, p.made.settings.counts_per_div()) as f32;
                 let (x, y) = (volts(low), volts(high));
                 let (x, y) = (x.min(y), x.max(y));
                 out[k] = Some(out[k].map_or((x, y), |o| (o.0.min(x), o.1.max(y))));
@@ -778,7 +779,7 @@ mod tests {
     }
 
     fn feed(t: &mut Timeline, s: &Settings, from: usize, n: usize, lost: u64, now: f64) {
-        let d: Vec<i8> = (from..from + n).map(|i| (i % 100) as i8).collect();
+        let d: Vec<i16> = (from..from + n).map(|i| (i % 100) as i16).collect();
         t.add_stream(s, SourceKind::Demo, &Default::default(), [Some(&d), None, None, None], lost, now);
     }
 
@@ -787,8 +788,27 @@ mod tests {
         let mut s = settings();
         (s.ch[0].offset_div, s.ch[0].invert, s.ch[0].probe) = (1.3, true, 10.0);
         for x in -128..=127 {
-            assert_eq!(s.ch[0].counts(s.ch[0].volts(x as f64) as f32 as f64), x as i8);
+            assert_eq!(s.ch[0].counts(s.ch[0].volts(x as f64) as f32 as f64) as i16, x as i16);
         }
+    }
+
+    #[test]
+    fn sixteen_bit_readings_are_kept_whole() {
+        let mut capabilities = ownoscope_instruments::owon_vds::device::capabilities(5);
+        capabilities.bits = 16;
+        let mut s = settings();
+        s.limits = crate::limits::Limits::of(&capabilities);
+        s.ch[0].invert = true;
+        let per_div = s.counts_per_div();
+        for x in [-32768i32, -20000, -257, -1, 0, 1, 255, 256, 12345, 32767] {
+            let volts = s.ch[0].volts_at(x as f64, per_div) as f32;
+            assert_eq!(i32::from(s.ch[0].counts_at(volts as f64, per_div)), x);
+        }
+        let d: Vec<i16> = (0..5000).map(|i| (i * 13 % 60000 - 30000) as i16).collect();
+        let mut t = Timeline::default();
+        t.add_stream(&s, SourceKind::Demo, &Default::default(), [Some(&d), None, None, None], 0, 100.0);
+        let got = t.samples(t.span().unwrap().0, 5000);
+        assert_eq!(got[0].as_deref(), Some(&d[..]));
     }
 
     #[test]
@@ -809,7 +829,7 @@ mod tests {
         let d = v.ch[0].clone().unwrap();
         assert_eq!(d.len(), 5000);
         let first = ((v.start - a) / 1e-5).round() as usize;
-        assert!(d.iter().enumerate().all(|(i, &x)| x == ((first + i) % 100) as i8));
+        assert!(d.iter().enumerate().all(|(i, &x)| x == ((first + i) % 100) as i16));
         // 0.5 s missing: the view stops at the gap.
         feed(&mut t, &s, done, 1000, 50_000, 1002.0);
         assert!((t.span().unwrap().1 - b - 0.51).abs() < 1e-6);
@@ -858,11 +878,11 @@ mod tests {
     fn the_oldest_leave_when_the_memory_is_full() {
         let s = settings();
         let mut t = Timeline::default();
-        t.set_limit(300_000);
+        t.set_limit(600_000);
         for k in 0..100 {
             feed(&mut t, &s, k * 5000, 5000, 0, 100.0 + k as f64 * 0.05);
         }
-        assert!(t.bytes() <= 300_000, "{}", t.bytes());
+        assert!(t.bytes() <= 600_000, "{}", t.bytes());
         let (a, b) = t.span().unwrap();
         assert!(b - a > 1.5 && b - a < 3.0, "{}", b - a);
         let all: usize = t.pieces.iter().map(Piece::bytes).sum();
@@ -921,7 +941,7 @@ mod tests {
         let mut s = settings();
         let mut t = Timeline::default();
         let corrections = Default::default();
-        let d: Vec<i8> = (0..200_000).map(|i| (i % 100) as i8).collect();
+        let d: Vec<i16> = (0..200_000).map(|i| (i % 100) as i16).collect();
         // Over the end of a piece.
         for part in d.chunks(30_000) {
             t.add_stream(&s, SourceKind::Demo, &corrections, [Some(part), None, None, None], 0, 50.0);

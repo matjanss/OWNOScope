@@ -54,6 +54,11 @@ impl Limits {
         self.known
     }
 
+    /// Bits of the converter.
+    pub fn bits(&self) -> u8 {
+        self.of.bits
+    }
+
     pub fn volts(&self) -> &'static [f64] {
         &self.of.volts_per_div
     }

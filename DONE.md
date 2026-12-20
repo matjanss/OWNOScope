@@ -4,6 +4,17 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
+## Run 107: wide samples in the timeline (2026-12-20, branch `run-107`)
+Decided with the user: `i16` (memory of the capped timeline doubles; the same limit holds half the time), 16 bits
+the limit, no 24-bit path. The timeline's pieces and marks, `Live.ring`, `Timeline::samples()`, the engine's
+`newest` and the decoded log keep `i16` readings. A reading is in units of `Settings::counts_per_div()`: 25 for an
+8-bit converter (the VDS1022: `tests/data` sessions unchanged), 256 times as many for each eight bits more
+(`ChannelSettings::volts_at` / `counts_at`; `volts` and `counts` are the 8-bit forms). `engine::counts(s, …)`
+clamps the codes of an 8-bit device as before and builds the readings of a wider one from its values, so the
+sound input's tone is 0.5 V in the timeline and the gapless read. `live::can` no longer refuses such a device.
+Tests: `engine/tests.rs` (12 and 16 bits, the sound input through the timeline), `timeline.rs`.
+Left over: TODO.md, "Run 107 (leftover)".
+
 ## Run 106: stop the wrap (2026-12-20, branch `run-106`)
 First of the bit-depth runs (TODO.md, "Full bit depth"). `engine::counts` cut every code to a byte, so a 16-bit
 sample from the sound input wrapped: a recording of a 0.5 V tone wrote 4.58 V, and the gapless read showed the
