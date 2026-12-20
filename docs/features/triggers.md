@@ -119,6 +119,8 @@ voltage the port takes in the scope's manual before connecting anything.
 
 ![Alternate trigger: CH1 (1 kHz) and CH2 (3 kHz) each have their own trigger and are held still at the same time.](../images/trigger-alternate.png)
 
+![How the alternate trigger holds two unrelated signals still: one capture per channel, each with its own trigger point.](../images/alternate-trigger.svg)
+
 The **Alternate** tab of the Trigger card gives each channel its own type, edge, level,
 width and holdoff, in two columns (CH1 left, CH2 right), for two
 signals that have nothing to do with each other: both stand still.

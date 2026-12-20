@@ -111,6 +111,8 @@ implausible, try a faster timebase.
 
 ![One 150 ns pulse in 20 ms, at 5 ms/div. Above, sample mode misses it on most captures; below, peak detect shows it every time.](../images/peak-detect.png)
 
+![A pulse shorter than the gap between samples under each of the three ways of making samples.](../images/acquire-modes.svg)
+
 "Acquire", on the Timebase card, chooses how samples are made.
 
 | Mode | How it works | Use it to |
