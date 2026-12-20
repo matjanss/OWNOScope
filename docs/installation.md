@@ -248,44 +248,59 @@ access as the scope. Their USB ID is shown by `lsusb` on Linux, and by
 
 ## New versions
 
-When the program first starts it asks two things. First, whether it may check for new
-versions: if you agree, it asks GitHub at each start for the latest release, and when that
-is newer than the one running, a card in the top right corner shows its release notes
-with a link to its page. Then, whether the card may also **update the program for you**
-("Allow updating from here") or only tell you ("Tell me only"). The check itself downloads
-nothing. With updating allowed, the card has an **Update now** button, and **nothing is
-fetched until you click it**.
+When the program first starts it asks what to do about new versions, with three choices
+(changeable under Settings → **About OWNO Scope**):
 
-What Update now does:
+- **Do not check:** nothing is asked from GitHub.
+- **Tell me only:** at each start it asks GitHub for the latest release. When that is newer
+  than the one running, a card in the top right corner shows its release notes with a link
+  to its page and an **Update now** button. **Nothing is fetched until you click it**; then
+  it fetches, checks and puts the new version in place, and offers **Restart now** or
+  **Later**.
+- **Install updates automatically:** the same check, but a new version is fetched in the
+  background (a small line in the corner says how far it is). When it is fetched and
+  checked, the card asks once: **Restart and update**, or **Later** (asked again at the next
+  start). The program never restarts on its own, and not while a recording, a sweep or a
+  decoded log is running: the button waits until it ends.
 
-- **Linux and FreeBSD:** runs the release's [install script](#linux-and-freebsd-in-one-line),
-  the same one as in the one-liner: it takes the `.deb`, `.rpm` or `.pkg` where the system
-  has that kind of installation, else the `.tar.gz` into `/usr/local`. Where there is a
-  desktop and `pkexec`, the password is asked in its dialog. Without them (FreeBSD, a
-  system with no desktop) the card shows the command to run in a terminal. Afterwards
-  the card offers **Restart now** or **Later**; the program never restarts without that
-  click.
-- **macOS and Windows:** downloads the release's `.zip`, checks it and shows it in
-  Finder or Explorer. Unpack it and replace the old program yourself, as under
-  [Updating](#updating): the program does not replace itself while it runs.
+What putting it in place means:
+
+- **macOS:** the whole app is replaced (after `codesign --verify` of the new one passes) and
+  started again. The old app stays beside it as `OWNO Scope.app.old` until the new one has
+  run for ten seconds, and is then deleted. If the app's folder is not yours to change, the
+  package is shown in Finder instead, and the card says why.
+- **Windows:** the running `ownoscope.exe` is renamed to `ownoscope.exe.old`, the new files
+  are written beside it and the program starts again; the `.old` files go when the new one
+  has run for ten seconds.
+- **Linux and FreeBSD, a folder you unpacked yourself:** the program and the files beside it
+  are replaced in the same way and the program starts again.
+- **Linux and FreeBSD, installed with a package or into `/usr/local`:** runs the release's
+  [install script](#linux-and-freebsd-in-one-line), the one of the one-liner: the `.deb`,
+  `.rpm` or `.pkg`, else the `.tar.gz` into `/usr/local`. Where there is a desktop and
+  `pkexec`, the password is asked in its dialog, once per update. Without them (FreeBSD, a
+  system with no desktop) the card shows the command to run in a terminal. (The script
+  fetches the package itself, so in the automatic level nothing is fetched beforehand.)
+
+If anything fails, the old version stays or is put back, and the card says what failed. A
+new version that does not run for ten seconds in three starts in a row is taken back at
+the next start. Nothing of an update stays behind: the package, unpacked files and the old
+version are deleted once the new one has run.
 
 Every download comes only from this project's release page on GitHub, and is checked
-against that release's `SHA256SUMS`. A package that does not match is thrown away; if
-anything goes wrong, nothing is changed and the version you have stays. The checksums
-protect against a damaged or swapped download, **not against a hacked release page**,
-which holds the sums as well: there is no signature.
+against that release's `SHA256SUMS`. A package that does not match is thrown away. The
+checksums protect against a damaged or swapped download, **not against a hacked release
+page**, which holds the sums as well: there is no signature, so someone who chooses the
+automatic level trusts that page.
 
-The settings are under Settings → **About OWNO Scope**: "Check for new versions at
-startup", "Allow updating from the notice" and "Include pre-releases". Releases marked as
-pre-releases (0.6.1 style: unstable development versions) are left out unless you switch
-that on. A setup file changes none of this, and never allows updating. Closing the first
-question without answering asks again at the next start. The requests carry the program's
-name and nothing about you or your computer, though GitHub sees your network address,
-as with any visit. A check or update that fails is noted in the device log and shown in
-the card.
+"Include pre-releases" sits beside the choice: releases marked as pre-releases (0.6.1
+style: unstable development versions) are left out unless you switch that on. A setup file
+changes none of this. Closing the first question without answering asks again at the next
+start. The requests carry the program's name and nothing about you or your computer,
+though GitHub sees your network address, as with any visit. A check or update that fails is
+noted in the device log and shown in the card.
 
-`ownoscope --update-check [--prereleases]` says what the newest release is and what the
-button would do on this computer, and changes nothing.
+`ownoscope --update-check [--prereleases]` says what the newest release is and what an
+update would do on this computer, and changes nothing.
 
 Releases up to 0.4.0 do not check; watch the
 [releases page](https://github.com/matjanss/OWNOScope/releases) there.

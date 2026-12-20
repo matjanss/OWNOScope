@@ -329,9 +329,12 @@ pub struct Saved {
     auto_range: [bool; MAX_CHANNELS],
     auto_level: bool,
     remote: remote::RemoteSetup,
-    /// Look for a newer release at startup; `None` until the user has been asked.
+    /// What the program does about new releases; `None` until the user has been asked.
+    update_mode: Option<update_notice::UpdateMode>,
+    /// The two answers before run 104b, read once and turned into `update_mode`.
+    #[serde(default, skip_serializing)]
     check_updates: Option<bool>,
-    /// The notice may fetch and install the new version when asked to (never by itself).
+    #[serde(default, skip_serializing)]
     update_fetch: bool,
     /// Pre-releases (0.6.1 style) count as new versions too.
     update_prereleases: bool,
@@ -481,6 +484,7 @@ impl Default for Saved {
             auto_range: [false; MAX_CHANNELS],
             auto_level: false,
             remote: Default::default(),
+            update_mode: None,
             check_updates: None,
             update_fetch: false,
             update_prereleases: false,
@@ -502,6 +506,7 @@ impl Saved {
         // A file does not get to open this computer to remote control.
         s.remote = Default::default();
         // Nor to send it out on the network.
+        s.update_mode = None;
         s.check_updates = None;
         s.update_fetch = false;
         let mut s = s.migrate().ok_or("saved by an earlier version of the program, which this one does not read")?;
@@ -520,6 +525,13 @@ impl Saved {
         if self.version < 2 {
             (self.colours, self.light_colours) = (display::Colours::default(), display::Colours::light());
         }
+        // Run 104b: the two answers about updates became one of three levels.
+        if self.update_mode.is_none()
+            && let Some(check) = self.check_updates.take()
+        {
+            self.update_mode = Some(update_notice::UpdateMode::from_old(check, self.update_fetch));
+        }
+        self.update_fetch = false;
         self.version = VERSION;
         Some(self)
     }
