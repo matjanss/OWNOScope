@@ -4,7 +4,7 @@ Finished runs and items, moved here from [TODO.md](TODO.md), which explains the 
 What is still to be tried is under "Your tests" in [TESTPLAN.md](TESTPLAN.md).
 Runs 71 and earlier, and the older items: [docs/history/done-to-run71.md](docs/history/done-to-run71.md).
 
-## Run 101: the manual's pictures, drawings and ways in (2026-12-19/20, branches `run-101` and `run-101b`)
+## Run 101: the manual's pictures, drawings and ways in (2026-12-19/20, branches `run-101` to `run-101d`; closed by the user 2026-12-20)
 `tools/docshots.py` now runs on macOS (finds `/dev/cu.usbserial*`, versioned setup files, a copy of
 the data folder under a fake `HOME`, Retina pictures taken down to 1360 x 820, waits by frames per shot,
 a retry for the generator, and it carries on after a failed picture). All 52 pictures were retaken on the
@@ -18,8 +18,7 @@ high, so they are sent upside down and shown with the channels inverted); `OWNOS
 opens the shortcuts window. Drawings (`docs/images/*.svg`): generator wiring, Bode, shunt, trigger anatomy,
 network instruments, sample/peak/high resolution, alternate trigger. New pages: `docs/tasks.md`
 ("I want to..."), `docs/glossary.md`, `docs/features/following-the-signal.md` (split off
-`acquisition.md`). README rewritten with a gallery. **Run 101c** (2026-12-20): drawings of roll mode, eye folding, multi port, crosstalk and the scope's trigger against the program's; the trigger Level row became a table; "Not yet verified" notes on USBTMC, the sound output and input. **Left** (TODO.md): the jitter parts drawing; pictures of the timeline bar, Tools menu,
-LAN search, split-wire view; linking the glossary from the pages; the trigger Level row. A finding:
+`acquisition.md`). README rewritten with a gallery. **Run 101c** (2026-12-20): drawings of roll mode, eye folding, multi port, crosstalk and the scope's trigger against the program's; the trigger Level row became a table; "Not yet verified" notes on USBTMC, the sound output and input. **Run 101d**: the jitter parts drawing. What is left (pictures, pages without images) moved to BACKLOG.md. A finding:
 with a trigger level beyond the signal in **Auto** mode a live VDS1022 showed no trace at all in
 the pictures (level 4 V on a 3.3 V signal, 8000 frames waited); with nothing on the input and a
 reachable level it free-runs as documented. Not looked into.

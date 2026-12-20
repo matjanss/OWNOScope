@@ -50,57 +50,6 @@ next run" starts with that discussion.
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
-## Manual: pictures, diagrams and a way in — run 101 (started 2026-12-19 on `run-101`, half done; **continue without asking**: firmware commands for the decoders the board lacks may be uploaded, the scope and generator are connected) (from a review of `docs/`, 2026-12-19; the user has more items to add)
-
-A review of the manual found 52 PNGs and one SVG (`impedance-wiring.svg`), none orphaned or
-broken, but many newer features without a picture, most pictures dated 2026-12-10/11 while the
-window changed on 12-19, and long pages written feature by feature with no task-first way in.
-Items, in the order suggested:
-
-- [x] **The repository's `README.md`**: bring it up to date (audio tests, the generator, the
-  SDS1104X-E and network instruments, four channels, the newest decoders and analysis windows)
-  and make it more inviting, as the shop window of the project: a short pitch, a few
-  screenshots (the main window, a decoder, the spectrogram, the audio tests, the light theme),
-  a feature gallery rather than one long bullet list, and the install line high up. Keep the
-  facts honest ("not yet proven on hardware" stays) and `docs/` as the place for detail.
-- [x] **Retake the pictures** (done 2026-12-19 on `run-101`, on a Mac: `tools/docshots.py` now finds the port, writes versioned setups, works in a copy of the data folder and waits longer) with `tools/docshots.py` (needs the scope, the generator wired up
-  and an unblanked screen; `BACKLOG.md` already has this) and diff them against the old ones
-  before trusting any.
-- [ ] **Pictures for what has none** (done: cards, Settings sections, Identify, references, decoded log, trigger hunt, software trigger, scrollback settings, Bode settings; **left:** PN532, the split-wire view (needs two UART ends), Tools menu (docshots cannot click yet; the timeline bar is done, with little history in it: `moves` did not show), source picker with the LAN search, pages with no image; the decoders, shortcuts and before-and-after pairs of 2026-12-20 are done, see DONE.md): the timeline bar and scrollback (`history-testing.md`
-  is built on it), trigger hunt, decoded log, Identify, the Settings window (beyond the Icon
-  rail tab), the Bode source and sweep settings, the source picker with the LAN search, the
-  Trigger card (Regular, Alternate, Software), the channel and Timebase cards, auto set and
-  auto range, cursors with delay measurement, reference traces, pointer readout and zoom,
-  movable text boxes, the Tools menu and shortcuts table. Decoders: K-line, smartcard, USB,
-  infrared, magnetic stripe, quadrature, PS/2, Wiegand, PN532, the stacked messages (Modbus,
-  NMEA, AT, MIDI) and the split-wire view (only UART, I2C, SPI, CAN, LIN, 1-Wire have one).
-  Pages with no image at all: `files.md`, `about.md`, `advanced/remote-control.md`,
-  `network-instruments.md`, `command-line.md`, `mcp.md`. Each new shot is a `shot(…)` in
-  `tools/docshots.py`; a window needs an `OWNOSCOPE_POPUP` name or a `views=` entry.
-- [x] **Schematic drawings** (done: generator wiring, Bode, shunt, trigger anatomy, network, scope's trigger vs the program's, roll mode, eye folding, multi port, crosstalk, jitter parts) as plain SVG in the style of `impedance-wiring.svg` (760 wide,
-  CH1 orange, CH2 blue, ground dashed; no scope needed): the generator's wiring
-  (`advanced/test-generator.md`, now a table), Bode connections and the sweep's sources
-  (`bode.md`), shunt or current probe and the joined grounds (`recording.md` Charge counting,
-  `signal-analysis.md` Power), trigger anatomy (level, holdoff, pre-trigger, the pulse-width
-  and slope conditions; `triggers.md`), Alternate and the scope's trigger versus the
-  program's (which captures are kept), sample versus peak detect versus high resolution on a
-  narrow pulse (`acquisition.md`), roll mode and what recording and scrollback keep, the
-  jitter's parts and how an eye is folded from a trace (`signal-analysis.md`), the multi port's
-  pinout (`triggers.md`), the program, SCPI, VXI-11, HiSLIP and the instrument
-  (`network-instruments.md`), and the crosstalk test setup (`acquisition.md`).
-- [x] **An "I want to…" page** (`docs/tasks.md`) linked from `docs/README.md`: find a glitch, read a serial
-  bus, check a power supply, measure a speaker, record slowly for a day; each a few lines and
-  links into the right sections.
-- [ ] **Shorter, clearer pages** (done: `following-the-signal.md` split off `acquisition.md`; `development.md` is marked as for contributors in the index; the trigger Level row is a table of its own): `acquisition.md` (342 lines) could be split; move
-  `development.md` (735 lines, for contributors) out of the user index; split the Level row
-  of the trigger Basics table into short rules and a separate shortcuts table.
-- [x] **Before and after pictures** (done: Auto/Normal, Sample/High resolution; trigger level and holdoff left: tried 2026-12-20, a holdoff pair on a 0x55 burst looked the same, since the scope triggers on the first edge in both; needs a signal where a mid-burst edge would be caught) where behaviour surprises (trigger level and holdoff,
-  high resolution against sample, Auto against Normal); peak detect already has one.
-- [x] **A glossary** (`docs/glossary.md`; linking it from the pages that use the words is left) (holdoff, coherence, crest factor, IMD, Vas, coupling, …) linked from
-  the pages that use the words.
-- [x] **Mark what is unverified** (done for network instruments, USBTMC, the sound output and input; CH3 and CH4 already carried one) on the feature pages (USBTMC, CH3 and CH4, network
-  scopes, the sound output), one line each linking to the table in `about.md`.
-
 ## Generator choice in the tool windows, and more audio tests — proposed run 102 (user, 2026-12-19)
 
 - [ ] **Generator selection is slightly inconsistent between the tool windows.** First look,

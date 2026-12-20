@@ -139,6 +139,9 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       has it (from run 86, user, 2026-12-16)
 
 ## Low priority
+- [ ] **Manual pictures left over from run 101** (user, 2026-12-20: the run is closed as it is): PN532 decoder (the board has no command), the split-wire view (needs two UART ends), the Tools menu (`docshots.py` cannot click), the source picker with the LAN search, the trigger level and holdoff before-and-after pair (a holdoff pair on a 0x55 burst looked the same: needs a signal where a mid-burst edge would be caught). Pages with no image: `features/files.md`, `about.md`, `advanced/remote-control.md`, `network-instruments.md`, `command-line.md`, `mcp.md`; ideas: one shared "program and its front ends" diagram, a file-kinds diagram, terminal-output images, the LAN picker and status strip on the mock scope.
+- [ ] **Auto mode with the trigger level beyond the signal** showed no trace on a live VDS1022 (level 4 V on a 3.3 V signal); with nothing on the input it free-runs as documented. Not looked into.
+
 - [ ] Power analysis looks for volts and amps on CH1 and CH2 only
       (`src/app/power_window.rs`): with four channels the two need choosing; ask the user how
       (was the rest of run 86; user, 2026-12-16: unimportant now)
