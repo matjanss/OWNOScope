@@ -31,14 +31,14 @@
 20 % and 80 % of the signal
 20 % et 80 % du signal
 
-45 dB below the strongest: what lies lower may be the converter's own doing
-45 dB sous le plus fort : ce qui est plus bas peut venir du convertisseur lui-même
+{} dB below the strongest: what lies lower may be the converter's own doing
+{} dB sous le plus fort : ce qui est plus bas peut venir du convertisseur lui-même
 
-8-bit limit
-limite 8 bits
+{}-bit limit
+limite {} bits
 
-8-bit limit line
-Limite des 8 bits
+{}-bit limit line
+Limite des {} bits
 
 A byte, address or identifier read by the decoder of the side panel
 Un octet, une adresse ou un identifiant lu par le décodeur du panneau latéral

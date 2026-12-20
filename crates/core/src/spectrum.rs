@@ -272,6 +272,13 @@ impl Spectrum {
 /// believed: below that, spurs of the converter itself are as likely as signal.
 pub const RELIABLE_DB: f32 = 45.0;
 
+/// `RELIABLE_DB` for a converter of `bits`: 8 bits measured on the VDS1022, and for
+/// wider ones the same distance moved by the ideal quantiser's 6.02 dB a bit. That is
+/// an estimate, not a measured spur level: no wider converter has been measured here.
+pub fn reliable_db(bits: u8) -> f32 {
+    RELIABLE_DB + 6.02 * (f32::from(bits) - 8.0)
+}
+
 impl Spectrum {
     /// Whether the peak nearest `hz` rises at least `excursion` dB above the lowest
     /// level on the way to anything higher, on both sides.
@@ -508,14 +515,15 @@ pub fn enob(sinad: f64, fill: f64) -> f64 {
     (sinad - 20.0 * fill.clamp(1e-6, 1.0).log10() - 1.76) / 6.02
 }
 
-/// The signal-to-noise ratio an ideal 8-bit converter gives a sine that fills `fill`
+/// The signal-to-noise ratio an ideal converter of `bits` gives a sine that fills `fill`
 /// of its range.
-pub fn ideal_snr(fill: f64) -> f64 {
-    6.02 * 8.0 + 1.76 + 20.0 * fill.clamp(1e-6, 1.0).log10()
+pub fn ideal_snr(bits: u8, fill: f64) -> f64 {
+    6.02 * f64::from(bits) + 1.76 + 20.0 * fill.clamp(1e-6, 1.0).log10()
 }
 
 /// Quality of the strongest tone in a record. A Blackman-Harris window is used,
-/// whose leakage lies far below what 8 bits can show. `None` where no tone stands
+/// whose leakage (about 90 dB down) lies far below what 8 bits can show; at 16 bits it is
+/// the limit, and an ideal sine reads some 14.5 effective bits. `None` where no tone stands
 /// clear of 0 Hz: the record has to hold several periods of it.
 pub fn quality(d: &[f32], dt: f64) -> Option<Quality> {
     // Without its mean, so that what is strong near 0 Hz is slow signal.
@@ -1046,13 +1054,29 @@ mod tests {
         // Full range: 256 steps from peak to peak.
         let d = distorted(&[(12_345.7, 1.0)], Some(2.0 / 256.0));
         let q = quality(&d, DT).unwrap();
-        assert!((q.sinad - ideal_snr(1.0)).abs() < 1.5, "{q:?}");
+        assert!((q.sinad - ideal_snr(8, 1.0)).abs() < 1.5, "{q:?}");
         assert!((enob(q.sinad, 1.0) - 8.0).abs() < 0.25);
         // A quarter of the range loses two bits of ratio but not of the converter.
         let d = distorted(&[(12_345.7, 0.25)], Some(2.0 / 256.0));
         let q = quality(&d, DT).unwrap();
-        assert!((q.sinad - ideal_snr(0.25)).abs() < 2.5, "{q:?}");
+        assert!((q.sinad - ideal_snr(8, 0.25)).abs() < 2.5, "{q:?}");
         assert!((enob(q.sinad, 0.25) - 8.0).abs() < 0.4);
+    }
+
+    #[test]
+    fn the_ideal_figures_follow_the_depth() {
+        // Six dB a bit, from the 8 bits measured.
+        assert!((ideal_snr(16, 1.0) - ideal_snr(8, 1.0) - 48.16).abs() < 1e-9);
+        assert_eq!(reliable_db(8), RELIABLE_DB);
+        assert!((reliable_db(16) - RELIABLE_DB - 48.16).abs() < 1e-3);
+        // A 12-bit sine reads about 12 effective bits. At 16 the window is the limit: a
+        // perfect 16-bit sine reads some 14.5, because Blackman-Harris leaks about 90 dB.
+        let d = distorted(&[(12_345.7, 1.0)], Some(2.0 / 4096.0));
+        let q = quality(&d, DT).unwrap();
+        assert!((enob(q.sinad, 1.0) - 12.0).abs() < 0.4, "{q:?}");
+        let d = distorted(&[(12_345.7, 1.0)], Some(2.0 / 65536.0));
+        let q = quality(&d, DT).unwrap();
+        assert!((14.0..16.0).contains(&enob(q.sinad, 1.0)), "{q:?}");
     }
 
     #[test]

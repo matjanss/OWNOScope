@@ -1077,11 +1077,11 @@ impl Settings {
         }
     }
 
-    /// What the mean of High resolution makes of the converter's 8 bits: each doubling
+    /// What the mean of High resolution makes of the converter's bits: each doubling
     /// of the samples taken gives half a bit, as long as noise of about a step moves the
     /// readings (a steady level without noise gains nothing).
     pub fn effective_bits(&self) -> f64 {
-        8.0 + 0.5 * (self.smoothing() as f64).log2()
+        f64::from(self.limits.bits()) + 0.5 * (self.smoothing() as f64).log2()
     }
 
     /// Number of captures that are averaged, 1 for none. Roll mode has no captures,
@@ -1505,6 +1505,11 @@ mod tests {
         // Half a bit for each doubling; none when it is off.
         assert!((hires(5e-3, 64).effective_bits() - 11.0).abs() < 1e-9);
         assert_eq!(Settings::default().effective_bits(), 8.0);
+        // A wider converter starts from its own bits.
+        let mut capabilities = ownoscope_instruments::owon_vds::device::capabilities(5);
+        capabilities.bits = 16;
+        let wide = Settings::default().on(&capabilities);
+        assert_eq!(wide.effective_bits(), 16.0);
     }
 
     #[test]

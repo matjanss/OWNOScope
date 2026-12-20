@@ -781,13 +781,14 @@ impl OscApp {
             q.sfdr,
         );
         if let Some(fill) = fill {
+            let bits = f.settings.limits.bits();
             text += &format!(
-                "   ENOB {:>4.1} bits\n{:>3.0} % of range: ideal 8-bit SNR {:>2.0} dB, THD below {:>5.2} % not measurable",
+                "   ENOB {:>4.1} bits\n{:>3.0} % of range: ideal {bits}-bit SNR {:>2.0} dB, THD below {:>5.2} % not measurable",
                 spectrum::enob(q.sinad, fill),
                 fill * 100.0,
-                spectrum::ideal_snr(fill),
-                // Where the converter's own distortion lies, some 45 dB down at full swing.
-                100.0 * 10f64.powf(-(spectrum::RELIABLE_DB as f64) / 20.0) / fill,
+                spectrum::ideal_snr(bits, fill),
+                // Where the converter's own distortion lies, some 45 dB down at full swing (8 bits).
+                100.0 * 10f64.powf(-(spectrum::reliable_db(bits) as f64) / 20.0) / fill,
             );
         }
         Some(text)
@@ -1047,14 +1048,20 @@ impl OscApp {
         if let Some(strongest) = marked.first() {
             // The converter's limit says nothing about a computed trace.
             if self.s.fft_limit_line && self.spectrum_source() != MATH_CURSOR {
-                let y = y_of((strongest.db - spectrum::RELIABLE_DB) as f64);
+                let y = y_of((strongest.db - spectrum::reliable_db(self.st().limits.bits())) as f64);
                 if y < plot.bottom() {
                     let line = [pos2(plot.left(), y), pos2(plot.right(), y)];
                     let stroke = Stroke::new(1.0, pal.overload.gamma_multiply(0.55));
                     clip.add(egui::Shape::dashed_line(&line, stroke, 7.0, 5.0));
                     let font = FontId::monospace(10.0);
                     let at = pos2(plot.right() - 4.0, y + 1.0);
-                    clip.text(at, Align2::RIGHT_TOP, tr("8-bit limit"), font, pal.overload.gamma_multiply(0.8));
+                    clip.text(
+                        at,
+                        Align2::RIGHT_TOP,
+                        fill(tr("{}-bit limit"), &[&self.st().limits.bits().to_string()]),
+                        font,
+                        pal.overload.gamma_multiply(0.8),
+                    );
                 }
             }
             // Numbers of the harmonics of the strongest.
@@ -1085,7 +1092,7 @@ impl OscApp {
             let level = level_at(hz);
             let mut text = format!("M {}  {}", fmt_steady(hz, "Hz"), levels.text(level));
             // Of noise it would say nothing.
-            let strong = marked.first().is_some_and(|c| level > c.db - spectrum::RELIABLE_DB);
+            let strong = marked.first().is_some_and(|c| level > c.db - spectrum::reliable_db(self.st().limits.bits()));
             if let Some(deg) = self.s.fft_phase.then(|| self.phase_of(hz)).flatten().filter(|_| strong) {
                 text.push_str(&format!("  {deg:>6.1}°"));
             }
