@@ -50,6 +50,58 @@ next run" starts with that discussion.
 Release numbering (user, 2026-12-09): a last-digit release (0.6.1) is an unstable
 development release; a minor release (0.6.0) is the "sort of stable and usable" one.
 
+## Automatic install of updates — proposed run 104b (user, 2026-12-20; follows run 104)
+
+Run 104 fetches and checks a package on a click, but on macOS and Windows the user still has to unpack and
+replace the program by hand, and on Linux the install asks for a terminal where there is no `pkexec`. The user
+does not want to install anything by hand: after the fetch the program must do it, on every platform.
+Decisions (user, 2026-12-20): **ask each time** (fetch in the background, then ask "Restart and update now?" once
+per release; never restart on its own); **keep plain checksums** (`SHA256SUMS` from the release page, no
+signature: a hacked release page could push a bad update to everyone who chose automatic updates, the manual says so;
+a signed `SHA256SUMS` stays a possible later run); **package installs** (`.deb`, `.rpm`, `.pkg`, `/usr/local`
+tarball) **ask for the password once per update in the dialog** (`pkexec`; FreeBSD has none: say what is needed
+instead of leaving it half done); **three levels** in the first-start question and in Settings, replacing the two
+questions: *Do not check* / *Tell me only* (today's card, with Update now) / *Install updates automatically*.
+Stable releases only unless "Include pre-releases" is on.
+
+- [ ] **Settings:** `check_updates: Option<bool>` plus `update_fetch` become one choice with three levels
+  (migrate: check on + fetch on = automatic, check on = tell me only, as saved; a setup file still never turns
+  automatic on). One first-start dialog with the three choices; Settings → About OWNO Scope one row with the
+  choice, and pre-releases beside it. Update `update_notice.rs`, `files.rs`, translations, the pictures.
+- [ ] **Fetch in the background** at the start when the level is *automatic*: no click; progress in a small corner
+  line, not a card in the way; a package already fetched and checked is kept (`updates/` in the data folder), so a
+  program closed halfway starts again from the `.part` file's end or from nothing, never from a bad file. Then one
+  card: "OWNO Scope X is ready: restart and update now?" with *Restart and update* and *Later* (asked again at the
+  next start, not each frame). Never while a recording, a sweep or a decoded log is running: wait until it ends.
+- [ ] **Apply, per platform**, one function `apply(package, platform) -> Result<Restart, Error>` in `updates/apply.rs`
+  (pure parts tested; the replacing tested in a temporary folder), the old version kept as `.old` until the new one
+  has started once (the new program removes it; if it never reports "started", the old one is put back):
+  - **macOS:** replace the `.app` bundle the running program is in (unpack the `.zip` to a folder beside it, check
+    that `Contents/MacOS/ownoscope` is there and `codesign --verify` passes, rename old out, rename new in), relaunch
+    with `open`. A bundle in a folder the user cannot write to (installed by another administrator) falls back to
+    run 104's reveal, and says why. **To verify on the Mac first:** a file fetched by the program carries no
+    quarantine mark, so Gatekeeper should not ask again for the ad-hoc-signed bundle; if it does, say so and stop
+    here before building the rest of macOS.
+  - **Windows:** a running `.exe` can be renamed but not overwritten: rename it to `ownoscope.exe.old`, write the
+    new files into the folder, start the new one, and the new one deletes `.old` at its start. No helper program.
+    Cannot be tried here: the logic is tested against a temporary folder, the first real try is the user's.
+  - **Linux and FreeBSD, unpacked folder or any user-writable install:** replace the binary and the files beside it
+    (rename over; the running binary stays valid), relaunch. **Package installs and the `/usr/local` tarball:** the
+    release's `install.sh` under `pkexec`, as run 104 does; after it the program relaunches itself (run 104's
+    `restart_program`, which waits for this one to close so that the scope is free). No `pkexec` (FreeBSD, no
+    desktop): the command is shown, as now.
+- [ ] **Failure keeps the old version**, always: a half-applied update rolls back (the `.old` rule above), and the
+  card says what failed. A start counter in the data folder ("updated to X, not yet started once") makes the
+  new version delete `.old` only after it has run; a version that crashes at start three times is rolled back by
+  the next start of the old one (only where the old copy is still there).
+- [ ] **Tests:** `apply` for each platform's layout in a temporary folder (success, a missing file in the package,
+  a read-only folder, a rename that fails halfway); the three levels and their migration; the card in every state
+  (picture, `OWNOSCOPE_DIALOG`); nothing is applied while a recording runs. TESTPLAN.md "Your tests": a real update on
+  macOS (set the version back one in `Cargo.toml` as run 104's test did), on Linux with `pkexec` for a `.deb` and a
+  `.rpm`, and on Windows, which cannot be tried here.
+- [ ] **Manual and notes:** `docs/installation.md` "New versions" (what each level does, what is replaced where, that
+  the checksums do not protect against a hacked release page), README, `docs/about.md`, CLAUDE.md's `updates.rs` line.
+
 ## More audio tests — proposed run 102c (user, 2026-12-19)
 
 The generator choice (one generator) and the sound card as input are done, run 102a and 102b ([DONE.md](DONE.md)); the tests below can use both.
