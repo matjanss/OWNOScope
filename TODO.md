@@ -77,7 +77,7 @@ Items, in the order suggested:
   Pages with no image at all: `files.md`, `about.md`, `advanced/remote-control.md`,
   `network-instruments.md`, `command-line.md`, `mcp.md`. Each new shot is a `shot(…)` in
   `tools/docshots.py`; a window needs an `OWNOSCOPE_POPUP` name or a `views=` entry.
-- [ ] **Schematic drawings** (done: generator wiring, Bode, shunt, trigger anatomy, network; **left:** the scope's trigger vs the program's, roll mode, jitter parts and eye folding, multi port pinout, crosstalk test setup) as plain SVG in the style of `impedance-wiring.svg` (760 wide,
+- [ ] **Schematic drawings** (done: generator wiring, Bode, shunt, trigger anatomy, network, scope's trigger vs the program's, roll mode, eye folding, multi port, crosstalk; **left:** the jitter's parts) as plain SVG in the style of `impedance-wiring.svg` (760 wide,
   CH1 orange, CH2 blue, ground dashed; no scope needed): the generator's wiring
   (`advanced/test-generator.md`, now a table), Bode connections and the sweep's sources
   (`bode.md`), shunt or current probe and the joined grounds (`recording.md` Charge counting,
@@ -91,14 +91,14 @@ Items, in the order suggested:
 - [x] **An "I want to…" page** (`docs/tasks.md`) linked from `docs/README.md`: find a glitch, read a serial
   bus, check a power supply, measure a speaker, record slowly for a day; each a few lines and
   links into the right sections.
-- [ ] **Shorter, clearer pages** (done: `following-the-signal.md` split off `acquisition.md`; `development.md` is marked as for contributors in the index; **left:** the trigger Level row): `acquisition.md` (342 lines) could be split; move
+- [ ] **Shorter, clearer pages** (done: `following-the-signal.md` split off `acquisition.md`; `development.md` is marked as for contributors in the index; the trigger Level row is a table of its own): `acquisition.md` (342 lines) could be split; move
   `development.md` (735 lines, for contributors) out of the user index; split the Level row
   of the trigger Basics table into short rules and a separate shortcuts table.
 - [x] **Before and after pictures** (done: Auto/Normal, Sample/High resolution; trigger level and holdoff left) where behaviour surprises (trigger level and holdoff,
   high resolution against sample, Auto against Normal); peak detect already has one.
 - [x] **A glossary** (`docs/glossary.md`; linking it from the pages that use the words is left) (holdoff, coherence, crest factor, IMD, Vas, coupling, …) linked from
   the pages that use the words.
-- [ ] **Mark what is unverified** (done for network instruments; the others already carry a note) on the feature pages (USBTMC, CH3 and CH4, network
+- [x] **Mark what is unverified** (done for network instruments, USBTMC, the sound output and input; CH3 and CH4 already carried one) on the feature pages (USBTMC, CH3 and CH4, network
   scopes, the sound output), one line each linking to the table in `about.md`.
 
 ## Generator choice in the tool windows, and more audio tests — proposed run 102 (user, 2026-12-19)

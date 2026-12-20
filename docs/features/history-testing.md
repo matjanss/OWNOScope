@@ -144,6 +144,8 @@ is kept.
 
 ## The scope's trigger and the program's
 
+![Who decides which captures are kept: the scope's trigger at fast timebases, the program's on the samples at 5 ms/div and slower with everything kept.](../images/trigger-who-decides.svg)
+
 Faster than 5 ms/div the scope triggers, as in any oscilloscope. At 5 ms/div and slower
 the scrollback makes the program read every sample and look for the trigger itself. Each
 is better at some things. **Keep: Captures only** (or Nothing) gives the scope's trigger

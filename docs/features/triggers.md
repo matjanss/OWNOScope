@@ -20,7 +20,7 @@ is" or "Trigger on an edge whose time is", then the comparison and the time):
 | Source | Which signal is watched: a channel (CH1, CH2, and CH3, CH4 where the scope has them) or [Ext/Multi](#external) (a channel that is off is greyed); for both at once see [Alternate](#alternate) |
 | Mode | **Auto**, **Normal** or **Single**, see below |
 | Type | What to look for: Edge, Pulse, Slope or Video |
-| Level | The voltage the signal has to cross. Drag the orange marker right of the screen (it moves in tenths of a division), or press H for half way between the signal's two levels (a spike does not move it). The button beside the level steps through 50 %, 0 % and −50 % of the signal's swing from its middle (0 % is the middle, ±100 % its two levels), press after press; a level set by hand starts it again at 50 %. Ctrl (⌘) PgUp / PgDn move the level a tenth of a division, Ctrl (⌘) 1 / 2 pick the source. Up to five divisions from the centre |
+| Level | The voltage the signal has to cross, up to five divisions from the centre; the ways of setting it are [below](#setting-the-level) |
 | Holdoff | How long to ignore further triggers after one |
 
 | Mode | What happens | Use it for |
@@ -30,6 +30,16 @@ is" or "Trigger on an edge whose time is", then the comparison and the time):
 | Single | One capture, then stop | A one-time event, such as a power-up |
 
 In Normal and Single mode, **Force** (F) captures without waiting.
+
+### Setting the level
+
+| How | What it does |
+| --- | --- |
+| Drag the orange marker right of the screen | Moves in tenths of a division |
+| H | Half way between the signal's two levels (a spike does not move it) |
+| The button beside the level | Steps through 50 %, 0 % and −50 % of the signal's swing from its middle (0 % is the middle, ±100 % its two levels), press after press; a level set by hand starts again at 50 % |
+| Ctrl (⌘) PgUp / PgDn | Moves the level a tenth of a division |
+| Ctrl (⌘) 1 / 2 | Picks the source |
 
 ![With nothing on the input and the trigger level at 1 V: above, Auto shows the line anyway; below, Normal waits and shows nothing.](../images/trigger-auto-normal.png)
 
@@ -214,6 +224,8 @@ glitch that must also be told from ordinary captures, set a [software
 trigger](#software-triggers) or the [mask test](history-testing.md#mask-test) first.
 
 ## Multi port
+
+![The multi port: an input for the external trigger, and the three things it can put out.](../images/multi-port.svg)
 
 The multi port on the scope is an input for the external trigger, and otherwise an
 output. "Multi port" under the trigger controls says what it puts out:

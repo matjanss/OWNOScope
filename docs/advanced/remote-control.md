@@ -203,6 +203,9 @@ too: `TCPIP0::192.168.1.20::inst0::INSTR` (VXI-11),
 
 ## USB instruments
 
+> **Not yet verified:** USBTMC has only been tried against a simulated instrument, on no real
+> one. See [what has been tested](../about.md#functions-not-fully-proven).
+
 Instruments that take SCPI over USB use the USB Test and Measurement Class (USBTMC).
 `ownoscope --list-devices` lists those plugged in, with their connection strings:
 

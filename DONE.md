@@ -18,8 +18,7 @@ high, so they are sent upside down and shown with the channels inverted); `OWNOS
 opens the shortcuts window. Drawings (`docs/images/*.svg`): generator wiring, Bode, shunt, trigger anatomy,
 network instruments, sample/peak/high resolution, alternate trigger. New pages: `docs/tasks.md`
 ("I want to..."), `docs/glossary.md`, `docs/features/following-the-signal.md` (split off
-`acquisition.md`). README rewritten with a gallery. **Left** (TODO.md): drawings of roll mode, jitter
-parts and eye folding, multi port pinout, crosstalk setup; pictures of the timeline bar, Tools menu,
+`acquisition.md`). README rewritten with a gallery. **Run 101c** (2026-12-20): drawings of roll mode, eye folding, multi port, crosstalk and the scope's trigger against the program's; the trigger Level row became a table; "Not yet verified" notes on USBTMC, the sound output and input. **Left** (TODO.md): the jitter parts drawing; pictures of the timeline bar, Tools menu,
 LAN search, split-wire view; linking the glossary from the pages; the trigger Level row. A finding:
 with a trigger level beyond the signal in **Auto** mode a live VDS1022 showed no trace at all in
 the pictures (level 4 V on a 3.3 V signal, 8000 frames waited); with nothing on the input and a

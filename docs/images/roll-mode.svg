@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" width="760" height="300" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <title>Roll mode</title>
+  <rect width="760" height="300" fill="#ffffff"/>
+<text x="30" y="24" fill="#222" font-size="13" text-anchor="start" font-weight="bold">Roll mode: the newest sample is at the right edge, older ones move left</text>
+<rect x="40" y="40" width="680" height="160" fill="#fafafa" stroke="#222" stroke-width="2"/>
+<path d="M108.0 40 V200" stroke="#ddd"/>
+<path d="M176.0 40 V200" stroke="#ddd"/>
+<path d="M244.0 40 V200" stroke="#ddd"/>
+<path d="M312.0 40 V200" stroke="#ddd"/>
+<path d="M380.0 40 V200" stroke="#ddd"/>
+<path d="M448.0 40 V200" stroke="#ddd"/>
+<path d="M516.0 40 V200" stroke="#ddd"/>
+<path d="M584.0 40 V200" stroke="#ddd"/>
+<path d="M652.0 40 V200" stroke="#ddd"/>
+<path d="M40 80.0 H720" stroke="#ddd"/>
+<path d="M40 120.0 H720" stroke="#ddd"/>
+<path d="M40 160.0 H720" stroke="#ddd"/>
+<path d="M40 120.0 L44 115.0 L48 110.1 L52 105.3 L56 100.7 L60 96.3 L64 92.2 L68 88.4 L72 85.1 L76 82.1 L80 79.7 L84 77.7 L88 76.3 L92 75.4 L96 75.0 L100 75.2 L104 76.0 L108 77.3 L112 79.1 L116 81.4 L120 84.2 L124 87.5 L128 91.1 L132 95.1 L136 99.4 L140 104.0 L144 108.7 L148 113.6 L152 118.6 L156 123.6 L160 128.6 L164 133.4 L168 138.1 L172 142.6 L176 146.7 L180 150.6 L184 154.1 L188 157.1 L192 159.7 L196 161.8 L200 163.4 L204 164.4 L208 165.0 L212 164.9 L216 164.3 L220 163.2 L224 161.5 L228 159.3 L232 156.6 L236 153.5 L240 149.9 L244 146.0 L248 141.8 L252 137.3 L256 132.6 L260 127.7 L264 122.7 L268 117.7 L272 112.8 L276 107.9 L280 103.2 L284 98.6 L288 94.4 L292 90.4 L296 86.9 L300 83.7 L304 81.0 L308 78.7 L312 77.0 L316 75.8 L320 75.1 L324 75.0 L328 75.5 L332 76.5 L336 78.0 L340 80.1 L344 82.6 L348 85.6 L352 89.1 L356 92.9 L360 97.0 L364 101.5 L368 106.1 L372 110.9 L376 115.9 L380 120.9 L384 125.9 L388 130.8 L392 135.6 L396 140.1 L400 144.5 L404 148.5 L408 152.2 L412 155.5 L416 158.3 L420 160.7 L424 162.6 L428 163.9 L432 164.7 L436 165.0 L440 164.7 L444 163.8 L448 162.5 L452 160.5 L456 158.1 L460 155.2 L464 151.9 L468 148.2 L472 144.1 L476 139.8 L480 135.2 L484 130.4 L488 125.5 L492 120.5 L496 115.5 L500 110.6 L504 105.7 L508 101.1 L512 96.7 L516 92.6 L520 88.8 L524 85.4 L528 82.4 L532 79.9 L536 77.9 L540 76.4 L544 75.4 L548 75.0 L552 75.2 L556 75.9 L560 77.1 L564 78.9 L568 81.2 L572 83.9 L576 87.1 L580 90.7 L584 94.7 L588 99.0 L592 103.5 L596 108.3 L600 113.2 L604 118.1 L608 123.1 L612 128.1 L616 133.0 L620 137.7 L624 142.1 L628 146.3 L632 150.2 L636 153.7 L640 156.8 L644 159.5 L648 161.6 L652 163.3 L656 164.4 L660 164.9 L664 164.9 L668 164.4 L672 163.3 L676 161.7 L680 159.5 L684 156.9 L688 153.8 L692 150.3 L696 146.4 L700 142.2 L704 137.7 L708 133.0 L712 128.2 L716 123.2 L720 118.2" fill="none" stroke="#c98a00" stroke-width="3" stroke-linejoin="round"/>
+<path d="M560 225 L420 225" stroke="#555" stroke-width="2"/><path d="M420 225 L428.3 221.5 L428.3 228.5 z" fill="#555"/>
+<text x="410" y="229" fill="#555" font-size="12" text-anchor="end">the trace moves left as samples arrive</text>
+<text x="44" y="218" fill="#555" font-size="12" text-anchor="start">oldest</text>
+<text x="720" y="218" fill="#555" font-size="12" text-anchor="end">newest</text>
+<path d="M380 40 V200" stroke="#d2691e" stroke-width="2"/>
+<text x="386" y="56" fill="#d2691e" font-size="12" text-anchor="start">trigger point (found by the program in the samples)</text>
+<path d="M380 200 H720" stroke="#0a8fc0" stroke-width="2"/><text x="550" y="190" fill="#0a8fc0" font-size="12" text-anchor="middle">still to fill before the capture is shown</text>
+<text x="40" y="265" fill="#444" font-size="12" text-anchor="start">Auto: keeps rolling, no trigger.  Normal: shows the capture once the right part has filled, then rolls again.  Single: shows it and stops.</text>
+<text x="40" y="283" fill="#444" font-size="12" text-anchor="start">A pulse shorter than one sample (1 ms at 500 ms/div, 200 ms at 100 s/div) falls between the samples: peak detect keeps it.</text>
+</svg>

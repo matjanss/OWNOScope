@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 270" width="760" height="270" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <title>Crosstalk between the channels</title>
+  <rect width="760" height="270" fill="#ffffff"/>
+<text x="30" y="24" fill="#222" font-size="13" text-anchor="start" font-weight="bold">Crosstalk: an idle channel picks up spikes at the edges of the other one</text>
+<rect x="30" y="40" width="330" height="100" fill="#fafafa" stroke="#222" stroke-width="2"/>
+<path d="M63.0 40 V140" stroke="#ddd"/>
+<path d="M96.0 40 V140" stroke="#ddd"/>
+<path d="M129.0 40 V140" stroke="#ddd"/>
+<path d="M162.0 40 V140" stroke="#ddd"/>
+<path d="M195.0 40 V140" stroke="#ddd"/>
+<path d="M228.0 40 V140" stroke="#ddd"/>
+<path d="M261.0 40 V140" stroke="#ddd"/>
+<path d="M294.0 40 V140" stroke="#ddd"/>
+<path d="M327.0 40 V140" stroke="#ddd"/>
+<path d="M30 65.0 H360" stroke="#ddd"/>
+<path d="M30 90.0 H360" stroke="#ddd"/>
+<path d="M30 115.0 H360" stroke="#ddd"/>
+<path d="M30 120 H80 V60 H190 V120 H300 V60 H360" fill="none" stroke="#c98a00" stroke-width="3" stroke-linejoin="round"/>
+<text x="34" y="56" fill="#c98a00" font-size="12" text-anchor="start" font-weight="bold">CH1: 3.3 V square wave</text>
+<rect x="30" y="150" width="330" height="100" fill="#fafafa" stroke="#222" stroke-width="2"/>
+<path d="M63.0 150 V250" stroke="#ddd"/>
+<path d="M96.0 150 V250" stroke="#ddd"/>
+<path d="M129.0 150 V250" stroke="#ddd"/>
+<path d="M162.0 150 V250" stroke="#ddd"/>
+<path d="M195.0 150 V250" stroke="#ddd"/>
+<path d="M228.0 150 V250" stroke="#ddd"/>
+<path d="M261.0 150 V250" stroke="#ddd"/>
+<path d="M294.0 150 V250" stroke="#ddd"/>
+<path d="M327.0 150 V250" stroke="#ddd"/>
+<path d="M30 175.0 H360" stroke="#ddd"/>
+<path d="M30 200.0 H360" stroke="#ddd"/>
+<path d="M30 225.0 H360" stroke="#ddd"/>
+<path d="M30 200 H80 l2 -14 l3 28 l3 -14 H190 l2 14 l3 -28 l3 14 H300 l2 -14 l3 28 l3 -14 H360" fill="none" stroke="#0a8fc0" stroke-width="2" stroke-linejoin="round"/>
+<text x="34" y="166" fill="#0a8fc0" font-size="12" text-anchor="start" font-weight="bold">CH2: nothing connected</text>
+<path d="M80 40 V250" stroke="#aaa" stroke-dasharray="3 4"/>
+<path d="M190 40 V250" stroke="#aaa" stroke-dasharray="3 4"/>
+<path d="M300 40 V250" stroke="#aaa" stroke-dasharray="3 4"/>
+<text x="390" y="70" fill="#444" font-size="12" text-anchor="start">Up to 0.4 V peak to peak seen on the idle channel</text>
+<text x="390" y="100" fill="#222" font-size="12" text-anchor="start" font-weight="bold">Auto set ignores a channel's trace when it is both:</text>
+<text x="400" y="120" fill="#444" font-size="12" text-anchor="start">• small: under a fifth of the other channel, peak to peak</text>
+<text x="400" y="138" fill="#444" font-size="12" text-anchor="start">• spiky: at one level nearly always (duty under 5 %, over 95 %)</text>
+<text x="390" y="166" fill="#444" font-size="12" text-anchor="start">An ignored channel gets 1 V/div or coarser and is not triggered on.</text>
+<text x="390" y="196" fill="#a33" font-size="12" text-anchor="start">A real signal that looks the same (0.5 V pulses, 2 % duty)</text>
+<text x="390" y="212" fill="#a33" font-size="12" text-anchor="start">is ignored too: the program cannot tell them apart.</text>
+<text x="390" y="240" fill="#444" font-size="12" text-anchor="start">Test it: one channel on a 3 V pulse, the other open.</text>
+</svg>
