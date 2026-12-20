@@ -150,6 +150,17 @@ fastest timebases take fewer than asked; the Timebase card says how many.
 
 Auto set looks with plain samples and then returns to your choice.
 
+### Bit depth
+
+The VDS1022's converter has 8 bits; the sound input has 16. The program keeps readings 16
+bits wide, so nothing a wider source sees is lost in the timeline, the scrollback, the
+decoded log or the search. What follows the depth of the source in use: the *≈ bits* line
+of High resolution (it starts from the converter's bits), the ideal SNR and the limit line
+of the spectrum's quality readout, and the size of a step in the analysis and auto
+ranging. Only the VDS1022 (8 bits) and the sound input (16 bits) have been tried;
+24-bit sources are not supported. The spectrum's quality reading is itself limited to
+about 90 dB by its window, so a perfect 16-bit sine reads some 14.5 effective bits.
+
 ## Averaging
 
 **Average** takes the mean of the last 2 to 64 triggered captures. What repeats stays;

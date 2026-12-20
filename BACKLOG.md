@@ -219,8 +219,10 @@ SDS2504X Plus, SDS814X HD, Rigol DS1104Z, Hameg HMO3054); the rest is in git's h
 - [ ] Rigol DS1000Z deep records: only after `:STOP`, in `:WAVeform:MODE RAW`; up to
       1,000,000 bytes a transfer. `:WAVeform:STARt` out of range hangs firmware SP3 until
       it is switched off: send `STARt 1` first, then `STOP`, then the new `STARt`
-- [ ] Samples of more than 8 bits (SDS HD and X Plus, Rigol DHO) through timeline,
-      persistence and files
+- [ ] Samples of more than 8 bits from a scope (SDS HD and X Plus, Rigol DHO): the core
+      takes 16 bits since runs 106 to 108; what is left is the drivers. The SDS1104X-E
+      `WIDTH WORD` needs a survey on the real scope (FINDINGS.md has nothing on it; the
+      fake is no evidence). 24 bits dropped (user, 2026-12-20)
 - [ ] A `visa` transport that loads an installed VISA library, for instruments that keep
       their vendor's USBTMC driver on Windows (run 55); needs a licence check and a
       machine with VISA

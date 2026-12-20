@@ -252,8 +252,9 @@ the buttons says how long the signal took to come through and the response and T
   add known second and third harmonics); the sound output's playing of the sweep sample
   for sample is also tested. **No sweep has been recorded on the scope.**
 - The sound output's own response, its noise and its limits (about 20 Hz to 20 kHz at
-  48,000 samples a second) are in the measurement. The scope's input is 8 bits: the
-  distortion it can show stops at about -50 dB; a system that distorts less reads as the
+  48,000 samples a second) are in the measurement. The VDS1022's input is 8 bits: the
+  distortion it can show stops at about -50 dB (a 16-bit input, the sound card, shows far
+  more, to about -90 dB where the spectrum's window leaks); a system that distorts less reads as the
   scope's own floor.
 - The record holds at most the sweep's length plus the gate and some seconds, and the
   recording is kept in memory while it is read: a 10 second sweep takes a few hundred
@@ -310,7 +311,7 @@ and figures as `series,frequency_hz,value`.
   tests on simulated systems whose distortion was worked out by hand (the sidebands of a
   second and third order curve, the difference tone, a cubic system in the swept pair,
   noise through a clipper), and the window is drawn headless.
-- The scope's converter has 8 bits, which puts its own floor near 0.3 to 0.5 % of the
+- The VDS1022's converter has 8 bits, which puts its own floor near 0.3 to 0.5 % of the
   largest signal: an amplifier with less intermodulation than that reads as the scope.
   The sound output's own distortion is in the measurement.
 - The sound output plays every test. The **test generator (ESP32)** plays the three fixed

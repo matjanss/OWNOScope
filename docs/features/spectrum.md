@@ -84,7 +84,9 @@ power.
   to stop. **Off** takes the marker away.
 - **Cursors**: two frequency cursors that you drag; they read the two frequencies and
   the differences. "Put on screen" fetches them back.
-- **8-bit limit line**: a dashed line 45 dB below the strongest frequency. What lies
+- **8-bit limit line** (named for the converter's bits: 16-bit for the sound input): a
+  dashed line 45 dB below the strongest frequency on an 8-bit scope, 6 dB further for each
+  bit more (an estimate from the ideal converter, not measured on a wider one). What lies
   below it may be made by the converter itself; do not trust it.
 - **Noise floor line**: a dotted line at the level of a frequency that holds only noise,
   in the spectrum shown (the middle of all its levels), with that level written on it.
@@ -154,7 +156,9 @@ on screen. Where its box hides something, drag it elsewhere, like the other
 | SFDR | Tone against the strongest other frequency |
 | ENOB | Effective number of bits that SINAD amounts to |
 
-The program also states what an ideal 8-bit converter would give at that signal size.
+The program also states what an ideal converter of the source's depth (8 bits on the
+VDS1022, 16 on the sound input) would give at that signal size. The analysis itself
+stops at about 90 dB (the window's leakage): a perfect 16-bit sine reads some 14.5 ENOB.
 **Compare with that**: values close to it show the scope's limit, not your circuit's.
 Show several periods and fill the screen; the program says when the signal is too small
 or has too few periods to judge.
