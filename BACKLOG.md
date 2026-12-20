@@ -141,7 +141,7 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
 Nothing here is started before runs 80 to 84 are done. What was listed for other makes
 before (runs 73 to 76, the notes read from other projects, the "fix what the owners
 show up" items) is removed: the old drivers are replaced by the new one, the facts that
-matter are in CLAUDE.md ("What the Siglent logs show", "What the Rigol log shows") and the
+matter are in docs/hardware-facts.md ("What the Siglent logs showed", "What the Rigol log shows") and the
 testers' reports in [tests/data/scopes](tests/data/scopes/README.md) (Siglent SDS1104X-E,
 SDS2504X Plus, SDS814X HD, Rigol DS1104Z, Hameg HMO3054); the rest is in git's history.
 - [ ] Further makes: each needs a survey of its own, like run 80, with an owner. Rigol

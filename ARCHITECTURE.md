@@ -298,7 +298,7 @@ after runs 47, 48, 50 and 52.
    (`crates/core`), the app at the root: three crates, not the core as a module.
 2. Typed interface, drivers in the program.
 3. No board for a USBTMC test instrument: USBTMC is tested against fakes only and
-   stays "not verified on hardware" in CLAUDE.md until someone tries a real device.
+   stays "not verified on hardware" in docs/hardware-facts.md until someone tries a real device.
 4. The signal generators move onto the new transports in run 53.
 5. Run 56, a mock SCPI scope with a reference driver, is built: for tests and
    development only, not offered to users.

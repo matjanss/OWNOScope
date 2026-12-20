@@ -1568,7 +1568,7 @@ not reported one by one.)
       1 V/div, and the signal inverted.
 - [ ] Then "Every field", "Odd", "Even" (2 ms/div) and "One line" with a few numbers;
       NTSC and PAL set wrong on purpose.
-- [ ] Note what worked in CLAUDE.md under the verified facts, or report that it never
+- [ ] Note what worked in docs/hardware-facts.md under the verified facts, or report that it never
       triggers (the trigger word may then need another capture of OWON's program).
 
 ### Gapless recording (run 10)
