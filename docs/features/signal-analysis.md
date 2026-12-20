@@ -17,6 +17,8 @@ an open "eye" appears in the middle: there is a clear moment and level at which 
 bit can be read. Noise narrows the eye from top and bottom, timing variation from the
 sides.
 
+![How an eye is made: the trace cut into bits at the clock ticks, the pieces laid on top of each other, and what the eye's height, width and the jitter are.](../images/eye-folding.svg)
+
 **How to use it:** show some tens of bits on the screen, with at least 6 samples to a
 bit (so signals up to some megabits per second), and open the window. It collects over
 every capture until the ranges, timebase, channel or rate change; "Clear" starts again.

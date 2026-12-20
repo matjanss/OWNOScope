@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 280" width="760" height="280" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <title>Folding a trace into an eye</title>
+  <rect width="760" height="280" fill="#ffffff"/>
+<text x="30" y="24" fill="#222" font-size="13" text-anchor="start" font-weight="bold">How an eye is made: the trace is cut into bits and the pieces are laid on top of each other</text>
+<rect x="30" y="40" width="340" height="120" fill="#fafafa" stroke="#222" stroke-width="2"/>
+<path d="M64.0 40 V160" stroke="#ddd"/>
+<path d="M98.0 40 V160" stroke="#ddd"/>
+<path d="M132.0 40 V160" stroke="#ddd"/>
+<path d="M166.0 40 V160" stroke="#ddd"/>
+<path d="M200.0 40 V160" stroke="#ddd"/>
+<path d="M234.0 40 V160" stroke="#ddd"/>
+<path d="M268.0 40 V160" stroke="#ddd"/>
+<path d="M302.0 40 V160" stroke="#ddd"/>
+<path d="M336.0 40 V160" stroke="#ddd"/>
+<path d="M30 70.0 H370" stroke="#ddd"/>
+<path d="M30 100.0 H370" stroke="#ddd"/>
+<path d="M30 130.0 H370" stroke="#ddd"/>
+<path d="M30 140 H70 V60 H110 V140 H150 V60 H190 V140 H210 V60 H255 V140 H290 V60 H335 V140 H370" fill="none" stroke="#c98a00" stroke-width="3" stroke-linejoin="round"/>
+<path d="M70 165 v8" stroke="#555"/><path d="M110 165 v8" stroke="#555"/><path d="M150 165 v8" stroke="#555"/><path d="M190 165 v8" stroke="#555"/><path d="M230 165 v8" stroke="#555"/><path d="M270 165 v8" stroke="#555"/><path d="M310 165 v8" stroke="#555"/><path d="M350 165 v8" stroke="#555"/><path d="M390 165 v8" stroke="#555"/><text x="30" y="190" fill="#555" font-size="12" text-anchor="start">ticks: the bit clock found from the edges (every 40 px is one bit)</text>
+<text x="30" y="206" fill="#555" font-size="12" text-anchor="start">an edge that lands left or right of its tick is jitter</text>
+<path d="M380 100 L430 100" stroke="#222" stroke-width="2"/><path d="M430 100 L421.7 103.5 L421.7 96.5 z" fill="#222"/>
+<rect x="450" y="40" width="270" height="120" fill="#fafafa" stroke="#222" stroke-width="2"/>
+<path d="M450 140 L512.7 140 L537.7 60 L642.7 60  L667.7 140 L720 140" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 60 L527.3 60 L552.3 140 L657.3 140 L682.3 60 L720 60" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 140 L521.2 140 L546.2 60 L651.2 60  L676.2 140 L720 140" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 60 L518.8 60 L543.8 140 L648.8 140 L673.8 60 L720 60" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 140 L516.4 140 L541.4 60 L646.4 60  L671.4 140 L720 140" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 60 L523.6 60 L548.6 140 L653.6 140 L678.6 60 L720 60" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 140 L522.9 140 L547.9 60 L652.9 60  L677.9 140 L720 140" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 60 L517.1 60 L542.1 140 L647.1 140 L672.1 60 L720 60" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 140 L523.5 140 L548.5 60 L653.5 60  L678.5 140 L720 140" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 60 L516.5 60 L541.5 140 L646.5 140 L671.5 60 L720 60" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 140 L507.8 140 L532.8 60 L637.8 60  L662.8 140 L720 140" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 60 L532.2 60 L557.2 140 L662.2 140 L687.2 60 L720 60" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 140 L506.4 140 L531.4 60 L636.4 60  L661.4 140 L720 140" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 60 L533.6 60 L558.6 140 L663.6 140 L688.6 60 L720 60" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 140 L529.4 140 L554.4 60 L659.4 60  L684.4 140 L720 140" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 60 L510.6 60 L535.6 140 L640.6 140 L665.6 60 L720 60" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 140 L513.3 140 L538.3 60 L643.3 60  L668.3 140 L720 140" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 60 L526.7 60 L551.7 140 L656.7 140 L681.7 60 L720 60" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 140 L512.6 140 L537.6 60 L642.6 60  L667.6 140 L720 140" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 60 L527.4 60 L552.4 140 L657.4 140 L682.4 60 L720 60" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 140 L533.9 140 L558.9 60 L663.9 60  L688.9 140 L720 140" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 60 L506.1 60 L531.1 140 L636.1 140 L661.1 60 L720 60" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 140 L519.2 140 L544.2 60 L649.2 60  L674.2 140 L720 140" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 60 L520.8 60 L545.8 140 L650.8 140 L675.8 60 L720 60" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 140 L529.4 140 L554.4 60 L659.4 60  L684.4 140 L720 140" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 60 L510.6 60 L535.6 140 L640.6 140 L665.6 60 L720 60" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 140 L519.3 140 L544.3 60 L649.3 60  L674.3 140 L720 140" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<path d="M450 60 L520.7 60 L545.7 140 L650.7 140 L675.7 60 L720 60" fill="none" stroke="#c98a00" stroke-width="1" stroke-linejoin="round"/>
+<rect x="555" y="62" width="55" height="76" fill="none" stroke="#0a8fc0" stroke-dasharray="5 4"/>
+<text x="585.0" y="104.0" fill="#0a8fc0" font-size="12" text-anchor="middle" font-weight="bold">open eye</text>
+<text x="30" y="232" fill="#0a8fc0" font-size="12" text-anchor="start">eye height: clear room between the levels (noise closes the eye from top and bottom)</text>
+<text x="30" y="248" fill="#0a8fc0" font-size="12" text-anchor="start">eye width: clear time within a bit (timing variation closes it from the sides)</text>
+<text x="30" y="264" fill="#d2691e" font-size="12" text-anchor="start">jitter: how far the crossings spread along the bit</text>
+</svg>

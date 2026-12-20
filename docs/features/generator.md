@@ -138,6 +138,9 @@ only be halved. Changing one output can make the other pause for a moment.
 
 ## The sound output
 
+> **Not yet verified:** the sound output has never been measured on a scope; it has only been
+> tried with silent devices. See [what has been tested](../about.md#functions-not-fully-proven).
+
 **Device** is typed into or picked from the list; on Linux these are ALSA's names.
 **Sample rate** offers what the device takes; the highest frequency is five twelfths of
 it (20 kHz at 48 kHz, 80 kHz at 192 kHz). A mixer in between (PipeWire, `plughw`) may

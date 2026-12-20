@@ -164,6 +164,8 @@ With the [scrollback](history-testing.md#scrollback) on, timebases from 5 ms/div
 
 ## Roll mode
 
+![Roll mode: the newest sample at the right edge, the trace moving left, and the trigger point with the part still to fill.](../images/roll-mode.svg)
+
 ![Roll mode at 1 s/div: the traces move in from the right as samples arrive.](../images/roll.png)
 
 From 500 ms/div (1000 samples per second) to 100 s/div (5 per second), waiting for a
@@ -205,6 +207,8 @@ gets fitted ranges but no locked timebase. Auto set goes no slower than 200 ms/d
 Pressing the button again, or changing a setting while it runs, stops it.
 
 ### Crosstalk between the channels
+
+![Crosstalk: spikes at the edges of a square wave on the idle channel, and the two tests auto set applies.](../images/crosstalk.svg)
 
 Crosstalk is a shortcoming of the VDS1022i: a signal on one channel shows up, much
 smaller, on the other one. Measured with 3.3 V square waves on one channel, the idle

@@ -12,6 +12,8 @@ What the scope has seen is kept on one line of time, shown as a strip under the 
 It is the only place to look back at: captures, the signal between them, search and
 series files all work from it.
 
+![The scrollback strip under the screen: the span, the buttons to step, play and search, and the line of time with "now" at its right end.](../images/timeline-bar.png)
+
 ![The scrollback settings popup: what to keep, and how much memory.](../images/scrollback-settings.png)
 
 - **Faster than 5 ms/div** the strip holds the captures, with the time between them that
@@ -143,6 +145,8 @@ then says what share of the time the captures see ("6.9 % seen"), as it does whe
 is kept.
 
 ## The scope's trigger and the program's
+
+![Who decides which captures are kept: the scope's trigger at fast timebases, the program's on the samples at 5 ms/div and slower with everything kept.](../images/trigger-who-decides.svg)
 
 Faster than 5 ms/div the scope triggers, as in any oscilloscope. At 5 ms/div and slower
 the scrollback makes the program read every sample and look for the trigger itself. Each
