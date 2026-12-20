@@ -157,7 +157,17 @@ shot("eye", ["clear", "uart 1 100000 8N1 55 aa 3c c3 0f f0 96 69 55 aa", "run pe
 PEAK = ["clear", "pulse 1 150ns 1ms", "run period=20ms"]
 shot("_peak-sample", PEAK, {"settings": {"tdiv": 5e-3, "trigger": {"mode": "Normal"}}}, crop=(52, 45, 1024, 400))
 shot("_peak-peak", PEAK, {"settings": {"tdiv": 5e-3, "acquire": "Peak", "trigger": {"mode": "Normal"}}}, crop=(52, 45, 1024, 400))
-JOINS = {"peak-detect": ["_peak-sample", "_peak-peak"]}
+LEVEL = ["off"]
+shot("_trig-auto", LEVEL, {"settings": {"tdiv": 2e-4, "trigger": {"mode": "Auto", "level": 1.0}}}, crop=(52, 45, 1024, 400))
+shot("_trig-normal", LEVEL, {"settings": {"tdiv": 2e-4, "trigger": {"mode": "Normal", "level": 1.0}}}, crop=(52, 45, 1024, 400))
+NOISY = ["wave 1 sine 1000 0.4 noise=0.08"]
+shot("_hires-sample", NOISY, {"settings": {"tdiv": 5e-4, "trigger": {"level": 0.0}, "ch": [{"volts_per_div": 0.2, "coupling": "AC"}, {}]}}, crop=(52, 45, 1024, 400))
+shot("_hires-high", NOISY, {"settings": {"tdiv": 5e-4, "acquire": "HighRes", "trigger": {"level": 0.0}, "ch": [{"volts_per_div": 0.2, "coupling": "AC"}, {}]}}, crop=(52, 45, 1024, 400))
+JOINS = {
+    "peak-detect": ["_peak-sample", "_peak-peak"],
+    "trigger-auto-normal": ["_trig-auto", "_trig-normal"],
+    "high-resolution": ["_hires-sample", "_hires-high"],
+}
 
 # ---- Display ----
 shot(
@@ -273,6 +283,8 @@ MSG = {"decode_on": True, "protocol": "Uart", "settings": {"tdiv": 2e-3}}
 shot("decode-modbus", ["clear", "uart 1 9600 8N1 11 03 00 6b 00 03 76 87", "run period=30ms"], {**MSG, "uart": {"channel": {"One": 0}, "read_as": "ModbusRtu"}}, crop=SCREEN)
 shot("decode-nmea", ["clear", "uart 1 9600 8N1 24 47 50 5a 44 41 2c 32 30 31 35 33 30 2c 30 34 2c 30 37 2c 32 30 32 36 2a 34 38 0d 0a", "run period=70ms"], {**MSG, "settings": {"tdiv": 4e-3, "hpos": 0.02, "trigger": {"slope": "Falling", "mode": "Normal", "holdoff": 0.06}}, "uart": {"channel": {"One": 0}, "read_as": "Nmea"}}, crop=SCREEN)
 shot("decode-midi", ["clear", "uart 1 31250 8N1 90 3c 64 40 64 b0 07 5a", "run period=10ms"], {**MSG, "settings": {"tdiv": 5e-4}, "uart": {"channel": {"One": 0}, "baud": 31250, "read_as": "Midi"}}, crop=SCREEN)
+
+shot("shortcuts", [], {}, views="keys", crop=(52, 55, 530, 670), env=DEMO)
 
 
 def siggen(commands):

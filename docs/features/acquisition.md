@@ -134,6 +134,8 @@ rate; the Timebase card shows it. The program does the averaging itself, so at f
 timebases, where a screen holds few samples, the mean covers fewer, and none from
 500 ns/div on. It needs a little noise to work, and does not make levels more accurate.
 
+![A noisy 1 kHz wave at 200 mV/div: above, Sample; below, High resolution.](../images/high-resolution.png)
+
 **Mean of.** With High resolution chosen, a box under Acquire says how many samples
 each mean takes: **Auto** (as many as the screen allows, up to 16) or a number from 2 to
 200, picked from the list or typed. Beside it stand the effective resolution and the

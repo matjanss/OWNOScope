@@ -1146,6 +1146,7 @@ impl OscApp {
                 "spectrogram" => &mut self.open.spectrogram,
                 "counter" => &mut self.open.counter,
                 "sequence" => &mut self.open.sequence,
+                "keys" => &mut self.open.keys,
                 // Opens its window and names the first capture that comes.
                 "identify" => {
                     self.open.identify = true;

@@ -239,6 +239,8 @@ The other decoders have no demo signal.
 
 F1, or **Help** → **Keyboard shortcuts**, shows this list.
 
+![The keyboard shortcuts window.](images/shortcuts.png)
+
 | Key | Action |
 | --- | --- |
 | Space | Run / Stop |

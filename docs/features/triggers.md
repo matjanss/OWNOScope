@@ -31,6 +31,8 @@ is" or "Trigger on an edge whose time is", then the comparison and the time):
 
 In Normal and Single mode, **Force** (F) captures without waiting.
 
+![With nothing on the input and the trigger level at 1 V: above, Auto shows the line anyway; below, Normal waits and shows nothing.](../images/trigger-auto-normal.png)
+
 **Run** (its button or the space bar) after Stop sets the mode to Auto, so that you see
 captures coming even when nothing would trigger. To keep Normal or Single, switch off
 **Settings → Run and auto set → Run starts in Auto**. **Single** and Run sent by
