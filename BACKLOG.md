@@ -93,6 +93,10 @@ so far. Tags: **SW** = software only · **USB** = needs protocol work first.
       has it (from run 86, user, 2026-12-16)
 
 ## Low priority
+- [ ] Small things left from earlier runs (moved from TODO.md, 2026-12-20): `--capture --autoset` on
+      the SDS1104X-E stops at 100 ns/div (run 83); the late empty waveform answer has no test on
+      the fake; reverse-direction triggering (the scope's trigger fires the generator; left from
+      run 93); the generator in the Multitone tab through a whole run on the scope (left from run 97)
 - [ ] **Manual pictures left over from run 101** (user, 2026-12-20: the run is closed as it is): PN532 decoder (the board has no command), the split-wire view (needs two UART ends), the Tools menu (`docshots.py` cannot click), the source picker with the LAN search, the trigger level and holdoff before-and-after pair (a holdoff pair on a 0x55 burst looked the same: needs a signal where a mid-burst edge would be caught). Pages with no image: `features/files.md`, `about.md`, `advanced/remote-control.md`, `network-instruments.md`, `command-line.md`, `mcp.md`; ideas: one shared "program and its front ends" diagram, a file-kinds diagram, terminal-output images, the LAN picker and status strip on the mock scope.
 - [ ] **Auto mode with the trigger level beyond the signal** showed no trace on a live VDS1022 (level 4 V on a 3.3 V signal); with nothing on the input it free-runs as documented. Not looked into.
 
