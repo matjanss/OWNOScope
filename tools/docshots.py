@@ -258,6 +258,23 @@ shot("bode-settings", ["pair 1k"], PAIR_FILTER, crop=(35, 53, 700, 692), env={"O
 shot("references", ["pair 1k delay=200us"], {"settings": {"tdiv": 2e-4}}, crop=(60, 53, 700, 692), env={"OWNOSCOPE_POPUP": "references"})
 
 
+# Lines the generator has no command for: the bench's patterns (`ownoscope --pattern`), as pulses.
+# Lines that rest high (PS/2, Wiegand) are sent upside down and shown turned over (`invert`).
+FLIP = {"ch": [{"invert": True}, {"invert": True}]}
+shot("decode-ps2", ["@ps2", "run period=4ms"], {"decode_on": True, "protocol": "Ps2", "settings": {"tdiv": 5e-4, "hpos": 0.1, **FLIP}}, crop=SCREEN)
+shot("decode-wiegand", ["@wiegand", "run period=100ms"], {"decode_on": True, "protocol": "Wiegand", "settings": {"tdiv": 5e-3, **FLIP}}, crop=SCREEN)
+shot("decode-quadrature", ["@quadrature", "run period=10ms"], {"decode_on": True, "protocol": "Quadrature", "settings": {"tdiv": 2e-4, "hpos": 0.02, "trigger": {"slope": "Rising", "mode": "Normal", "holdoff": 0.006}}}, crop=SCREEN)
+shot("decode-infrared", ["@infrared", "run period=120ms"], {"decode_on": True, "protocol": "Infrared", "settings": {"tdiv": 1e-2, "hpos": 0.02, "trigger": {"slope": "Rising", "mode": "Normal", "holdoff": 0.1}}}, crop=SCREEN)
+shot("decode-magstripe", ["@magstripe", "run period=120ms"], {"decode_on": True, "protocol": "MagStripe", "settings": {"tdiv": 1e-2, "hpos": 0.02, "trigger": {"slope": "Rising", "mode": "Normal", "holdoff": 0.1}}}, crop=SCREEN)
+shot("decode-smartcard", ["@smartcard", "run period=100ms"], {"decode_on": True, "protocol": "Smartcard", "settings": {"tdiv": 2e-3}}, crop=SCREEN)
+shot("decode-usb", ["@usb", "run period=10ms"], {"decode_on": True, "protocol": "Usb", "usb": {"low_speed": True}, "settings": {"tdiv": 2e-5}}, crop=SCREEN)
+shot("decode-kline", ["clear", "uart 1 10400 8N1 c1 33 f1 81 66", "uart 1 10400 8N1 83 f1 11 c1 e9 8f be at=12ms", "run period=60ms"], {"decode_on": True, "protocol": "KLine", "settings": {"tdiv": 3e-3, "hpos": 0.02, "trigger": {"slope": "Falling", "mode": "Normal", "holdoff": 0.05}}}, crop=SCREEN)
+MSG = {"decode_on": True, "protocol": "Uart", "settings": {"tdiv": 2e-3}}
+shot("decode-modbus", ["clear", "uart 1 9600 8N1 11 03 00 6b 00 03 76 87", "run period=30ms"], {**MSG, "uart": {"channel": {"One": 0}, "read_as": "ModbusRtu"}}, crop=SCREEN)
+shot("decode-nmea", ["clear", "uart 1 9600 8N1 24 47 50 5a 44 41 2c 32 30 31 35 33 30 2c 30 34 2c 30 37 2c 32 30 32 36 2a 34 38 0d 0a", "run period=70ms"], {**MSG, "settings": {"tdiv": 4e-3, "hpos": 0.02, "trigger": {"slope": "Falling", "mode": "Normal", "holdoff": 0.06}}, "uart": {"channel": {"One": 0}, "read_as": "Nmea"}}, crop=SCREEN)
+shot("decode-midi", ["clear", "uart 1 31250 8N1 90 3c 64 40 64 b0 07 5a", "run period=10ms"], {**MSG, "settings": {"tdiv": 5e-4}, "uart": {"channel": {"One": 0}, "baud": 31250, "read_as": "Midi"}}, crop=SCREEN)
+
+
 def siggen(commands):
     cmd = [BIN, "--siggen", "; ".join(commands)]
     port = os.environ.get("DOCSHOTS_PORT") or next(iter(sorted(Path("/dev").glob("cu.usbserial*"))), None)
@@ -292,7 +309,13 @@ def take(name):
         env["HOME"] = str(home)
     if s["views"]:
         env["OWNOSCOPE_VIEWS"] = s["views"]
-    siggen(["off"] + list(s["gen"]))
+    gen = []
+    for c in s["gen"]:
+        if c.startswith("@"):
+            r = subprocess.run([BIN, "--pattern", c[1:]], capture_output=True, text=True)
+            c = r.stdout.strip() or sys.exit(f"{name}: no pattern {c[1:]}")
+        gen.append(c)
+    siggen(["off"] + gen)
     for at, cmd in s["moves"]:
         threading.Timer(at, siggen, args=([cmd],)).start()
     with tempfile.TemporaryDirectory() as d:

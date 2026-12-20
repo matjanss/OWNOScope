@@ -85,6 +85,12 @@ row of message boxes appears above them (long texts are cut short with "…"). T
 then switches between **Messages**, with all their content, and **Bytes**; "Save CSV…"
 saves what is shown.
 
+![A Modbus RTU request read as a message: address, function, registers, CRC ok.](../images/decode-modbus.png)
+
+![An NMEA 0183 sentence read as a message, its fields named.](../images/decode-nmea.png)
+
+![Three MIDI messages: two notes and a volume controller, at 31250 baud.](../images/decode-midi.png)
+
 | Read as | What is shown | Checked |
 | --- | --- | --- |
 | Modbus RTU | Address (#17), function, register or coil numbers and values, exceptions by name. A frame ends where the line rests for 2.5 characters or more | CRC |
@@ -178,6 +184,8 @@ checksum. A pause of more than 20 ms ends a message. The 5 baud initialisation i
 not read; its answer (sync and key bytes) is. Choose **Both ends** to see which side
 sent what.
 
+![A K-line request and its reply, each message with its format byte, addresses, service and checksum.](../images/decode-kline.png)
+
 > The K-line runs at the vehicle's battery voltage (12 or 24 V): use a ×10 probe.
 > Connect the scope's ground only to the vehicle's ground.
 
@@ -189,6 +197,8 @@ bit rate after it (or at once for a card in specific mode), parity and refused
 characters, and the first five bytes of commands. The bit rate comes from the card's
 first character.
 
+![A card's answer to reset (ATR), a PPS exchange and the first bytes of a command.](../images/decode-smartcard.png)
+
 The whole session must fit on the screen at a timebase that still gives four samples to
 a bit at the fastest rate. With a 5000-sample record, that means short sessions only.
 
@@ -196,6 +206,8 @@ a bit at the fastest rate. With a 5000-sample record, that means short sessions 
 
 Full speed (12 Mbit/s) and low speed (1.5 Mbit/s), from **D+** on one channel and **D−**
 on the other: packet kind, address and endpoint, frame number, data and check sums.
+
+![Low speed USB: a SETUP token, the DATA0 packet with its CRC, and the handshake, from D+ and D-.](../images/decode-usb.png)
 
 At 100 MS/s there are 8 samples to a full speed bit and the record holds 50 µs: enough
 for tokens, handshakes and data packets up to about 40 bytes, not a whole 64 byte
@@ -212,6 +224,8 @@ output or from the signal that drives the sending diode (a carrier is taken out)
 electronics kits (NEC address 0), for Samsung and Sony televisions and for the RC-5
 television commands.
 
+![An NEC frame: address 00, command 45, and its check byte.](../images/decode-infrared.png)
+
 ## Magnetic stripe
 
 Reads one track of a card: track 1 or tracks 2 and 3, swiped in either direction, with
@@ -220,6 +234,8 @@ amplifier) or the **Read head** itself, whose peaks are the changes of the magne
 field. Use roll mode, or a slow timebase with Single, so that a whole swipe is on
 screen. Checked on recordings of real cards and with the test generator, not yet with a
 head on this scope.
+
+![One swipe of track 2: the start character, the digits and the check character.](../images/decode-magstripe.png)
 
 ## Quadrature encoder
 
@@ -231,6 +247,8 @@ screen (forward less back), the last direction and speed and, with **Pulses per 
 between captures is not seen. "missed" means both lines changed between two samples:
 choose a faster timebase.
 
+![Twelve counts forward, then two back, with the speed.](../images/decode-quadrature.png)
+
 ## PS/2
 
 A keyboard or mouse and its computer. Choose the **Clock** and **Data** channels.
@@ -239,12 +257,16 @@ scan code set 2 ("A down", "Up up") and as the usual answers; bytes from the com
 (it first holds the clock low) are marked **host** and named as commands. A mouse's
 movement bytes are given as they are.
 
+![Three PS/2 frames: key A down, release, A up. The lines rest high, so the picture was taken with both channels inverted.](../images/decode-ps2.png)
+
 ## Wiegand
 
 A card reader's two lines, resting high, with a low pulse on **D0** for a zero and on
 D1 for a one. Messages of 26 and 34 bits are shown as **facility** and **card** number
 (decimal) with their parity checked; other lengths as their bits. A message needs 20 to
 70 ms: choose a timebase that holds it, such as 10 ms/div, and Normal or Single.
+
+![A 26 bit message: facility 18, card 34567, parity ok. Both channels inverted, as the lines rest high.](../images/decode-wiegand.png)
 
 ## PN532 frames
 

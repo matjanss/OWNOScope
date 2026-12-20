@@ -182,6 +182,18 @@ fn run_command(args: &[String]) -> Option<i32> {
         };
         return Some(finish(result, "FAILED"));
     }
+    if let Some(at) = at(args, &["--pattern"]) {
+        // For the manual's pictures (`tools/docshots.py`): the generator commands that play
+        // one of the bench's lines. They rest low, so the lines are sent upside down.
+        let result = match value(args, at).and_then(bench::patterns::commands) {
+            Some(commands) => {
+                println!("{}", commands.join("; "));
+                Ok(())
+            }
+            None => Err(format!("--pattern needs one of: {}", bench::patterns::NAMES.join(", "))),
+        };
+        return Some(finish(result, "FAILED"));
+    }
     if let Some(at) = at(args, &["--bench", "--siggen"]) {
         let value = value(args, at);
         let port = args.iter().position(|a| a == "--port").and_then(|i| args.get(i + 1)).map(String::as_str);
