@@ -6,7 +6,7 @@ use crate::formula::{self, Formula};
 use crate::mask::Envelope;
 use crate::measure::{self, ChanMeas, DelayHit, DelaySettings};
 use crate::settings::MAX_CHANNELS;
-use crate::settings::{Acquire, COUNTS_PER_DIV, Coupling, Filter, MathOp, Settings};
+use crate::settings::{Acquire, Coupling, Filter, MathOp, Settings};
 
 /// A signal must swing at least this many ADC counts before it has a frequency,
 /// a duty cycle or edges. Less than that is noise.
@@ -37,7 +37,7 @@ impl Analysis {
 /// Smallest swing, in the channel's unit, that counts as a signal on a channel.
 pub fn min_swing(s: &Settings, ch: usize) -> f64 {
     let counts = if s.peak() { MIN_SWING_COUNTS_PEAK } else { MIN_SWING_COUNTS };
-    counts * s.ch[ch].vdiv() / COUNTS_PER_DIV
+    counts * s.volts_per_step(ch)
 }
 
 /// Analyse the part of a capture between `t_left` and `t_right`. Ranges and noise
@@ -155,8 +155,8 @@ pub fn overloaded(f: &Frame, c: usize, t_left: f64, t_right: f64) -> bool {
 }
 
 fn is_clipped(d: &[f32], s: &Settings, c: usize) -> bool {
-    let (lo, hi) = s.ch[c].adc_range();
-    let step = s.ch[c].vdiv() / COUNTS_PER_DIV;
+    let (lo, hi) = s.ch[c].adc_range_at(s.counts_per_div());
+    let step = s.volts_per_step(c);
     d.iter().any(|&v| v as f64 >= hi - 1.5 * step || v as f64 <= lo + 1.5 * step)
 }
 
@@ -198,7 +198,7 @@ pub fn math_trace(op: MathOp, f: &Frame) -> Option<MathTrace> {
         }
         MathOp::Div(_) => {
             // Within a few ADC counts of zero the quotient is only noise.
-            let zero = (3.0 * s.ch[y].vdiv() / COUNTS_PER_DIV) as f32;
+            let zero = (3.0 * s.volts_per_step(y)) as f32;
             // Volts by amps is a resistance, with a scale to match the channels.
             let (per_div, unit) = match (ua, ub) {
                 ("V", "A") => (s.ch[x].vdiv() / s.ch[y].vdiv(), "Ω"),
@@ -301,6 +301,29 @@ pub fn comparable(f: &Frame) -> Comparable {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A 16-bit converter's steps are 256 times finer: its clipping, smallest swing and
+    /// range follow its own step, not the VDS1022's (run 107).
+    #[test]
+    fn a_wide_converter_is_judged_by_its_own_step() {
+        use crate::testutil::frame;
+        use ownoscope_instruments::owon_vds::device;
+        let mut capabilities = device::capabilities(5);
+        capabilities.bits = 16;
+        let wide = Settings { limits: crate::limits::Limits::of(&capabilities), ..Settings::default() };
+        let narrow = Settings::default();
+        assert_eq!(min_swing(&wide, 0) * 256.0, min_swing(&narrow, 0));
+        let (nlo, nhi) = narrow.ch[0].adc_range();
+        let (wlo, whi) = wide.ch[0].adc_range_at(wide.counts_per_div());
+        assert!((wlo - nlo).abs() < 1e-9 && (whi - nhi).abs() < narrow.volts_per_step(0), "{wlo} {whi}");
+        // A trace to within a wide step of the top is clipped; one a few narrow steps short is not.
+        let top = (whi - 10.0 * wide.volts_per_step(0)) as f32;
+        let near = (nhi - 4.0 * narrow.volts_per_step(0)) as f32;
+        assert!(!is_clipped(&[near], &wide, 0));
+        assert!(!is_clipped(&[top], &wide, 0));
+        assert!(is_clipped(&[(whi - wide.volts_per_step(0)) as f32], &wide, 0));
+        assert!(!overloaded(&frame(wide, [Some(vec![top]), None]), 0, 0.0, 1.0));
+    }
 
     #[test]
     fn the_difference_from_a_reference_and_how_much_leaves_its_limits() {

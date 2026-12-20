@@ -511,7 +511,14 @@ impl Default for TriggerSettings {
 impl ChannelSettings {
     /// Voltage range the 8-bit converter can show right now: (lowest, highest).
     pub fn adc_range(&self) -> (f64, f64) {
-        let (a, b) = (self.volts(-128.0), self.volts(127.0));
+        self.adc_range_at(COUNTS_PER_DIV)
+    }
+
+    /// The same for a converter with `per_div` readings to a division (`Settings::counts_per_div`):
+    /// 128 steps of the 8-bit one, and as many times that as it has finer steps.
+    pub fn adc_range_at(&self, per_div: f64) -> (f64, f64) {
+        let half = 128.0 * per_div / COUNTS_PER_DIV;
+        let (a, b) = (self.volts_at(-half, per_div), self.volts_at(half - 1.0, per_div));
         (a.min(b), a.max(b))
     }
 
@@ -870,6 +877,11 @@ impl Settings {
     /// wider converter sees is lost.
     pub fn counts_per_div(&self) -> f64 {
         COUNTS_PER_DIV * 2f64.powi(i32::from(self.limits.bits().saturating_sub(8)))
+    }
+
+    /// Volts at the input to one step of channel `c`'s converter, as the capture's values go by.
+    pub fn volts_per_step(&self, c: usize) -> f64 {
+        self.ch[c].vdiv() / self.counts_per_div()
     }
 
     /// "CH1", followed by the channel's name when it has one.

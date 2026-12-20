@@ -13,7 +13,10 @@ the limit, no 24-bit path. The timeline's pieces and marks, `Live.ring`, `Timeli
 clamps the codes of an 8-bit device as before and builds the readings of a wider one from its values, so the
 sound input's tone is 0.5 V in the timeline and the gapless read. `live::can` no longer refuses such a device.
 Tests: `engine/tests.rs` (12 and 16 bits, the sound input through the timeline), `timeline.rs`.
-Left over: TODO.md, "Run 107 (leftover)".
+Leftover done (2026-12-20): `analysis.rs` (`min_swing`, clipping, the math division's zero) and `autorange.rs`
+(`extremes`, its step) take the step from `Settings::volts_per_step(c)` (`vdiv / counts_per_div`) and
+`ChannelSettings::adc_range_at(per_div)`; test `a_wide_converter_is_judged_by_its_own_step`. Left over: TODO.md,
+"Run 107 (leftover)".
 
 ## Run 106: stop the wrap (2026-12-20, branch `run-106`)
 First of the bit-depth runs (TODO.md, "Full bit depth"). `engine::counts` cut every code to a byte, so a 16-bit

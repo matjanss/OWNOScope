@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use crate::acquisition::Frame;
 use crate::limits::KNOB;
-use crate::settings::{COUNTS_PER_DIV, ChannelSettings, Coupling, HDIVS, Settings, TrigKind, TrigMode, VDIVS};
+use crate::settings::{ChannelSettings, Coupling, HDIVS, Settings, TrigKind, TrigMode, VDIVS};
 
 /// Which of the settings follow the signal.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -202,8 +202,8 @@ fn extremes(f: &Frame, c: usize) -> Option<(f64, f64, bool)> {
     }
     let (low, high) = (low as f64, high as f64);
     let ch = &f.settings.ch[c];
-    let (bottom, top) = ch.adc_range();
-    let count = ch.vdiv() / COUNTS_PER_DIV;
+    let (bottom, top) = ch.adc_range_at(f.settings.counts_per_div());
+    let count = f.settings.volts_per_step(c);
     Some((low, high, f.overload[c] || low <= bottom + 0.5 * count || high >= top - 0.5 * count))
 }
 
@@ -328,7 +328,7 @@ impl AutoRange {
         let (low, high, clipped) = extremes(f, c)?;
         let swing = high - low;
         let least = SMALLEST_SIGNAL * ch.scale();
-        let count = ch.vdiv() / COUNTS_PER_DIV;
+        let count = current.volts_per_step(c);
         // Whether there is a signal to move the screen for: by what has been seen, as
         // one capture of a slow signal is flat.
         let (seen_low, seen_high) = ch_state.seen.span();

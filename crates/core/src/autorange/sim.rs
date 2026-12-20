@@ -132,7 +132,7 @@ fn capture(s: &Settings, signals: [Signal; 2], t: f64, since_change: f64, noise:
                 Coupling::AC => (0..1000).map(|i| signals[c](t + i as f64 * 0.997e-3)).sum::<f64>() / 1000.0,
                 _ => 0.0,
             };
-            let sigma = (NOISE_VOLTS * ch.scale()).max(NOISE_COUNTS * ch.vdiv() / COUNTS_PER_DIV);
+            let sigma = (NOISE_VOLTS * ch.scale()).max(NOISE_COUNTS * ch.vdiv() / crate::settings::COUNTS_PER_DIV);
             let kick = KICK_DIVS * ch.vdiv() * (1.0 - since_change / SETTLING).max(0.0);
             raw.iter().map(|v| ch.volts(ch.counts(v - mean + kick + sigma * noise.normal()) as f64) as f32).collect()
         })
